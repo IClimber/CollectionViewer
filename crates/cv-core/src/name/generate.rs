@@ -3,8 +3,7 @@
 //! Суфікси ` (1)` і ` - Copy` стають перед блоком тегів і розширенням:
 //! `photo {#sea}.jpg` → `photo (1) {#sea}.jpg`.
 
-use std::collections::HashSet;
-use std::hash::BuildHasher;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use crate::fs::EntryLookup;
@@ -44,43 +43,69 @@ pub fn available_name(
     if !lookup.existence(&directory.join(name)).is_taken() {
         return name.to_owned();
     }
-
-    numbered_name(lookup, directory, name, is_directory, 1, &HashSet::new())
+    let (free, _) = numbered_name(name, is_directory, 1, |name| {
+        lookup.existence(&directory.join(name)).is_taken()
+    });
+    free
 }
 
-/// Назва для запису, який кладуть поруч із таким самим: нумерація з 2, як у провіднику.
-///
-/// `reserved` — назви, які вже зайняла та сама операція, але яких ще немає на диску.
-#[must_use]
-pub fn keep_both_name<S: BuildHasher>(
-    lookup: &impl EntryLookup,
-    directory: &Path,
-    name: &str,
-    is_directory: bool,
-    reserved: &HashSet<String, S>,
-) -> String {
-    numbered_name(lookup, directory, name, is_directory, 2, reserved)
+/// Назви, які одна операція дає елементам у одній теці: на диску їх ще немає, але вони вже
+/// зайняті.
+#[derive(Debug, Default)]
+pub struct PlacedNames {
+    names: HashSet<String>,
+    /// З якого номера шукати далі для цієї назви: усі менші зайняті. Однойменних елементів у
+    /// результатах пошуку бувають тисячі.
+    next: HashMap<(String, bool), u32>,
 }
 
-/// Перша вільна назва з суфіксом ` (N)`, починаючи з номера `from`.
-fn numbered_name<S: BuildHasher>(
-    lookup: &impl EntryLookup,
-    directory: &Path,
+impl PlacedNames {
+    /// Чи дано вже цю назву.
+    #[must_use]
+    pub fn contains(&self, name: &str) -> bool {
+        self.names.contains(name)
+    }
+
+    /// Займає назву.
+    pub fn insert(&mut self, name: String) {
+        self.names.insert(name);
+    }
+
+    /// Займає й повертає назву для елемента, який кладуть поруч із таким самим: нумерація з
+    /// 2, як у провіднику.
+    pub fn number(
+        &mut self,
+        lookup: &impl EntryLookup,
+        directory: &Path,
+        name: &str,
+        is_directory: bool,
+    ) -> String {
+        let next = self.next.entry((name.to_owned(), is_directory));
+        let next = next.or_insert(2);
+        let (free, number) = numbered_name(name, is_directory, *next, |name| {
+            self.names.contains(name) || lookup.existence(&directory.join(name)).is_taken()
+        });
+        *next = number + 1;
+        self.names.insert(free.clone());
+        free
+    }
+}
+
+/// Перша вільна назва з суфіксом ` (N)`, починаючи з номера `from`, і сам цей номер.
+fn numbered_name(
     name: &str,
     is_directory: bool,
     from: u32,
-    reserved: &HashSet<String, S>,
-) -> String {
-    for index in from.. {
-        let candidate = with_suffix(name, &format!(" ({index})"), is_directory);
-        if !reserved.contains(&candidate)
-            && !lookup.existence(&directory.join(&candidate)).is_taken()
-        {
-            return candidate;
+    is_taken: impl Fn(&str) -> bool,
+) -> (String, u32) {
+    for number in from.. {
+        let candidate = with_suffix(name, &format!(" ({number})"), is_directory);
+        if !is_taken(&candidate) {
+            return (candidate, number);
         }
     }
 
-    unreachable!("перебір індексів не закінчується")
+    unreachable!("перебір номерів не закінчується")
 }
 
 /// Назва для копії запису: ` - Copy`, а якщо зайнято — ще й ` (1)`.
@@ -219,10 +244,12 @@ mod tests {
     #[test]
     fn keeping_both_numbers_from_two_and_skips_reserved_names() {
         let directory = FakeDirectory::with(&["photo.jpg"]);
-        let reserved: HashSet<String> = ["photo (2).jpg".to_owned()].into_iter().collect();
-        assert_eq!(
-            keep_both_name(&directory, Path::new("/d"), "photo.jpg", false, &reserved),
-            "photo (3).jpg"
-        );
+        let mut placed = PlacedNames::default();
+        placed.insert("photo (2).jpg".to_owned());
+        for expected in ["photo (3).jpg", "photo (4).jpg"] {
+            let name = placed.number(&directory, Path::new("/d"), "photo.jpg", false);
+            assert_eq!(name, expected);
+            assert!(placed.contains(expected));
+        }
     }
 }

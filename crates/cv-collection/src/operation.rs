@@ -47,7 +47,7 @@ pub enum Change {
 
 impl Change {
     /// Що зміниться на диску. Оригінал копії лишається, як був.
-    fn paths(&self) -> Vec<&str> {
+    pub(crate) fn paths(&self) -> Vec<&str> {
         match self {
             Self::Created(path) | Self::Deleted(path) | Self::Copied { to: path, .. } => {
                 vec![path]
@@ -119,9 +119,10 @@ pub struct Operation<'a> {
 pub struct Running<'o, 'a>(&'o mut Operation<'a>);
 
 impl Running<'_, '_> {
-    /// Елемент, що лежав там, де буде новий, уже видалено. Казати про це треба одразу, до
-    /// запису нового, і в базу це теж іде одразу: якщо далі крок зламається чи програма
-    /// закриється, новий файл не має дістати мініатюру й обличчя старого.
+    /// Елемент, що лежав там, де буде новий, уже видалено, або новий зараз стане на його місце.
+    /// Казати про це треба до появи нового, і в базу це теж іде одразу: якщо далі крок
+    /// зламається чи програма закриється, новий файл не має дістати мініатюру й обличчя
+    /// старого.
     pub fn replaced(&mut self) {
         if let (Some(step), Some(collection)) = (self.0.current, self.0.collection()) {
             let target = self.0.steps[step].change.target().to_owned();
@@ -171,12 +172,14 @@ impl<'a> Operation<'a> {
         cancel: &Cancel,
         work: impl FnOnce(&mut Running<'_, 'a>) -> std::result::Result<Outcome, E>,
     ) -> std::result::Result<(), E> {
-        Self::new(host, vec![plan]).step(0, waiting, cancel, work)
+        Self::new(host, vec![plan])
+            .step(0, waiting, cancel, work)
+            .map(drop)
     }
 
     /// Виконує крок `step`: чекає на інші зміни колекції, записує крок у журнал, викликає
     /// `work`, який змінює диск, і записує зміну в індекс. `waiting` каже, коли чекання
-    /// почалося (`true`) і скінчилося (`false`).
+    /// почалося (`true`) і скінчилося (`false`). Повертає те саме, що й `work`.
     ///
     /// # Errors
     ///
@@ -193,7 +196,7 @@ impl<'a> Operation<'a> {
         waiting: &mut dyn FnMut(bool),
         cancel: &Cancel,
         work: impl FnOnce(&mut Running<'_, 'a>) -> std::result::Result<Outcome, E>,
-    ) -> std::result::Result<(), E> {
+    ) -> std::result::Result<Outcome, E> {
         // Попередній крок запанікував, а паніку перехопили.
         self.fail();
         // Він міг змінити й посилання, за якими визначалися шляхи.
@@ -210,7 +213,7 @@ impl<'a> Operation<'a> {
         }
         self.current = None;
         self.write_if_ready();
-        result.map(drop)
+        result
     }
 
     /// Чекає, доки крок зможе змінювати диск.

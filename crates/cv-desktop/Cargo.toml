@@ -7,3 +7,12 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+cv-core.workspace = true
+cv-fileops.workspace = true
+gio.workspace = true
+log.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

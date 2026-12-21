@@ -98,6 +98,16 @@ pub trait EntryLookup {
     fn existence(&self, path: &Path) -> Existence;
 }
 
+/// Місце, де ще нічого немає, наприклад новий архів.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct EmptyLookup;
+
+impl EntryLookup for EmptyLookup {
+    fn existence(&self, _: &Path) -> Existence {
+        Existence::NOTHING
+    }
+}
+
 /// Справжня файлова система.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct LocalEntryLookup;

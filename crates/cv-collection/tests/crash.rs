@@ -8,7 +8,6 @@
 mod common;
 
 use std::fs;
-use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
 use std::process::Command;
 
@@ -18,12 +17,11 @@ use cv_collection::operation::{Change, Operation, Outcome, StepPlan};
 use cv_core::cancel::Cancel;
 
 use common::app::{App, copy, open, step};
+use common::run_child;
 
 const ROOT: &str = "CV_CRASH_ROOT";
 const SCENARIO: &str = "CV_CRASH_SCENARIO";
 const POINT: &str = "CV_CRASH_POINT";
-
-const SIGKILL: i32 = 9;
 
 /// Гине, якщо дійшла черга саме до цієї точки.
 struct Crash {
@@ -149,19 +147,11 @@ fn crash_everywhere(scenario: &str) -> usize {
         app.commit("b.jpg", "b", 1);
         app.host.close().unwrap();
 
-        let output = Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "child", "--test-threads=1"])
-            .env(ROOT, app.path(""))
-            .env(SCENARIO, scenario)
-            .env(POINT, point.to_string())
-            .output()
-            .unwrap();
-        let is_finished = output.status.success();
-        assert!(
-            is_finished || output.status.signal() == Some(SIGKILL),
-            "{scenario} {point}: {}",
-            String::from_utf8_lossy(&output.stdout)
-        );
+        let is_finished = run_child(&[
+            (ROOT, app.path("").as_str()),
+            (SCENARIO, scenario),
+            (POINT, point.to_string().as_str()),
+        ]);
 
         app.open();
         app.assert_matches_disk();

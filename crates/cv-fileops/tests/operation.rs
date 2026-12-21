@@ -1,0 +1,284 @@
+//! Створення, перейменування, посилання, кошик, видалення й історія скасувань.
+
+#![allow(clippy::unwrap_used, missing_docs)]
+
+mod common;
+
+use std::fs;
+use std::os::unix::fs::symlink;
+use std::path::Path;
+
+use common::{Desk, assert_ok};
+use cv_core::cancel::Cancel;
+use cv_fileops::error::Error;
+use cv_fileops::operation::{Context, FileOperation, save_new_file};
+use cv_fileops::undo::UndoHistory;
+
+const NOTHING: [&str; 0] = [];
+
+fn rename(desk: &Desk, names: &[(&str, &str)]) -> FileOperation {
+    let names = names
+        .iter()
+        .map(|(path, name)| (desk.path(path), (*name).to_owned()));
+    FileOperation::rename(names.collect()).unwrap()
+}
+
+#[test]
+fn new_files_and_folders_are_created_and_undone() {
+    let desk = Desk::of(&["dir/"]);
+    let directory = desk.path("dir");
+    let mut file = desk.run(FileOperation::create_file(&directory, "a {#t}.txt").unwrap());
+    let mut folder = desk.run(FileOperation::create_directory(&directory, "sub").unwrap());
+    assert_eq!(desk.tree("dir"), ["a {#t}.txt=", "sub/"]);
+
+    for mut taken in [
+        FileOperation::create_file(&directory, "sub").unwrap(),
+        FileOperation::create_directory(&directory, "sub").unwrap(),
+    ] {
+        let errors = taken.run(&desk.context());
+        assert!(matches!(&errors[..], [Error::AlreadyExists(_)]));
+        assert!(!taken.can_undo());
+    }
+    for name in ["", "..", "a/b"] {
+        let created = FileOperation::create_directory(&directory, name);
+        assert!(matches!(created, Err(Error::InvalidName(_))), "{name}");
+    }
+
+    desk.undo(&mut folder);
+    desk.undo(&mut file);
+    assert_eq!(desk.tree("dir"), NOTHING);
+    desk.redo(&mut file);
+    assert_eq!(desk.tree("dir"), ["a {#t}.txt="]);
+}
+
+#[test]
+fn elements_from_different_folders_are_renamed_and_keep_what_the_collection_knows() {
+    let desk = Desk::of(&["a/1.jpg=1", "b/dir/2.jpg=2"]);
+    let id = desk.app.element("b/dir/2.jpg").id;
+    desk.app.commit("b/dir/2.jpg", "thumbnail", 7);
+
+    let names = [("a/1.jpg", "one {#t}.jpg"), ("b/dir", "new")];
+    let mut renamed = desk.run(rename(&desk, &names));
+    assert_eq!(desk.tree("a"), ["one {#t}.jpg=1"]);
+    assert_eq!(desk.tree("b"), ["new/2.jpg=2"]);
+    let element = desk.app.element("b/new/2.jpg");
+    assert_eq!((element.id, element.p_hash), (id, Some(7)));
+
+    desk.undo(&mut renamed);
+    assert_eq!(desk.tree("a"), ["1.jpg=1"]);
+    assert_eq!(desk.app.element("b/dir/2.jpg").id, id);
+}
+
+#[test]
+fn a_chain_of_names_is_undone_from_the_end() {
+    let desk = Desk::of(&["a=1", "b=2"]);
+    let mut renamed = desk.run(rename(&desk, &[("b", "c"), ("a", "b")]));
+    assert_eq!(desk.tree(""), ["b=1", "c=2"]);
+    desk.undo(&mut renamed);
+    assert_eq!(desk.tree(""), ["a=1", "b=2"]);
+}
+
+#[test]
+fn a_new_name_never_replaces_another_element() {
+    let desk = Desk::of(&["a=1", "b=2", "same=3"]);
+    let mut renamed = rename(&desk, &[("a", "b"), ("same", "same")]);
+    let errors = renamed.run(&desk.context());
+    assert!(
+        matches!(&errors[..], [Error::AlreadyExists(_)]),
+        "{errors:?}"
+    );
+    desk.check();
+    assert_eq!(desk.tree(""), ["a=1", "b=2", "same=3"]);
+    let invalid = FileOperation::rename(vec![(desk.path("a"), "x/y".into())]);
+    assert!(matches!(invalid, Err(Error::InvalidName(_))));
+}
+
+#[test]
+fn trash_is_restored_and_repeated() {
+    let desk = Desk::of(&["a {#t}.txt=a", "dir/b.txt=b"]);
+    let before = desk.tree("");
+    let paths = desk.paths(&["a {#t}.txt", "dir"]);
+    let mut trashed = desk.run(FileOperation::trash(paths));
+    assert_eq!(desk.tree(""), NOTHING);
+    desk.undo(&mut trashed);
+    assert_eq!(desk.tree(""), before);
+    desk.redo(&mut trashed);
+    assert_eq!(desk.tree(""), NOTHING);
+
+    // На старому місці вже є інше.
+    desk.write("dir/new.txt");
+    desk.sync();
+    let errors = trashed.undo(&desk.context());
+    assert!(
+        matches!(&errors[..], [Error::AlreadyExists(_)]),
+        "{errors:?}"
+    );
+    desk.check();
+    assert_eq!(desk.tree(""), ["a {#t}.txt=a", "dir/new.txt=x"]);
+}
+
+#[test]
+fn a_permanent_deletion_cannot_be_undone() {
+    let desk = Desk::of(&["a.txt", "dir/b.txt", "keep/c.txt"]);
+    symlink(desk.path("keep"), desk.path("link")).unwrap();
+    let paths = desk.paths(&["a.txt", "dir", "link", "missing"]);
+    let mut deleted = FileOperation::delete(paths);
+    assert_eq!(deleted.run(&desk.context()).len(), 1);
+    desk.check();
+    assert_eq!(desk.tree(""), ["keep/c.txt=x"]);
+    assert!(!deleted.can_undo());
+    let mut history = UndoHistory::new();
+    history.add(deleted);
+    assert!(history.undo(&desk.context()).is_none());
+}
+
+#[test]
+fn links_are_named_as_their_targets_and_undo_deletes_only_the_links() {
+    let desk = Desk::of(&[
+        "src/a.txt=A",
+        "src/dir/b.txt=B",
+        "other/a.txt=O",
+        "dst/a.txt=T",
+    ]);
+    let (src, other) = (desk.tree("src"), desk.tree("other"));
+    let targets = desk.paths(&["src/a.txt", "src/dir", "other/a.txt"]);
+    let mut linked = desk.run(FileOperation::link(targets, &desk.path("dst")));
+    let links = [
+        format!("a (2).txt -> {}", desk.path("src/a.txt")),
+        format!("a (3).txt -> {}", desk.path("other/a.txt")),
+        "a.txt=T".to_owned(),
+        format!("dir -> {}", desk.path("src/dir")),
+    ];
+    assert_eq!(desk.tree("dst"), links);
+    desk.undo(&mut linked);
+    assert_eq!(desk.tree("dst"), ["a.txt=T"]);
+    assert_eq!((desk.tree("src"), desk.tree("other")), (src, other));
+    desk.redo(&mut linked);
+    assert_eq!(desk.tree("dst"), links);
+}
+
+#[test]
+fn undo_of_a_link_keeps_what_has_taken_its_place() {
+    for replacement in ["dst/dir/mine.txt", "dst/dir"] {
+        let desk = Desk::of(&["src/dir/b.txt", "mine/", "dst/"]);
+        let targets = desk.paths(&["src/dir"]);
+        let mut linked = desk.run(FileOperation::link(targets, &desk.path("dst")));
+        fs::remove_file(desk.path("dst/dir")).unwrap();
+        if replacement == "dst/dir" {
+            symlink(desk.path("mine"), desk.path("dst/dir")).unwrap();
+        } else {
+            desk.write(replacement);
+        }
+        desk.sync();
+        let before = desk.tree("dst");
+        let errors = linked.undo(&desk.context());
+        assert!(matches!(&errors[..], [Error::NotTheLink(_)]), "{errors:?}");
+        assert_eq!(desk.tree("dst"), before);
+        assert_eq!(desk.tree("src"), ["dir/b.txt=x"]);
+    }
+}
+
+#[test]
+fn a_link_leads_to_something_and_never_out_of_itself() {
+    let desk = Desk::of(&["src/dir/b.txt", "dst/"]);
+    symlink("nowhere", desk.path("dst/broken")).unwrap();
+    let before = desk.tree("");
+    let mut looped = FileOperation::link(desk.paths(&["src/dir", "src"]), &desk.path("src/dir"));
+    let errors = looped.run(&desk.context());
+    assert!(
+        matches!(
+            &errors[..],
+            [Error::LinkInsideTarget(_), Error::LinkInsideTarget(_)]
+        ),
+        "{errors:?}"
+    );
+    let mut missing = FileOperation::link(desk.paths(&["src/gone.txt"]), &desk.path("dst"));
+    assert_eq!(missing.run(&desk.context()).len(), 1);
+    assert!(!missing.can_undo());
+    desk.check();
+    assert_eq!(desk.tree(""), before);
+}
+
+#[test]
+fn pasted_data_is_saved_under_a_free_name() {
+    let desk = Desk::of(&["New Text File.txt=old"]);
+    let root = desk.path("");
+    let saved = save_new_file(
+        &root,
+        "New Text File.txt",
+        "текст".as_bytes(),
+        &desk.context(),
+    );
+    assert_eq!(saved.unwrap(), desk.path("New Text File (1).txt"));
+    desk.check();
+    assert_eq!(
+        desk.tree(""),
+        ["New Text File (1).txt=текст", "New Text File.txt=old"]
+    );
+
+    let cancel = Cancel::new();
+    cancel.cancel();
+    let context = Context {
+        cancel: &cancel,
+        ..desk.context()
+    };
+    assert!(save_new_file(&desk.path("missing"), "a.txt", b"", &context).is_err());
+}
+
+#[test]
+fn history_undoes_and_repeats_in_order() {
+    let desk = Desk::of(&["a=1"]);
+    let mut history = UndoHistory::new();
+    assert!(history.undo(&desk.context()).is_none());
+    assert!(history.redo(&desk.context()).is_none());
+    history.add(desk.run(rename(&desk, &[("a", "b")])));
+    history.add(desk.run(rename(&desk, &[("b", "c")])));
+
+    for expected in ["b=1", "a=1"] {
+        assert_ok(&history.undo(&desk.context()).unwrap());
+        assert_eq!(desk.tree(""), [expected]);
+    }
+    assert!(history.undo(&desk.context()).is_none());
+    for expected in ["b=1", "c=1"] {
+        assert_ok(&history.redo(&desk.context()).unwrap());
+        assert_eq!(desk.tree(""), [expected]);
+    }
+    assert!(history.redo(&desk.context()).is_none());
+    assert_ok(&history.undo(&desk.context()).unwrap());
+    assert_eq!(desk.tree(""), ["b=1"]);
+
+    // Нова операція забирає можливість повторити скасовану.
+    history.add(desk.run(rename(&desk, &[("b", "d")])));
+    assert!(history.redo(&desk.context()).is_none());
+}
+
+#[test]
+fn an_operation_that_cannot_be_undone_does_not_block_the_earlier_ones() {
+    let desk = Desk::of(&["a=1", "x=2"]);
+    let mut history = UndoHistory::new();
+    history.add(desk.run(rename(&desk, &[("a", "b")])));
+    history.add(desk.run(rename(&desk, &[("x", "y")])));
+    fs::remove_file(desk.path("y")).unwrap();
+    desk.sync();
+    assert_eq!(history.undo(&desk.context()).unwrap().len(), 1);
+    assert_ok(&history.undo(&desk.context()).unwrap());
+    assert_eq!(desk.tree(""), ["a=1"]);
+}
+
+#[test]
+fn a_cancelled_undo_can_be_continued() {
+    let desk = Desk::of(&["a=1"]);
+    let mut history = UndoHistory::new();
+    history.add(desk.run(rename(&desk, &[("a", "b")])));
+    let cancel = Cancel::new();
+    cancel.cancel();
+    let context = Context {
+        cancel: &cancel,
+        ..desk.context()
+    };
+    let errors = history.undo(&context).unwrap();
+    assert!(errors.iter().all(Error::is_cancelled) && errors.len() == 1);
+    assert!(Path::new(&desk.path("b")).exists());
+    assert_ok(&history.undo(&desk.context()).unwrap());
+    assert_eq!(desk.tree(""), ["a=1"]);
+}

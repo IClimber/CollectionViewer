@@ -7,3 +7,17 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+compress-tools.workspace = true
+cv-collection.workspace = true
+cv-core.workspace = true
+jiff.workspace = true
+rustix.workspace = true
+zip.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+rusqlite.workspace = true
+rustix = { workspace = true, features = ["process"] }
+tempfile.workspace = true

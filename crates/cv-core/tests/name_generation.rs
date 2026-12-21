@@ -5,13 +5,12 @@
 
 #![allow(clippy::expect_used, clippy::unwrap_used, missing_docs)]
 
-use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 
 use cv_core::fs::LocalEntryLookup;
 use cv_core::name::check::check_new_entry_name;
-use cv_core::name::generate::{self, Entry};
+use cv_core::name::generate::{self, Entry, PlacedNames};
 
 #[test]
 fn the_new_name_check_matches_the_expected_answers() {
@@ -55,11 +54,9 @@ fn choosing_a_free_name_matches_the_expected_answers() {
         fs::write(directory.join(&second), "").expect("файл");
         let third = generate::available_name(&LocalEntryLookup, &directory, name, false);
 
-        let keep_both =
-            generate::keep_both_name(&LocalEntryLookup, &directory, name, false, &HashSet::new());
-        let reserved: HashSet<String> = [keep_both.clone()].into_iter().collect();
-        let keep_both_reserved =
-            generate::keep_both_name(&LocalEntryLookup, &directory, name, false, &reserved);
+        let mut placed = PlacedNames::default();
+        let keep_both = placed.number(&LocalEntryLookup, &directory, name, false);
+        let keep_both_reserved = placed.number(&LocalEntryLookup, &directory, name, false);
 
         let copy = generate::copy_name(
             &LocalEntryLookup,

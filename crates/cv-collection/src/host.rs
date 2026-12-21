@@ -17,6 +17,7 @@ use cv_core::cancel::Cancel;
 use crate::collection::Collection;
 use crate::error::{Error, Result};
 use crate::lock;
+use crate::operation::Change;
 use crate::place::Links;
 
 /// Як часто той, хто чекає, перевіряє, чи не попросили його зупинитися.
@@ -187,6 +188,20 @@ impl Host {
         self.collection()
             .ok_or(Error::Closed)?
             .sync(directory, cancel, progress)
+    }
+
+    /// Чи змінила б ця зміна диска відкриту колекцію. Нічого не чекає, тож відповідь лише
+    /// попередня: остаточно вирішує крок ([`crate::operation::Operation::step`]).
+    ///
+    /// # Errors
+    ///
+    /// Поки колекція відкрита, цього змінювати не можна.
+    pub fn check(&self, change: &Change) -> Result<bool> {
+        changes(
+            self.collection().as_ref(),
+            &change.paths(),
+            &mut Links::default(),
+        )
     }
 
     /// Починає крок, що змінює на диску ці шляхи. Крок поза колекцією ні на кого не чекає,

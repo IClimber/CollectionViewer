@@ -8,3 +8,4 @@ pub mod name;
 pub mod path;
 pub mod progress;
 pub mod settings;
+pub mod size;

@@ -7,16 +7,16 @@
     unreachable_pub
 )]
 
-use std::collections::BTreeMap;
 use std::fs;
+use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
+use std::process::Command;
 
-use cv_collection::element::ElementKind;
-use cv_collection::index::SERVICE_DIRECTORY;
-use cv_collection::search::Search;
-use cv_core::name::tags::{parse_tags, remove_tags};
-use cv_core::path;
+use cv_collection::verify::index_problems;
 use rusqlite::Connection;
+
+/// Сигнал, від якого процес гине на місці.
+const SIGKILL: i32 = 9;
 
 pub fn write(root: &Path, relative: &str) {
     let path = root.join(relative);
@@ -53,75 +53,28 @@ pub fn assert_name_index_matches(connection: &Connection) {
         .unwrap();
 }
 
-/// Усе, що є на диску, крім службової теки й посилань.
-fn list(directory: &Path, relative: &str, into: &mut BTreeMap<String, ElementKind>) {
-    for entry in fs::read_dir(directory).unwrap() {
-        let entry = entry.unwrap();
-        let name = entry.file_name().into_string().unwrap();
-        let relative = if relative.is_empty() {
-            name
-        } else {
-            format!("{relative}/{name}")
-        };
-        let kind = entry.file_type().unwrap();
-        if relative == SERVICE_DIRECTORY || kind.is_symlink() {
-            continue;
-        }
-        if kind.is_dir() {
-            list(&entry.path(), &relative, into);
-            into.insert(relative, ElementKind::Directory);
-        } else {
-            into.insert(relative, ElementKind::File);
-        }
-    }
+/// Індекс — точна копія диска, а тригери, які його ведуть, на місці.
+pub fn assert_matches_disk(connection: &Connection, root: &Path) {
+    let problems = index_problems(connection, root, false).unwrap();
+    assert_eq!(problems, [""; 0]);
+    let trigger = "SELECT name FROM sqlite_master WHERE name = 'elements_ai'";
+    assert_eq!(strings(connection, trigger), ["elements_ai"]);
 }
 
-/// Індекс — точна копія диска: ті самі шляхи й типи, батьки, назви без блоку тегів і теги,
-/// нічого зайвого, а індекс назв відповідає таблиці.
-pub fn assert_matches_disk(connection: &Connection, root: &Path) {
-    let mut on_disk = BTreeMap::new();
-    list(root, "", &mut on_disk);
-    let elements = Search::default().run(connection).unwrap();
-    let ids: BTreeMap<&str, i64> = elements
-        .iter()
-        .map(|element| (element.path.as_str(), element.id))
-        .collect();
-    assert_eq!(
-        ids.keys().copied().collect::<Vec<_>>(),
-        on_disk.keys().map(String::as_str).collect::<Vec<_>>()
+/// Запускає в окремому процесі тест `child` цього самого файла й каже, чи дійшов він до
+/// кінця: інакше він мав убити себе сам.
+pub fn run_child(variables: &[(&str, &str)]) -> bool {
+    let output = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "child", "--test-threads=1"])
+        .envs(variables.iter().copied())
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success() || output.status.signal() == Some(SIGKILL),
+        "{variables:?}: {}",
+        String::from_utf8_lossy(&output.stdout)
     );
-
-    for element in &elements {
-        let file_name = path::file_name(&element.path);
-        assert_eq!(element.kind, on_disk[&element.path], "{}", element.path);
-        assert_eq!(element.name, remove_tags(file_name));
-        assert_eq!(
-            element.parent.as_ref(),
-            ids.get(path::parent(&element.path)),
-            "{}",
-            element.path
-        );
-        let mut tags = parse_tags(file_name);
-        tags.sort();
-        let stored = tags_of(connection, element.id);
-        assert_eq!(stored, tags, "{}", element.path);
-    }
-
-    assert_eq!(
-        strings(
-            connection,
-            "SELECT 'зайвий' FROM elements_tags WHERE element_id NOT IN (SELECT id FROM elements)"
-        ),
-        [""; 0]
-    );
-    assert_name_index_matches(connection);
-    assert_eq!(
-        strings(
-            connection,
-            "SELECT name FROM sqlite_master WHERE name = 'elements_ai'"
-        ),
-        ["elements_ai"]
-    );
+    output.status.success()
 }
 
 /// Програма з відкритою колекцією в тимчасовій теці.

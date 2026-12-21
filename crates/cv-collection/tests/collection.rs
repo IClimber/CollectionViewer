@@ -15,6 +15,7 @@ use cv_collection::error::Error;
 use cv_collection::host::Host;
 use cv_collection::operation::{Operation, Outcome};
 use cv_collection::search::{Search, Similar};
+use cv_collection::verify::index_problems;
 use cv_core::cancel::Cancel;
 
 use common::app::{App, open, step};
@@ -488,7 +489,8 @@ fn hidden_files_are_indexed_only_when_asked() {
     let collection = host
         .open(&app.path(""), true, &Cancel::new(), &mut |_| ())
         .unwrap();
-    app.assert_matches_disk();
+    let problems = index_problems(&app.database(), app.root.path(), true).unwrap();
+    assert_eq!(problems, [""; 0]);
 
     // Перемикач діє одразу: перейменоване на приховане зникає з індексу.
     collection.set_with_hidden(false);

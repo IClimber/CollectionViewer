@@ -16,6 +16,7 @@ pub mod operation;
 pub mod place;
 pub mod search;
 pub mod tags;
+pub mod verify;
 
 use std::io::{self, ErrorKind};
 use std::sync::{Mutex, MutexGuard, PoisonError};

@@ -47,6 +47,14 @@ impl<T> History<T> {
         }
     }
 
+    /// Запис під вказівником, щоб його змінити.
+    pub fn current_mut(&mut self) -> Option<&mut T> {
+        match self.position {
+            Position::At(index) => self.items.get_mut(index),
+            Position::Start | Position::End => None,
+        }
+    }
+
     /// Чи стоїть вказівник перед першим записом.
     #[must_use]
     pub fn is_at_start(&self) -> bool {
