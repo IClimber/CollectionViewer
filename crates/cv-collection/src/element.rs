@@ -1,7 +1,7 @@
 //! Елемент індексу: файл або тека колекції.
 
 use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ToSql, ValueRef};
-use rusqlite::{Connection, OptionalExtension, Result, Row};
+use rusqlite::{Connection, OptionalExtension, Result, Row, params};
 
 /// Файл чи тека.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -92,4 +92,14 @@ impl Element {
             .query_row([path], Self::from_row)
             .optional()
     }
+}
+
+/// Ставить файлам пораховані `p_hash`; яких в індексі вже немає, ті пропускаються.
+pub(crate) fn set_p_hashes(connection: &Connection, p_hashes: &[(String, i64)]) -> Result<()> {
+    let mut update = connection
+        .prepare_cached("UPDATE elements SET p_hash = ? WHERE full_path = ? AND type = ?")?;
+    for (path, p_hash) in p_hashes {
+        update.execute(params![p_hash, path, ElementKind::File])?;
+    }
+    Ok(())
 }

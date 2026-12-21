@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use cv_core::path;
 
 use crate::element::ElementKind;
+use crate::is_missing;
 
 /// Службова тека в корені колекції.
 pub const SERVICE_DIRECTORY: &str = ".collection";
@@ -121,10 +122,6 @@ impl Disk {
         }
         Some(listed)
     }
-}
-
-fn is_missing(error: &io::Error) -> bool {
-    matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory)
 }
 
 /// `None` — символьне посилання.

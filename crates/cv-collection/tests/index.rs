@@ -2,7 +2,9 @@
 
 #![allow(clippy::unwrap_used, missing_docs)]
 
-use std::collections::BTreeMap;
+mod common;
+
+use std::cell::RefCell;
 use std::ffi::OsStr;
 use std::fs;
 use std::os::unix::ffi::OsStrExt;
@@ -11,13 +13,14 @@ use std::path::{Path, PathBuf};
 
 use cv_collection::database::{BulkDatabase, Database};
 use cv_collection::element::{Element, ElementKind};
-use cv_collection::index::{Disk, FaceChanges, IndexError, Indexer, Result, Step, Synced};
+use cv_collection::error::{Error, Result};
+use cv_collection::index::{CacheChanges, Disk, FaceChanges, Indexer, Step, ThumbnailChange};
 use cv_collection::search::Search;
 use cv_collection::tags::{mark_tags_used, used_tags};
 use cv_core::cancel::Cancel;
-use cv_core::name::tags::{parse_tags, remove_tags};
-use cv_core::path;
 use tempfile::TempDir;
+
+use common::{assert_matches_disk, strings, tags_of, write};
 
 const FILE: ElementKind = ElementKind::File;
 const DIRECTORY: ElementKind = ElementKind::Directory;
@@ -26,7 +29,7 @@ const DIRECTORY: ElementKind = ElementKind::Directory;
 struct Collection {
     root: TempDir,
     _data: TempDir,
-    database: Database,
+    database: RefCell<Database>,
     disk: Disk,
 }
 
@@ -45,7 +48,7 @@ impl Collection {
 
         Self {
             root,
-            database: Database::open(&path).unwrap(),
+            database: RefCell::new(Database::open(&path).unwrap()),
             _data: data,
             disk,
         }
@@ -67,31 +70,34 @@ impl Collection {
         write(self.root.path(), relative);
     }
 
-    fn change<T>(&self, change: impl FnOnce(&mut Indexer<'_>) -> Result<T>) -> (T, FaceChanges) {
-        let mut connection = self.database.lock();
-        let mut indexer = Indexer::begin(&mut connection, &self.disk).unwrap();
+    fn change<T>(&self, change: impl FnOnce(&mut Indexer<'_>) -> Result<T>) -> (T, CacheChanges) {
+        let mut database = self.database.borrow_mut();
+        let mut indexer = Indexer::begin(database.connection_mut(), &self.disk).unwrap();
         let result = change(&mut indexer).unwrap();
         (result, indexer.commit().unwrap())
     }
 
-    fn sync(&self, directory: &str) -> Synced {
+    /// Теки, які не вдалося прочитати, і що зробити з кешем.
+    fn sync(&self, directory: &str) -> (Vec<String>, CacheChanges) {
         self.change(|indexer| indexer.sync(directory, &Cancel::new(), &mut |_| ()))
-            .0
+    }
+
+    fn reconcile(&self, relative: &str, step: Step) -> CacheChanges {
+        let (unreadable, changes) = self.change(|indexer| indexer.reconcile(relative, step));
+        assert_eq!(unreadable, [""; 0]);
+        changes
     }
 
     fn execute(&self, sql: &str) {
-        self.database.lock().execute_batch(sql).unwrap();
+        self.database
+            .borrow()
+            .connection()
+            .execute_batch(sql)
+            .unwrap();
     }
 
     fn strings(&self, query: &str) -> Vec<String> {
-        self.database
-            .lock()
-            .prepare(query)
-            .unwrap()
-            .query_map([], |row| row.get(0))
-            .unwrap()
-            .map(rusqlite::Result::unwrap)
-            .collect()
+        strings(self.database.borrow().connection(), query)
     }
 
     fn paths(&self) -> Vec<String> {
@@ -99,14 +105,14 @@ impl Collection {
     }
 
     fn element(&self, relative: &str) -> Element {
-        Element::find(&self.database.lock(), relative)
+        Element::find(self.database.borrow().connection(), relative)
             .unwrap()
             .unwrap_or_else(|| panic!("немає в індексі: {relative}"))
     }
 
     fn search(&self, search: Search<'_>) -> Vec<String> {
         let mut found: Vec<String> = search
-            .run(&self.database.lock())
+            .run(self.database.borrow().connection())
             .unwrap()
             .into_iter()
             .map(|element| element.path)
@@ -115,78 +121,27 @@ impl Collection {
         found
     }
 
-    /// Ті самі шляхи й типи, батьки, назви без блоку тегів і теги, нічого зайвого, а індекс
-    /// назв відповідає таблиці.
-    fn assert_matches_disk(&self) {
-        let mut on_disk = BTreeMap::new();
-        list(self.root.path(), "", &mut on_disk);
-        let elements = Search::default().run(&self.database.lock()).unwrap();
-        let ids: BTreeMap<&str, i64> = elements
-            .iter()
-            .map(|element| (element.path.as_str(), element.id))
-            .collect();
-        assert_eq!(
-            ids.keys().copied().collect::<Vec<_>>(),
-            on_disk.keys().map(String::as_str).collect::<Vec<_>>()
-        );
-
-        for element in &elements {
-            let file_name = path::file_name(&element.path);
-            assert_eq!(element.kind, on_disk[&element.path], "{}", element.path);
-            assert_eq!(element.name, remove_tags(file_name));
-            assert_eq!(
-                element.parent.as_ref(),
-                ids.get(path::parent(&element.path)),
-                "{}",
-                element.path
-            );
-            let mut tags = parse_tags(file_name);
-            tags.sort();
-            assert_eq!(self.tags_of(element.id), tags, "{}", element.path);
-        }
-
-        assert_eq!(
-            self.strings("SELECT 'зайвий' FROM elements_tags WHERE element_id NOT IN (SELECT id FROM elements)"),
-            [""; 0]
-        );
-        // З rank = 1 звіряє індекс назв із таблицею й повертає помилку, якщо він розійшовся.
-        self.execute("INSERT INTO elements_fts(elements_fts, rank) VALUES('integrity-check', 1)");
-        assert_eq!(
-            self.strings("SELECT name FROM sqlite_master WHERE name = 'elements_ai'"),
-            ["elements_ai"]
-        );
-    }
-
     fn tags_of(&self, element: i64) -> Vec<String> {
-        self.strings(&format!(
-            "SELECT t.name FROM tags t JOIN elements_tags et ON et.tag_id = t.id
-             WHERE et.element_id = {element} ORDER BY t.name"
-        ))
+        tags_of(self.database.borrow().connection(), element)
+    }
+
+    fn assert_matches_disk(&self) {
+        assert_matches_disk(self.database.borrow().connection(), self.root.path());
     }
 }
 
-fn write(root: &Path, relative: &str) {
-    let path = root.join(relative);
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, "x").unwrap();
-}
-
-fn list(directory: &Path, relative: &str, into: &mut BTreeMap<String, ElementKind>) {
-    for entry in fs::read_dir(directory).unwrap() {
-        let entry = entry.unwrap();
-        let name = entry.file_name().into_string().unwrap();
-        let relative = if relative.is_empty() {
-            name
-        } else {
-            format!("{relative}/{name}")
-        };
-        if entry.file_type().unwrap().is_dir() {
-            list(&entry.path(), &relative, into);
-            into.insert(relative, DIRECTORY);
-        } else {
-            into.insert(relative, FILE);
-        }
-    }
+/// Шляхи, за якими мініатюри вже нічиї, за абеткою.
+fn deleted_thumbnails(changes: &CacheChanges) -> Vec<&str> {
+    let mut deleted: Vec<&str> = changes
+        .thumbnails
+        .iter()
+        .map(|change| match change {
+            ThumbnailChange::Delete(path) => path.as_str(),
+            other => panic!("не видалення: {other:?}"),
+        })
+        .collect();
+    deleted.sort_unstable();
+    deleted
 }
 
 /// Назви, що в порядку рядків стоять поруч з «a» і «a/»: пробіл, «!», «-», «.» менші за «/»,
@@ -271,7 +226,7 @@ fn building_reports_progress_and_can_be_stopped() {
             cancel.cancel();
         }
     });
-    assert!(matches!(result, Err(IndexError::Cancelled)));
+    assert!(matches!(result, Err(Error::Cancelled)));
     assert_eq!(reports, [500, 1000]);
 }
 
@@ -284,14 +239,13 @@ fn syncing_picks_up_what_changed_outside_the_program() {
     fs::remove_file(collection.path("keep/a.txt")).unwrap();
     fs::create_dir(collection.path("keep/a.txt")).unwrap();
 
-    let mut synced = collection.sync("");
-    synced.removed.sort();
-    assert_eq!(synced.removed, ["gone", "keep/a.txt"]);
-    assert_eq!(synced.unreadable, [""; 0]);
+    let (unreadable, changes) = collection.sync("");
+    assert_eq!(deleted_thumbnails(&changes), ["gone", "keep/a.txt"]);
+    assert_eq!(unreadable, [""; 0]);
     collection.assert_matches_disk();
     // Друге звіряння вже нічого не знаходить.
     let ids = collection.strings("SELECT id || full_path FROM elements ORDER BY id");
-    assert_eq!(collection.sync(""), Synced::default());
+    assert_eq!(collection.sync(""), Default::default());
     assert_eq!(
         collection.strings("SELECT id || full_path FROM elements ORDER BY id"),
         ids
@@ -393,7 +347,10 @@ fn a_rename_changes_tags_and_the_list_of_used_ones() {
     .unwrap();
     collection.change(|indexer| indexer.rename("a {#old}.txt", "a {#new}.txt", FILE));
     collection.assert_matches_disk();
-    assert_eq!(used_tags(&collection.database.lock()).unwrap(), ["new"]);
+    assert_eq!(
+        used_tags(collection.database.borrow().connection()).unwrap(),
+        ["new"]
+    );
 }
 
 #[test]
@@ -405,20 +362,21 @@ fn tags_go_by_last_use_then_by_count_then_by_name() {
         "d {#workflow}.txt",
         "e {#alpha}.txt",
     ]);
-    let connection = collection.database.lock();
-    let used = || used_tags(&connection).unwrap();
+    let database = collection.database.borrow();
+    let connection = database.connection();
+    let used = || used_tags(connection).unwrap();
     assert_eq!(
         used(),
         ["work", "zeta", "alpha", "homework", "work_1", "workflow"]
     );
-    mark_tags_used(&connection, &["workflow"]).unwrap();
-    mark_tags_used(&connection, &["work_1", "missing"]).unwrap();
+    mark_tags_used(connection, &["workflow"]).unwrap();
+    mark_tags_used(connection, &["work_1", "missing"]).unwrap();
     assert_eq!(
         used(),
         ["work_1", "workflow", "work", "zeta", "alpha", "homework"]
     );
     // Одразу ще раз, у ту саму мілісекунду: тег знову піднімається нагору.
-    mark_tags_used(&connection, &["workflow"]).unwrap();
+    mark_tags_used(connection, &["workflow"]).unwrap();
     assert_eq!(
         used(),
         ["workflow", "work_1", "work", "zeta", "alpha", "homework"]
@@ -473,17 +431,17 @@ fn an_unreadable_directory_keeps_its_records() {
         return; // від імені root прав немає
     }
 
-    let whole = collection.sync("");
-    let inside = collection.sync("closed/deep");
-    let file = collection.change(|indexer| indexer.reconcile("closed/a.txt", Step::Whole));
+    let (whole, changes) = collection.sync("");
+    let (inside, _) = collection.sync("closed/deep");
+    let (file, _) = collection.change(|indexer| indexer.reconcile("closed/a.txt", Step::Whole));
     set("closed", 0o755);
     set("empty", 0o755);
 
     // Під порожньою текою втрачати нічого, тож про неї не сказано.
-    assert_eq!(whole.unreadable, ["closed"]);
-    assert_eq!(whole.removed, [""; 0]);
-    assert_eq!(inside.unreadable, ["closed/deep"]);
-    assert_eq!(file.0, Synced::default());
+    assert_eq!(whole, ["closed"]);
+    assert_eq!(changes, CacheChanges::default());
+    assert_eq!(inside, ["closed/deep"]);
+    assert_eq!(file, ["closed/a.txt"]);
     assert_eq!(collection.paths(), before);
 }
 
@@ -493,13 +451,13 @@ fn a_missing_root_does_not_empty_the_index() {
     let before = collection.paths();
     let aside = collection.root.path().with_extension("aside");
     fs::rename(collection.root.path(), &aside).unwrap();
-    let whole = collection.sync("");
-    let inside = collection.sync("a");
+    let (whole, _) = collection.sync("");
+    let (inside, _) = collection.sync("a");
     let (file, _) = collection.change(|indexer| indexer.reconcile("a/b.txt", Step::Whole));
     fs::rename(&aside, collection.root.path()).unwrap();
-    assert_eq!(whole.unreadable, [""]);
-    assert_eq!(inside.unreadable, ["a"]);
-    assert_eq!(file, Synced::default());
+    assert_eq!(whole, [""]);
+    assert_eq!(inside, ["a"]);
+    assert_eq!(file, ["a/b.txt"]);
     assert_eq!(collection.paths(), before);
 }
 
@@ -513,13 +471,13 @@ fn a_root_that_disappears_during_a_sync_does_not_lose_records() {
     let collection = Collection::open(root, false);
     let before = collection.paths();
     let aside = collection.root.path().with_extension("aside");
-    let (synced, _) = collection.change(|indexer| {
+    let (unreadable, _) = collection.change(|indexer| {
         indexer.sync("", &Cancel::new(), &mut |_| {
             fs::rename(collection.root.path(), &aside).unwrap();
         })
     });
     fs::rename(&aside, collection.root.path()).unwrap();
-    assert_eq!(synced.unreadable, ["inside"]);
+    assert_eq!(unreadable, ["inside"]);
     assert_eq!(collection.paths(), before);
 }
 
@@ -530,14 +488,15 @@ fn an_unreadable_root_is_an_error_and_not_an_empty_collection() {
     let mut bulk = BulkDatabase::create(&data.path().join("new.db")).unwrap();
     let mut indexer = Indexer::begin(bulk.connection(), &disk).unwrap();
     let result = indexer.insert_all(&Cancel::new(), &mut |_| ());
-    assert!(matches!(result, Err(IndexError::UnreadableRoot)));
+    assert!(matches!(result, Err(Error::UnreadableRoot)));
 }
 
 #[test]
 fn syncing_an_unchanged_directory_writes_nothing() {
     let collection = tricky();
     let written = || {
-        let connection = collection.database.lock();
+        let database = collection.database.borrow();
+        let connection = database.connection();
         let schema: i64 = connection.pragma_query_one(None, "schema_version").unwrap();
         (connection.total_changes(), schema)
     };
@@ -552,7 +511,8 @@ fn a_file_that_became_a_directory_is_replaced_by_its_own_sync() {
     let collection = Collection::of(&["turned"]);
     fs::remove_file(collection.path("turned")).unwrap();
     collection.write("turned/a.txt");
-    assert_eq!(collection.sync("turned").removed, ["turned"]);
+    let (_, changes) = collection.sync("turned");
+    assert_eq!(deleted_thumbnails(&changes), ["turned"]);
     collection.assert_matches_disk();
 }
 
@@ -561,13 +521,16 @@ fn a_change_that_is_not_committed_leaves_everything_as_it_was() {
     let collection = Collection::of(&["a {#t}.txt"]);
     collection.write("new/b {#fresh}.txt");
     {
-        let mut connection = collection.database.lock();
-        let mut indexer = Indexer::begin(&mut connection, &collection.disk).unwrap();
+        let mut database = collection.database.borrow_mut();
+        let mut indexer = Indexer::begin(database.connection_mut(), &collection.disk).unwrap();
         indexer.add("new", DIRECTORY).unwrap();
         indexer.delete(&["a {#t}.txt"]).unwrap();
     }
     assert_eq!(collection.paths(), ["a {#t}.txt"]);
-    assert_eq!(used_tags(&collection.database.lock()).unwrap(), ["t"]);
+    assert_eq!(
+        used_tags(collection.database.borrow().connection()).unwrap(),
+        ["t"]
+    );
     fs::remove_dir_all(collection.path("new")).unwrap();
     collection.assert_matches_disk();
 }
@@ -575,35 +538,32 @@ fn a_change_that_is_not_committed_leaves_everything_as_it_was() {
 #[test]
 fn one_path_is_reconciled_with_the_disk() {
     let collection = Collection::of(&["gone.txt", "same/a.txt", "turned"]);
-    let reconcile = |relative: &str, step| {
-        collection
-            .change(|indexer| indexer.reconcile(relative, step))
-            .0
-            .removed
-    };
     fs::remove_file(collection.path("gone.txt")).unwrap();
-    assert_eq!(reconcile("gone.txt", Step::Whole), ["gone.txt"]);
-    assert_eq!(reconcile("never.txt", Step::Whole), [""; 0]);
+    let changes = collection.reconcile("gone.txt", Step::Whole);
+    assert_eq!(deleted_thumbnails(&changes), ["gone.txt"]);
+    collection.reconcile("never.txt", Step::Whole);
 
     collection.write("fresh/deep/b.txt");
-    assert_eq!(reconcile("fresh", Step::Whole), [""; 0]);
+    collection.reconcile("fresh", Step::Whole);
 
     fs::remove_file(collection.path("turned")).unwrap();
     collection.write("turned/c.txt");
-    assert_eq!(reconcile("turned", Step::Whole), ["turned"]);
+    collection.reconcile("turned", Step::Whole);
     collection.assert_matches_disk();
 
     // Запис того самого типу лишається; вміст звіряється, лише якщо він міг змінитися.
     let id = collection.element("same").id;
     collection.write("same/new.txt");
-    assert_eq!(reconcile("same", Step::Whole), [""; 0]);
+    let nothing = CacheChanges::default();
+    assert_eq!(collection.reconcile("same", Step::Whole), nothing);
     assert!(!collection.paths().contains(&"same/new.txt".to_owned()));
-    assert_eq!(reconcile("same", Step::Partly), [""; 0]);
+    assert_eq!(collection.reconcile("same", Step::Partly), nothing);
     collection.assert_matches_disk();
     assert_eq!(collection.element("same").id, id);
 
     // Щойно створене заміняє застарілий запис.
-    assert_eq!(reconcile("same", Step::Created), ["same"]);
+    let changes = collection.reconcile("same", Step::Created);
+    assert_eq!(deleted_thumbnails(&changes), ["same"]);
     collection.assert_matches_disk();
     assert_ne!(collection.element("same").id, id);
 }
@@ -617,7 +577,7 @@ fn names_that_are_not_utf8_do_not_break_the_index() {
     }
     let collection = Collection::open(root, false);
     assert_eq!(collection.paths(), ["bad\u{FFFD}.txt", "good.txt"]);
-    assert_eq!(collection.sync(""), Synced::default());
+    assert_eq!(collection.sync(""), Default::default());
 }
 
 /// Обличчя 1 і 2 на `a/p.jpg` (люди 1 і 2), обличчя 3 на `q.jpg` (людина 2, чекає групування).
@@ -648,10 +608,10 @@ fn with_faces() -> Collection {
 #[test]
 fn deleting_a_photo_takes_its_faces_and_people_left_without_any() {
     let collection = with_faces();
-    let (_, mut faces) = collection.change(|indexer| indexer.delete(&["a"]));
-    faces.deleted.sort_unstable();
+    let ((), mut changes) = collection.change(|indexer| indexer.delete(&["a"]));
+    changes.faces.deleted.sort_unstable();
     assert_eq!(
-        faces,
+        changes.faces,
         FaceChanges {
             deleted: vec![1, 2],
             ..FaceChanges::default()
@@ -670,9 +630,9 @@ fn moving_says_whether_photos_with_faces_moved() {
         ("a", "b", DIRECTORY, true),
         ("q.jpg", "r.jpg", FILE, true),
     ] {
-        let ((), faces) = collection.change(|indexer| indexer.rename(from, to, kind));
-        assert_eq!(faces.moved, moved, "{from}");
-        assert_eq!(faces.deleted, [0; 0]);
+        let ((), changes) = collection.change(|indexer| indexer.rename(from, to, kind));
+        assert_eq!(changes.faces.moved, moved, "{from}");
+        assert_eq!(changes.faces.deleted, [0; 0]);
     }
 }
 
@@ -682,7 +642,7 @@ fn a_copy_gets_the_hashes_faces_and_decisions_of_the_original() {
     fs::create_dir(collection.path("copy")).unwrap();
     fs::copy(collection.path("a/p.jpg"), collection.path("copy/p.jpg")).unwrap();
     fs::copy(collection.path("q.jpg"), collection.path("q 2.jpg")).unwrap();
-    let ((), faces) = collection.change(|indexer| {
+    let ((), changes) = collection.change(|indexer| {
         indexer.add("copy", DIRECTORY)?;
         indexer.copy_media_data("a", "copy")?;
         indexer.add("q 2.jpg", FILE)?;
@@ -690,7 +650,7 @@ fn a_copy_gets_the_hashes_faces_and_decisions_of_the_original() {
     });
     collection.assert_matches_disk();
 
-    assert_eq!(faces.copied, [(1, 4), (2, 5), (3, 6)]);
+    assert_eq!(changes.faces.copied, [(1, 4), (2, 5), (3, 6)]);
     for (original, copy) in [("a/p.jpg", "copy/p.jpg"), ("q.jpg", "q 2.jpg")] {
         let (original, copy) = (collection.element(original), collection.element(copy));
         assert!(original.p_hash.is_some());

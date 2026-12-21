@@ -2,13 +2,18 @@
 
 #![allow(clippy::unwrap_used, missing_docs)]
 
+mod common;
+
 use std::fs;
 use std::path::Path;
 
-use cv_collection::database::{BulkDatabase, Database, OpenError, SCHEMA_VERSION};
+use cv_collection::database::{BulkDatabase, Database, SCHEMA_VERSION};
+use cv_collection::error::Error;
 use cv_fixtures::copy_collection;
 use rusqlite::types::FromSql;
 use rusqlite::{Connection, ErrorCode};
+
+use common::assert_name_index_matches;
 
 fn value<T: FromSql>(connection: &Connection, query: &str) -> T {
     connection.query_row(query, [], |row| row.get(0)).unwrap()
@@ -59,9 +64,7 @@ fn contents(connection: &Connection) -> Vec<Vec<String>> {
 fn assert_intact(connection: &Connection) {
     assert_eq!(value::<String>(connection, "PRAGMA integrity_check"), "ok");
     assert_eq!(dump(connection, "PRAGMA foreign_key_check"), [""; 0]);
-    connection
-        .execute_batch("INSERT INTO elements_fts(elements_fts, rank) VALUES('integrity-check', 1)")
-        .unwrap();
+    assert_name_index_matches(connection);
 }
 
 /// Скільки дескрипторів цього процесу відкрито на файлі.
@@ -81,9 +84,9 @@ fn a_new_database_has_the_expected_schema() {
     let database = Database::open(&path).unwrap();
 
     let reference = Connection::open(copy_collection(directory.path())).unwrap();
-    assert_eq!(schema(&database.lock()), schema(&reference));
+    assert_eq!(schema(database.connection()), schema(&reference));
     assert_eq!(
-        value::<i32>(&database.lock(), "PRAGMA user_version"),
+        value::<i32>(database.connection(), "PRAGMA user_version"),
         SCHEMA_VERSION
     );
 }
@@ -96,27 +99,24 @@ fn a_database_with_data_opens_unchanged() {
     assert_ne!(before[0], [""; 0]);
 
     let database = Database::open(&path).unwrap();
-    assert_eq!(contents(&database.lock()), before);
-    assert_intact(&database.lock());
+    assert_eq!(contents(database.connection()), before);
+    assert_intact(database.connection());
 }
 
 #[test]
 fn the_connection_has_the_expected_settings() {
     let directory = tempfile::tempdir().unwrap();
     let database = Database::open(&directory.path().join("collection.db")).unwrap();
-    let connection = database.lock();
+    let connection = database.connection();
     // Від'ємне значення — у кібібайтах: 3 ГіБ.
     assert_eq!(
-        value::<i64>(&connection, "PRAGMA cache_size"),
+        value::<i64>(connection, "PRAGMA cache_size"),
         -3 * 1024 * 1024
     );
-    assert!(value::<bool>(&connection, "PRAGMA foreign_keys"));
-    assert_eq!(
-        value::<String>(&connection, "PRAGMA journal_mode"),
-        "delete"
-    );
+    assert!(value::<bool>(connection, "PRAGMA foreign_keys"));
+    assert_eq!(value::<String>(connection, "PRAGMA journal_mode"), "delete");
     // 2 — FULL: після втрати живлення закриті транзакції лишаються.
-    assert_eq!(value::<i32>(&connection, "PRAGMA synchronous"), 2);
+    assert_eq!(value::<i32>(connection, "PRAGMA synchronous"), 2);
 }
 
 #[test]
@@ -130,7 +130,7 @@ fn a_newer_database_is_refused_and_left_untouched() {
     let before = fs::read(&path).unwrap();
 
     let error = Database::open(&path).unwrap_err();
-    assert!(matches!(error, OpenError::NewerVersion(5)), "{error}");
+    assert!(matches!(error, Error::NewerVersion(5)), "{error}");
     assert_eq!(fs::read(&path).unwrap(), before);
 }
 
@@ -141,7 +141,7 @@ fn a_file_that_is_not_a_database_is_an_error() {
     fs::write(&path, "not a database, just some text ".repeat(100)).unwrap();
     let error = Database::open(&path).unwrap_err();
     assert!(
-        matches!(&error, OpenError::Sqlite(error)
+        matches!(&error, Error::Sqlite(error)
             if error.sqlite_error_code() == Some(ErrorCode::NotADatabase)),
         "{error}"
     );
@@ -159,7 +159,7 @@ fn a_closed_database_releases_the_file_and_opens_again() {
     let moved = directory.path().join("moved.db");
     fs::rename(&path, &moved).unwrap();
     let reopened = Database::open(&moved).unwrap();
-    assert!(value::<i64>(&reopened.lock(), "SELECT COUNT(*) FROM tags") > 0);
+    assert!(value::<i64>(reopened.connection(), "SELECT COUNT(*) FROM tags") > 0);
 }
 
 #[test]
@@ -194,19 +194,19 @@ fn version_0_gets_its_parents_tags_and_name_index_back() {
     drop(old);
 
     let database = Database::open(&path).unwrap();
-    let connection = database.lock();
-    assert_eq!(dump(&connection, links), links_before);
-    assert_eq!(dump(&connection, tags), tags_before);
+    let connection = database.connection();
+    assert_eq!(dump(connection, links), links_before);
+    assert_eq!(dump(connection, tags), tags_before);
     assert_eq!(
-        value::<i32>(&connection, "PRAGMA user_version"),
+        value::<i32>(connection, "PRAGMA user_version"),
         SCHEMA_VERSION
     );
     let trigger: String = value(
-        &connection,
+        connection,
         "SELECT sql FROM sqlite_master WHERE name = 'elements_au'",
     );
     assert!(trigger.contains("UPDATE OF name"));
-    assert_intact(&connection);
+    assert_intact(connection);
 }
 
 #[test]
@@ -231,9 +231,9 @@ fn every_old_version_gets_what_it_lacks_and_keeps_the_rest() {
         drop(old);
 
         let database = Database::open(&path).unwrap();
-        let connection = database.lock();
+        let connection = database.connection();
         assert_eq!(
-            dump(&connection, "SELECT id, name FROM tags ORDER BY id"),
+            dump(connection, "SELECT id, name FROM tags ORDER BY id"),
             tags
         );
         for (table, column) in [("tags", "last_used_at"), ("elements", "faces_version")] {
@@ -241,10 +241,10 @@ fn every_old_version_gets_what_it_lacks_and_keeps_the_rest() {
         }
         assert!(connection.table_exists(None, "pending_changes").unwrap());
         assert_eq!(
-            value::<i32>(&connection, "PRAGMA user_version"),
+            value::<i32>(connection, "PRAGMA user_version"),
             SCHEMA_VERSION
         );
-        assert_intact(&connection);
+        assert_intact(connection);
     }
 }
 
@@ -259,7 +259,7 @@ fn an_upgrade_cut_off_after_adding_a_column_is_finished_next_time() {
         .unwrap();
     let database = Database::open(&path).unwrap();
     assert_eq!(
-        value::<i32>(&database.lock(), "PRAGMA user_version"),
+        value::<i32>(database.connection(), "PRAGMA user_version"),
         SCHEMA_VERSION
     );
 }
@@ -278,10 +278,10 @@ fn opening_drops_tags_without_files_and_people_without_faces() {
     drop(old);
 
     let database = Database::open(&path).unwrap();
-    let connection = database.lock();
-    assert_eq!(dump(&connection, "SELECT name FROM tags ORDER BY id"), tags);
+    let connection = database.connection();
+    assert_eq!(dump(connection, "SELECT name FROM tags ORDER BY id"), tags);
     let nobody: i64 = value(
-        &connection,
+        connection,
         "SELECT COUNT(*) FROM persons WHERE name = 'Nobody'",
     );
     assert_eq!(nobody, 0);
@@ -291,7 +291,7 @@ fn opening_drops_tags_without_files_and_people_without_faces() {
 fn hashes_are_compared_by_bits_and_nothing_gives_nothing() {
     let directory = tempfile::tempdir().unwrap();
     let database = Database::open(&directory.path().join("collection.db")).unwrap();
-    let connection = database.lock();
+    let connection = database.connection();
     for (arguments, expected) in [
         ("15, 15", Some(0)),
         ("15, 1", Some(3)),
@@ -301,7 +301,7 @@ fn hashes_are_compared_by_bits_and_nothing_gives_nothing() {
     ] {
         let query = format!("SELECT hamming_distance({arguments})");
         assert_eq!(
-            value::<Option<i64>>(&connection, &query),
+            value::<Option<i64>>(connection, &query),
             expected,
             "{query}"
         );
@@ -312,7 +312,7 @@ fn hashes_are_compared_by_bits_and_nothing_gives_nothing() {
 fn a_name_is_searched_without_case_in_any_alphabet() {
     let directory = tempfile::tempdir().unwrap();
     let database = Database::open(&directory.path().join("collection.db")).unwrap();
-    let connection = database.lock();
+    let connection = database.connection();
     for (name, text, expected) in [
         ("Фото.txt", "фо", true),
         ("фото.txt", "ФО", true),

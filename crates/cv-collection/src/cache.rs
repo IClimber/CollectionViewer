@@ -1,0 +1,151 @@
+//! Файли службової теки: мініатюри, аватарки облич, тимчасові файли.
+//!
+//! Невдача тут лише пишеться в журнал програми: чого бракує, те створиться з оригіналу, коли
+//! знадобиться, а зайва аватарка нікому не заважає (id облич не повторюються).
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use crate::index::{CacheChanges, SERVICE_DIRECTORY, ThumbnailChange};
+use crate::is_missing;
+
+/// Службова тека колекції.
+#[derive(Debug, Clone)]
+pub(crate) struct Cache {
+    directory: PathBuf,
+}
+
+impl Cache {
+    /// Створює службову теку в корені `root`, якщо її ще немає, і прибирає тимчасове.
+    pub(crate) fn prepare(root: &str) -> io::Result<Self> {
+        let cache = Self {
+            directory: Path::new(root).join(SERVICE_DIRECTORY),
+        };
+        for directory in [cache.thumbnails(), cache.faces(), cache.temporary()] {
+            fs::create_dir_all(directory)?;
+        }
+        for entry in fs::read_dir(cache.temporary())?.flatten() {
+            remove(&entry.path(), "temporary file");
+        }
+        Ok(cache)
+    }
+
+    pub(crate) fn database(&self) -> PathBuf {
+        self.directory.join("collection.db")
+    }
+
+    /// Назва з одруком — частина формату: так теку названо в наявних колекціях.
+    fn thumbnails(&self) -> PathBuf {
+        self.directory.join("thubmnails")
+    }
+
+    fn faces(&self) -> PathBuf {
+        self.directory.join("faces")
+    }
+
+    pub(crate) fn temporary(&self) -> PathBuf {
+        self.directory.join("temp")
+    }
+
+    /// Мініатюра файла: з назвою й розширенням оригіналу.
+    pub(crate) fn thumbnail(&self, relative: &str) -> PathBuf {
+        self.thumbnails().join(relative)
+    }
+
+    /// Аватарка обличчя: `faces/0012/12345.jpg`, по тисячі в теці.
+    pub(crate) fn avatar(&self, face: i64) -> PathBuf {
+        self.faces()
+            .join(format!("{:04}", face / 1000))
+            .join(format!("{face}.jpg"))
+    }
+
+    /// Кладе готову мініатюру з тимчасового файла на її місце.
+    pub(crate) fn put_thumbnail(&self, temporary: &Path, relative: &str) -> io::Result<()> {
+        rename(temporary, &self.thumbnail(relative))
+    }
+
+    /// Приводить кеш до щойно записаної зміни індексу.
+    pub(crate) fn apply(&self, changes: &CacheChanges) {
+        for change in &changes.thumbnails {
+            match change {
+                ThumbnailChange::Delete(relative) => self.delete_thumbnail(relative),
+                ThumbnailChange::Move(from, to) => {
+                    if let Err(error) = rename_existing(&self.thumbnail(from), &self.thumbnail(to))
+                    {
+                        // Краще створити мініатюру заново, ніж лишити її за старим шляхом.
+                        log::error!("Failed to move the thumbnail \"{from}\": {error}");
+                        self.delete_thumbnail(from);
+                    }
+                }
+                ThumbnailChange::Copy(from, to) => {
+                    if let Err(error) = copy_existing(&self.thumbnail(from), &self.thumbnail(to)) {
+                        log::error!("Failed to copy the thumbnail \"{from}\": {error}");
+                        self.delete_thumbnail(to);
+                    }
+                }
+            }
+        }
+        for &(from, to) in &changes.faces.copied {
+            if let Err(error) = copy_existing(&self.avatar(from), &self.avatar(to)) {
+                log::error!("Failed to copy the avatar {from}: {error}");
+            }
+        }
+        for &face in &changes.faces.deleted {
+            remove(&self.avatar(face), "avatar");
+        }
+    }
+
+    fn delete_thumbnail(&self, relative: &str) {
+        remove(&self.thumbnail(relative), "thumbnail");
+    }
+}
+
+/// Видаляє файл чи теку; чого немає, того не треба.
+fn remove(path: &Path, what: &str) {
+    let removed = match path.symlink_metadata() {
+        Ok(data) if data.is_dir() => fs::remove_dir_all(path),
+        Ok(_) => fs::remove_file(path),
+        Err(error) => Err(error),
+    };
+    if let Err(error) = removed
+        && !is_missing(&error)
+    {
+        log::error!(
+            "Failed to delete the {what} \"{}\": {error}",
+            path.display()
+        );
+    }
+}
+
+fn create_parent(path: &Path) -> io::Result<()> {
+    path.parent().map_or(Ok(()), fs::create_dir_all)
+}
+
+fn rename(from: &Path, to: &Path) -> io::Result<()> {
+    create_parent(to)?;
+    fs::rename(from, to)
+}
+
+fn rename_existing(from: &Path, to: &Path) -> io::Result<()> {
+    if !from.try_exists()? {
+        return Ok(());
+    }
+    rename(from, to)
+}
+
+fn copy_existing(from: &Path, to: &Path) -> io::Result<()> {
+    if !from.try_exists()? {
+        return Ok(());
+    }
+    if !from.is_dir() {
+        create_parent(to)?;
+        return fs::copy(from, to).map(drop);
+    }
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        copy_existing(&entry.path(), &to.join(entry.file_name()))?;
+    }
+    Ok(())
+}

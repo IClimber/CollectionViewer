@@ -16,7 +16,7 @@ fn reference() -> (TempDir, Database) {
 
 fn find(database: &Database, search: Search<'_>) -> Vec<String> {
     search
-        .run(&database.lock())
+        .run(database.connection())
         .unwrap()
         .into_iter()
         .map(|element| element.path)
@@ -70,7 +70,7 @@ fn used_tags_come_in_the_expected_order() {
     let (_directory, database) = reference();
     let answers = expected_json("collection.json");
     assert_eq!(
-        used_tags(&database.lock()).unwrap(),
+        used_tags(database.connection()).unwrap(),
         strings(&answers["tags"])
     );
 }
@@ -79,7 +79,7 @@ fn used_tags_come_in_the_expected_order() {
 fn a_short_name_is_counted_in_characters() {
     let (_directory, database) = reference();
     database
-        .lock()
+        .connection()
         .execute_batch(
             "INSERT INTO elements (full_path, name, type) VALUES ('😀a.png', '😀a.png', 0)",
         )

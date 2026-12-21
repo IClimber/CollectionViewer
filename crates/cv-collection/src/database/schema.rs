@@ -114,7 +114,7 @@ fn upgrade_from_0(connection: &mut Connection) -> Result<()> {
         .collect();
 
     transaction.execute("DELETE FROM elements_tags", [])?;
-    let mut tags = TagIds::load(&transaction)?;
+    let mut tags = TagIds::default();
     for (id, full_path) in &elements {
         let file_name = path::file_name(full_path);
         transaction

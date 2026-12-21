@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use cv_core::name::tags::parse_tags;
 use jiff::Timestamp;
-use rusqlite::{Connection, Result, params};
+use rusqlite::{Connection, OptionalExtension, Result, params};
 
 /// Назви тегів, які має хоч один елемент: спершу щойно призначені, далі ті, яких ще не
 /// призначали, за кількістю елементів і за назвою.
@@ -45,19 +45,10 @@ pub fn mark_tags_used(connection: &Connection, names: &[&str]) -> Result<()> {
 }
 
 /// Id тегів за назвою: щоб не питати базу про той самий тег на кожному файлі.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub(crate) struct TagIds(HashMap<String, i64>);
 
 impl TagIds {
-    /// Усі теги, які вже є в базі.
-    pub(crate) fn load(connection: &Connection) -> Result<Self> {
-        connection
-            .prepare("SELECT name, id FROM tags")?
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
-            .collect::<Result<_>>()
-            .map(Self)
-    }
-
     /// Прив'язує до елемента теги з назви файла; яких ще немає, ті створює.
     pub(crate) fn attach(
         &mut self,
@@ -69,9 +60,16 @@ impl TagIds {
             let id = if let Some(&id) = self.0.get(&tag) {
                 id
             } else {
-                let id = connection
-                    .prepare_cached("INSERT INTO tags (name) VALUES (?)")?
-                    .insert([&tag])?;
+                let known = connection
+                    .prepare_cached("SELECT id FROM tags WHERE name = ?")?
+                    .query_row([&tag], |row| row.get(0))
+                    .optional()?;
+                let id = match known {
+                    Some(id) => id,
+                    None => connection
+                        .prepare_cached("INSERT INTO tags (name) VALUES (?)")?
+                        .insert([&tag])?,
+                };
                 self.0.insert(tag, id);
                 id
             };

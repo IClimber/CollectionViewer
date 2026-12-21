@@ -4,7 +4,7 @@ mod disk;
 
 use std::collections::HashMap;
 
-use cv_core::cancel::{Cancel, Cancelled};
+use cv_core::cancel::Cancel;
 use cv_core::name::tags::remove_tags;
 use cv_core::path;
 use rusqlite::{Connection, Transaction, params};
@@ -14,55 +14,11 @@ pub use disk::{Disk, SERVICE_DIRECTORY};
 
 use crate::database::{resume_name_trigger, suspend_name_trigger};
 use crate::element::{Element, ElementKind, IN_SUBTREE};
+use crate::error::{Error, Result};
 use crate::tags::TagIds;
 
 /// Через скільки елементів казати про поступ.
 const PROGRESS_STEP: u64 = 500;
-
-/// Чому індекс не змінено.
-#[derive(Debug)]
-pub enum IndexError {
-    /// Попросили зупинитися.
-    Cancelled,
-    /// Не вдалося прочитати саму теку нової колекції.
-    UnreadableRoot,
-    /// Помилка `SQLite`.
-    Sqlite(rusqlite::Error),
-}
-
-impl std::fmt::Display for IndexError {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Cancelled => Cancelled.fmt(formatter),
-            Self::UnreadableRoot => formatter.write_str("The collection folder cannot be read."),
-            Self::Sqlite(error) => error.fmt(formatter),
-        }
-    }
-}
-
-impl std::error::Error for IndexError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            Self::Cancelled | Self::UnreadableRoot => None,
-            Self::Sqlite(error) => Some(error),
-        }
-    }
-}
-
-impl From<Cancelled> for IndexError {
-    fn from(_: Cancelled) -> Self {
-        Self::Cancelled
-    }
-}
-
-impl From<rusqlite::Error> for IndexError {
-    fn from(error: rusqlite::Error) -> Self {
-        Self::Sqlite(error)
-    }
-}
-
-/// Результат зміни індексу.
-pub type Result<T> = std::result::Result<T, IndexError>;
 
 /// Що зробити з аватарками облич, коли транзакцію записано.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -75,14 +31,25 @@ pub struct FaceChanges {
     pub moved: bool,
 }
 
-/// Що дало звіряння з диском.
+/// Що зробити з мініатюрами, коли транзакцію записано. Шлях теки означає мініатюри всього, що
+/// в ній. Мініатюри за цим шляхом може й не бути.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ThumbnailChange {
+    /// Елемента за цим шляхом немає або він інший.
+    Delete(String),
+    /// Елемент перенесено.
+    Move(String, String),
+    /// Елемент скопійовано.
+    Copy(String, String),
+}
+
+/// Що зробити з файлами кешу, коли транзакцію записано.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
-pub struct Synced {
-    /// Видалені чи замінені елементи верхнього рівня: їхні мініатюри вже нічиї.
-    pub removed: Vec<String>,
-    /// Теки, які не вдалося прочитати: їхній вміст в індексі лишився, як був. Теки, під якими
-    /// в індексі нічого немає (як-от `lost+found`), тут не згадуються.
-    pub unreadable: Vec<String>,
+pub struct CacheChanges {
+    /// Мініатюри, у тому порядку, в якому мінявся індекс.
+    pub thumbnails: Vec<ThumbnailChange>,
+    /// Обличчя.
+    pub faces: FaceChanges,
 }
 
 /// Що крок файлової операції зробив із шляхом.
@@ -104,7 +71,7 @@ pub struct Indexer<'a> {
     transaction: Transaction<'a>,
     disk: &'a Disk,
     tags: TagIds,
-    faces: FaceChanges,
+    changes: CacheChanges,
     /// Чи триває [`Indexer::in_batch`].
     in_batch: bool,
     /// Тригер індексу назв знято, коли останнім був цей елемент.
@@ -142,20 +109,20 @@ impl<'a> Indexer<'a> {
     pub fn begin(connection: &'a mut Connection, disk: &'a Disk) -> Result<Self> {
         let transaction = connection.transaction()?;
         Ok(Self {
-            tags: TagIds::load(&transaction)?,
             transaction,
             disk,
-            faces: FaceChanges::default(),
+            tags: TagIds::default(),
+            changes: CacheChanges::default(),
             in_batch: false,
             suspended_after: None,
         })
     }
 
-    /// Записує всі зміни й каже, що сталося з обличчями.
-    pub fn commit(mut self) -> Result<FaceChanges> {
+    /// Записує всі зміни й каже, що тепер зробити з файлами кешу.
+    pub fn commit(mut self) -> Result<CacheChanges> {
         self.resume_name_index()?;
         self.transaction.commit()?;
-        Ok(self.faces)
+        Ok(self.changes)
     }
 
     /// Наповнює порожній індекс нової колекції ([`crate::database::BulkDatabase`]) усім, що
@@ -168,16 +135,17 @@ impl<'a> Indexer<'a> {
 
     /// Додає елемент (теку — з усім вмістом) замість усього, що було за цим шляхом.
     pub fn add(&mut self, relative: &str, kind: ElementKind) -> Result<()> {
-        self.add_watched(relative, kind, &mut Watch::new(&Cancel::new(), &mut |_| ()))
+        self.delete(&[relative])?;
+        self.insert_whole(relative, kind, &mut Watch::new(&Cancel::new(), &mut |_| ()))
     }
 
-    fn add_watched(
+    /// Додає елемент з усім вмістом; за цим шляхом в індексі вже має нічого не бути.
+    fn insert_whole(
         &mut self,
         relative: &str,
         kind: ElementKind,
         watch: &mut Watch<'_>,
     ) -> Result<()> {
-        self.delete(&[relative])?;
         let parent = self.ensure_directories(path::parent(relative))?;
         let id = self.insert(relative, kind, parent)?;
         if kind == ElementKind::Directory {
@@ -186,9 +154,16 @@ impl<'a> Indexer<'a> {
         Ok(())
     }
 
-    /// Видаляє елементи з усім, що під ними; каже, чи було що видаляти. Одним запитом на
-    /// всі: кожен окремий ще й окремо оновлював би індекс назв.
-    pub fn delete(&mut self, relatives: &[impl AsRef<str>]) -> Result<bool> {
+    /// Видаляє елементи з усім, що під ними. Одним запитом на всі: кожен окремий ще й окремо
+    /// оновлював би індекс назв.
+    ///
+    /// Мініатюри за цими шляхами вже нічиї, навіть якщо запису про елемент не було.
+    pub fn delete(&mut self, relatives: &[impl AsRef<str>]) -> Result<()> {
+        self.changes.thumbnails.extend(
+            relatives
+                .iter()
+                .map(|relative| ThumbnailChange::Delete(relative.as_ref().to_owned())),
+        );
         let mut ids: Vec<i64> = Vec::new();
         {
             let mut statement = self
@@ -201,7 +176,7 @@ impl<'a> Indexer<'a> {
             }
         }
         if ids.is_empty() {
-            return Ok(false);
+            return Ok(());
         }
         self.resume_name_index()?;
 
@@ -226,8 +201,11 @@ impl<'a> Indexer<'a> {
              AND NOT EXISTS (SELECT 1 FROM faces WHERE person_id = persons.id)",
             [json(&persons)],
         )?;
-        self.faces.deleted.extend(faces.iter().map(|(id, _)| id));
-        Ok(true)
+        self.changes
+            .faces
+            .deleted
+            .extend(faces.iter().map(|(id, _)| id));
+        Ok(())
     }
 
     /// Перейменування або перенесення в межах колекції.
@@ -237,9 +215,12 @@ impl<'a> Indexer<'a> {
         }
         // Застаріле на новому місці. Зі старим місцем разом, якщо воно було всередині нового.
         self.delete(&[to])?;
+        self.changes
+            .thumbnails
+            .push(ThumbnailChange::Move(from.to_owned(), to.to_owned()));
         let Some(element) = Element::find(&self.transaction, from)? else {
             // Старого запису немає: індексується те, що лежить на новому місці.
-            return self.add(to, kind);
+            return self.insert_whole(to, kind, &mut Watch::new(&Cancel::new(), &mut |_| ()));
         };
 
         let parent = self.ensure_directories(path::parent(to))?;
@@ -267,7 +248,7 @@ impl<'a> Indexer<'a> {
             .execute([element.id])?;
         self.tags.attach(&self.transaction, element.id, file_name)?;
 
-        self.faces.moved |= self
+        self.changes.faces.moved |= self
             .transaction
             .prepare_cached(&format!(
                 "SELECT 1 FROM elements e JOIN faces f ON f.element_id = e.id WHERE {IN_SUBTREE}"
@@ -277,12 +258,15 @@ impl<'a> Indexer<'a> {
     }
 
     /// Переносить на щойно додану копію те, що пораховано для оригіналу і його піддерева:
-    /// `p_hash`, обличчя, людей на них і рішення користувача. Файли ті самі, тож рахувати
-    /// заново нічого.
+    /// `p_hash`, мініатюри, обличчя, людей на них і рішення користувача. Файли ті самі, тож
+    /// рахувати заново нічого.
     pub fn copy_media_data(&mut self, from: &str, to: &str) -> Result<()> {
         if from.is_empty() || to.is_empty() || from == to {
             return Ok(());
         }
+        self.changes
+            .thumbnails
+            .push(ThumbnailChange::Copy(from.to_owned(), to.to_owned()));
 
         // Шлях оригіналу — `from` і хвіст шляху копії після `to`.
         self.transaction.execute(
@@ -329,25 +313,24 @@ impl<'a> Indexer<'a> {
                      SELECT ? WHERE EXISTS (SELECT 1 FROM faces_to_group WHERE face_id = ?)",
                 )?
                 .execute([copy, face])?;
-            self.faces.copied.push((face, copy));
+            self.changes.faces.copied.push((face, copy));
         }
         Ok(())
     }
 
     /// Звіряє з диском один шлях, який змінила операція, що не вдалася чи не записалась.
+    /// Повертає шляхи, про які не вдалося дізнатися: їхні записи лишаються, як були.
     ///
-    /// Не вдалося перевірити — нічого не міняється. Немає або не індексується — записи
-    /// видаляються. Є, а запису того самого типу немає або він застарів — додається з усім
-    /// вмістом. Інакше запис лишається, а вміст теки звіряється, лише якщо крок міг змінити
-    /// його частково.
-    pub fn reconcile(&mut self, relative: &str, step: Step) -> Result<Synced> {
-        let mut synced = Synced::default();
+    /// Немає або не індексується — записи видаляються. Є, а запису того самого типу немає або
+    /// він застарів — додається з усім вмістом. Інакше запис лишається, а вміст теки
+    /// звіряється, лише якщо крок міг змінити його частково.
+    pub fn reconcile(&mut self, relative: &str, step: Step) -> Result<Vec<String>> {
         if relative.is_empty() {
-            return Ok(synced);
+            return Ok(Vec::new());
         }
 
         let on_disk = match self.disk.state(relative) {
-            State::Unknown => return Ok(synced),
+            State::Unknown => return Ok(vec![relative.to_owned()]),
             State::Absent => None,
             State::Indexed(kind) => Some(kind),
         };
@@ -358,33 +341,56 @@ impl<'a> Indexer<'a> {
             return if step == Step::Partly && kind == ElementKind::Directory {
                 self.sync(relative, &Cancel::new(), &mut |_| ())
             } else {
-                Ok(synced)
+                Ok(Vec::new())
             };
         }
 
-        if self.delete(&[relative])? {
-            synced.removed.push(relative.to_owned());
+        match on_disk {
+            Some(kind) => self.add(relative, kind)?,
+            None => self.delete(&[relative])?,
         }
-        if let Some(kind) = on_disk {
-            self.add(relative, kind)?;
-        }
-        Ok(synced)
+        Ok(Vec::new())
     }
 
-    /// Звіряє індекс теки з диском на всю глибину.
+    /// [`Indexer::reconcile`] багатьох шляхів.
+    pub fn reconcile_all(&mut self, relatives: &[String], step: Step) -> Result<Vec<String>> {
+        if step == Step::Created {
+            // Застарілі записи — разом і наперед: видалення посеред пачки закінчило б її.
+            let mut stale = Vec::new();
+            for relative in relatives {
+                if Element::find(&self.transaction, relative)?.is_some()
+                    && self.disk.state(relative) != State::Unknown
+                {
+                    stale.push(relative);
+                }
+            }
+            self.delete(&stale)?;
+        }
+        self.in_batch(|indexer| {
+            let mut unreadable = Vec::new();
+            for relative in relatives {
+                unreadable.append(&mut indexer.reconcile(relative, step)?);
+            }
+            Ok(unreadable)
+        })
+    }
+
+    /// Звіряє індекс теки з диском на всю глибину. Повертає теки, які не вдалося прочитати:
+    /// їхній вміст в індексі лишився, як був. Теки, під якими в індексі нічого немає (як-от
+    /// `lost+found`), не згадуються.
     pub fn sync(
         &mut self,
         directory: &str,
         cancel: &Cancel,
         progress: &mut dyn FnMut(u64),
-    ) -> Result<Synced> {
-        let mut synced = Synced::default();
+    ) -> Result<Vec<String>> {
+        let mut unreadable = Vec::new();
         let state = self.disk.state(directory);
         if state == State::Unknown {
             if self.has_subtree(directory)? {
-                synced.unreadable.push(directory.to_owned());
+                unreadable.push(directory.to_owned());
             }
-            return Ok(synced);
+            return Ok(unreadable);
         }
 
         let is_directory = state == State::Indexed(ElementKind::Directory);
@@ -392,41 +398,38 @@ impl<'a> Indexer<'a> {
             .filter(|known| known.kind == ElementKind::Directory);
         let mut watch = Watch::new(cancel, progress);
         if is_directory && (directory.is_empty() || known.is_some()) {
+            let id = known.map(|known| known.id);
             // Зниклі видаляються разом наприкінці, а не кожен окремо.
-            let mut vanished = Vec::new();
-            self.in_batch(|indexer| {
-                let id = known.map(|known| known.id);
-                indexer.sync_tree(directory, id, &mut watch, &mut synced, &mut vanished)
+            let vanished = self.in_batch(|indexer| {
+                indexer.sync_tree(directory, id, &mut watch, &mut unreadable)
             })?;
             self.delete(&vanished)?;
-            synced.removed.append(&mut vanished);
-            return Ok(synced);
+            return Ok(unreadable);
         }
 
-        if self.delete(&[directory])? {
-            synced.removed.push(directory.to_owned());
-        }
+        self.delete(&[directory])?;
         if is_directory {
-            self.add_watched(directory, ElementKind::Directory, &mut watch)?;
+            self.insert_whole(directory, ElementKind::Directory, &mut watch)?;
         }
-        Ok(synced)
+        Ok(unreadable)
     }
 
+    /// Повертає зниклі елементи: їх іще треба видалити.
     fn sync_tree(
         &mut self,
         directory: &str,
         id: Option<i64>,
         watch: &mut Watch<'_>,
-        synced: &mut Synced,
-        vanished: &mut Vec<String>,
-    ) -> Result<()> {
+        unreadable: &mut Vec<String>,
+    ) -> Result<Vec<String>> {
+        let mut vanished = Vec::new();
         let mut pending = vec![(directory.to_owned(), id)];
         while let Some((directory, id)) = pending.pop() {
             watch.cancel.check()?;
             let mut indexed = self.children(id)?;
             let Some(entries) = self.disk.list(&directory) else {
                 if !indexed.is_empty() {
-                    synced.unreadable.push(directory);
+                    unreadable.push(directory);
                 }
                 continue;
             };
@@ -443,7 +446,6 @@ impl<'a> Indexer<'a> {
                     Some(_) => {
                         // Файл став текою або навпаки.
                         self.delete(&[&relative])?;
-                        synced.removed.push(relative.clone());
                     }
                     None => {}
                 }
@@ -454,7 +456,7 @@ impl<'a> Indexer<'a> {
             }
             vanished.extend(indexed.into_keys());
         }
-        Ok(())
+        Ok(vanished)
     }
 
     /// Додає вміст теки, яка сама вже в індексі. Вміст теки, що не прочиталася, невідомий,
@@ -470,7 +472,7 @@ impl<'a> Indexer<'a> {
             watch.cancel.check()?;
             let Some(entries) = self.disk.list(&directory) else {
                 if directory.is_empty() {
-                    return Err(IndexError::UnreadableRoot);
+                    return Err(Error::UnreadableRoot);
                 }
                 continue;
             };
@@ -487,12 +489,26 @@ impl<'a> Indexer<'a> {
 
     /// Багато вставок поспіль: назви потрапляють в індекс назв одним запитом у кінці. Якщо
     /// вставок не було, база не міняється.
-    fn in_batch(&mut self, change: impl FnOnce(&mut Self) -> Result<()>) -> Result<()> {
-        self.in_batch = true;
+    fn in_batch<T>(&mut self, change: impl FnOnce(&mut Self) -> Result<T>) -> Result<T> {
+        // Пачка всередині пачки закінчується разом із зовнішньою.
+        let is_nested = std::mem::replace(&mut self.in_batch, true);
         let result = change(self);
-        self.in_batch = false;
-        result?;
-        self.resume_name_index()
+        self.in_batch = is_nested;
+        let result = result?;
+        if !is_nested {
+            self.resume_name_index()?;
+        }
+        Ok(result)
+    }
+
+    /// Що лежить на диску за цим шляхом; `None` — нічого, воно не індексується або про нього
+    /// не вдалося дізнатися.
+    #[must_use]
+    pub fn kind_on_disk(&self, relative: &str) -> Option<ElementKind> {
+        match self.disk.state(relative) {
+            State::Indexed(kind) => Some(kind),
+            State::Absent | State::Unknown => None,
+        }
     }
 
     /// Доводить індекс назв до таблиці. Обов'язково перед видаленням і зміною назви: їхні

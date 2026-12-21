@@ -11,7 +11,7 @@ pub struct Cancelled;
 
 impl std::fmt::Display for Cancelled {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("операцію скасовано")
+        formatter.write_str("Operation was cancelled.")
     }
 }
 

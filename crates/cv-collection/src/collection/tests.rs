@@ -1,0 +1,223 @@
+//! Записи, що не вдаються: зовні такого не влаштувати, тож база відмовляє за лічильником.
+
+#![allow(clippy::unwrap_used)]
+
+use std::sync::atomic::AtomicI64;
+
+use rusqlite::functions::FunctionFlags;
+use tempfile::TempDir;
+
+use super::*;
+use crate::error::Error;
+use crate::host::Host;
+use crate::operation::{Change, Operation, Outcome, StepPlan};
+
+struct Broken {
+    root: TempDir,
+    host: Host,
+    collection: Arc<Collection>,
+    failures: Arc<AtomicI64>,
+}
+
+impl Broken {
+    fn new(files: &[&str]) -> Self {
+        let root = tempfile::tempdir().unwrap();
+        for file in files {
+            let path = root.path().join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, "x").unwrap();
+        }
+        let host = Host::new();
+        let collection = host
+            .open(
+                root.path().to_str().unwrap(),
+                false,
+                &Cancel::new(),
+                &mut |_| (),
+            )
+            .unwrap();
+
+        // Стільки наступних транзакцій зламається.
+        let failures = Arc::new(AtomicI64::new(0));
+        let counter = Arc::clone(&failures);
+        collection
+            .read(|connection| {
+                connection.create_scalar_function(
+                    "is_broken",
+                    0,
+                    FunctionFlags::SQLITE_UTF8,
+                    move |_| Ok(counter.fetch_sub(1, Ordering::Relaxed) > 0),
+                )?;
+                for (name, event) in [
+                    ("insert_element", "INSERT ON main.elements"),
+                    ("update_element", "UPDATE ON main.elements"),
+                    ("delete_element", "DELETE ON main.elements"),
+                    ("insert_pending", "INSERT ON main.pending_changes"),
+                ] {
+                    connection.execute_batch(&format!(
+                        "CREATE TEMP TRIGGER {name} BEFORE {event} WHEN is_broken()
+                         BEGIN SELECT RAISE(ABORT, 'broken'); END;"
+                    ))?;
+                }
+                Ok(())
+            })
+            .unwrap();
+        Self {
+            root,
+            host,
+            collection,
+            failures,
+        }
+    }
+
+    fn path(&self, relative: &str) -> String {
+        self.root.path().join(relative).to_str().unwrap().to_owned()
+    }
+
+    fn fail_next(&self, count: i64) {
+        self.failures.store(count, Ordering::Relaxed);
+    }
+
+    /// Усі призначені невдачі справді сталися.
+    fn assert_failed(&self) {
+        assert!(self.failures.load(Ordering::Relaxed) <= 0);
+    }
+
+    fn element(&self, relative: &str) -> Option<Element> {
+        self.collection.find(&self.path(relative)).unwrap()
+    }
+
+    fn paths(&self) -> Vec<String> {
+        let mut paths: Vec<String> = self
+            .collection
+            .search(&Search::default())
+            .unwrap()
+            .into_iter()
+            .map(|element| element.path)
+            .collect();
+        paths.sort();
+        paths
+    }
+
+    fn rename(&self, from: &str, to: &str) {
+        fs::rename(self.path(from), self.path(to)).unwrap();
+        self.collection.moved(Some(from), Some(to));
+    }
+}
+
+#[test]
+fn a_move_that_was_not_written_is_written_again_and_only_then_reconciled() {
+    let broken = Broken::new(&["a/1.jpg", "a/sub/2.jpg"]);
+    let id = broken.element("a/sub/2.jpg").unwrap().id;
+
+    // Повтор: записи ті самі, з обличчями й людьми.
+    broken.fail_next(1);
+    broken.rename("a", "b");
+    broken.assert_failed();
+    assert_eq!(broken.paths(), ["b", "b/1.jpg", "b/sub", "b/sub/2.jpg"]);
+    assert_eq!(broken.element("b/sub/2.jpg").unwrap().id, id);
+
+    broken.fail_next(2);
+    broken.rename("b", "c");
+    broken.assert_failed();
+    assert_eq!(broken.paths(), ["c", "c/1.jpg", "c/sub", "c/sub/2.jpg"]);
+}
+
+#[test]
+fn a_copy_that_was_not_written_does_not_get_the_data_of_the_file_it_replaced() {
+    let broken = Broken::new(&["x.jpg", "src/y.jpg"]);
+    let stamp = FileStamp::of(Path::new(&broken.path("x.jpg"))).unwrap();
+    assert!(
+        broken
+            .collection
+            .commit_media(&broken.path("x.jpg"), stamp, None, Some(42))
+            .unwrap()
+    );
+    assert_eq!(broken.element("x.jpg").unwrap().p_hash, Some(42));
+
+    broken.fail_next(1);
+    broken.collection.copied(Some("src/y.jpg"), "x.jpg");
+    broken.assert_failed();
+    assert_eq!(broken.element("x.jpg").unwrap().p_hash, None);
+}
+
+#[test]
+fn one_path_that_cannot_be_written_does_not_stop_the_others() {
+    let broken = Broken::new(&["a.jpg", "b.jpg", "c.jpg"]);
+    let names = ["a.jpg", "b.jpg", "c.jpg"].map(str::to_owned);
+    for name in &names {
+        fs::remove_file(broken.path(name)).unwrap();
+    }
+    // Не вдалися: видалення разом, звірка разом і звірка першого.
+    broken.fail_next(3);
+    broken.collection.deleted(&names);
+    broken.assert_failed();
+    assert_eq!(broken.paths(), ["a.jpg"]);
+}
+
+#[test]
+fn a_change_that_was_never_written_is_reconciled_by_the_next_opening() {
+    let broken = Broken::new(&["a.jpg", "b.jpg"]);
+    let path = broken.path("a.jpg");
+    let plan = StepPlan {
+        change: Change::Deleted(path.clone()),
+        partly: false,
+    };
+    Operation::run(&broken.host, plan, &mut |_| (), &Cancel::new(), |_| {
+        fs::remove_file(&path)?;
+        broken.fail_next(i64::MAX);
+        Ok::<_, Error>(Outcome::Done)
+    })
+    .unwrap();
+    broken.fail_next(0);
+    assert_eq!(broken.paths(), ["a.jpg", "b.jpg"]);
+
+    broken.host.close().unwrap();
+    let root = broken.root.path().to_str().unwrap();
+    let reopened = broken
+        .host
+        .open(root, false, &Cancel::new(), &mut |_| ())
+        .unwrap();
+    assert!(reopened.find(&path).unwrap().is_none());
+}
+
+#[test]
+fn an_operation_goes_on_without_the_journal_and_says_so_once() {
+    let broken = Broken::new(&["a/1.jpg"]);
+    broken.fail_next(1);
+    let (from, to) = (broken.path("a"), broken.path("b"));
+    let plan = StepPlan {
+        change: Change::Moved {
+            from: from.clone(),
+            to: to.clone(),
+        },
+        partly: false,
+    };
+    Operation::run(&broken.host, plan, &mut |_| (), &Cancel::new(), |_| {
+        fs::rename(&from, &to)?;
+        Ok::<_, Error>(Outcome::Done)
+    })
+    .unwrap();
+    broken.assert_failed();
+    assert_eq!(broken.paths(), ["b", "b/1.jpg"]);
+    assert!(broken.collection.take_journal_failure());
+    assert!(!broken.collection.take_journal_failure());
+}
+
+#[test]
+fn a_p_hash_that_was_not_written_does_not_break_the_change_after_it() {
+    let broken = Broken::new(&["a.jpg"]);
+    let stamp = FileStamp::of(Path::new(&broken.path("a.jpg"))).unwrap();
+    broken
+        .collection
+        .commit_media(&broken.path("a.jpg"), stamp, None, Some(1))
+        .unwrap();
+    broken.fail_next(1);
+    broken.rename("a.jpg", "b.jpg");
+    broken.assert_failed();
+    assert_eq!(broken.element("b.jpg").unwrap().p_hash, None);
+    assert!(matches!(
+        broken.host.sync("/", &Cancel::new(), &mut |_| ()),
+        Err(Error::Outside(_))
+    ));
+}
