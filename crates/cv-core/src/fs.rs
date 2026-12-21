@@ -1,11 +1,12 @@
 //! Те, що ядру треба знати про файлову систему.
 //!
-//! Ядро не звертається до диска напряму: воно питає [`EntryLookup`]. Так вибір вільної назви
-//! й перевірка введення перевіряються без справжніх файлів, а програма підставляє
-//! [`LocalEntryLookup`].
+//! Вибір вільної назви й перевірка введення питають не диск, а [`EntryLookup`]: так вони
+//! перевіряються без справжніх файлів, а програма підставляє [`LocalEntryLookup`].
+//! [`resolve_links`] і [`directory_size`] читають диск самі.
 
+use std::ffi::OsString;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use crate::cancel::{Cancel, Cancelled};
 
@@ -42,6 +43,53 @@ impl Existence {
     pub const fn is_taken(self) -> bool {
         self.as_file || self.as_directory
     }
+}
+
+/// Скільки посилань розкриває [`resolve_links`]; стільки ж і саме ядро Linux.
+const MAX_LINKS: usize = 40;
+
+/// Справжній шлях: посилання розкриті в усіх частинах, а `..` після посилання веде до
+/// батька цілі, а не посилання. Відносний шлях рахується від `working_directory`.
+///
+/// На відміну від [`fs::canonicalize`], частин, яких немає, не вимагає.
+///
+/// `None` — посилань забагато (зациклені) або справжній шлях не в UTF-8.
+#[must_use]
+pub fn resolve_links(path: &str, working_directory: &str) -> Option<String> {
+    let mut resolved = PathBuf::from("/");
+    let mut rest = Vec::new();
+    push_parts(&mut rest, &Path::new(working_directory).join(path));
+
+    let mut links = 0;
+    while let Some(part) = rest.pop() {
+        if part == ".." {
+            resolved.pop();
+            continue;
+        }
+        // Частина `/` починає шлях з кореня: з неї йде абсолютна ціль посилання.
+        resolved.push(part);
+        let Ok(target) = fs::read_link(&resolved) else {
+            continue;
+        };
+
+        links += 1;
+        if links > MAX_LINKS {
+            return None;
+        }
+        resolved.pop();
+        push_parts(&mut rest, &target);
+    }
+    resolved.into_os_string().into_string().ok()
+}
+
+/// Кладе частини шляху на стос так, щоб перша опинилася зверху.
+fn push_parts(rest: &mut Vec<OsString>, path: &Path) {
+    rest.extend(
+        path.components()
+            .rev()
+            .filter(|part| *part != Component::CurDir)
+            .map(|part| part.as_os_str().to_owned()),
+    );
 }
 
 /// Чи зайнятий шлях у файловій системі.
