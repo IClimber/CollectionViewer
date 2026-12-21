@@ -33,6 +33,14 @@ pub fn expected_json(name: &str) -> serde_json::Value {
     serde_json::from_str(&raw).unwrap_or_else(|error| panic!("expected/{name}: {error}"))
 }
 
+/// Копія готової бази колекції в теці `directory`: відкриття бази в неї пише.
+#[must_use]
+pub fn copy_collection(directory: &Path) -> PathBuf {
+    let copy = directory.join("collection.db");
+    fs::copy(root().join("expected/collection.db"), &copy).expect("копія collection.db");
+    copy
+}
+
 /// Корпус із `fixtures/corpora/`: рядки-літерали, уже розібрані в самі рядки.
 #[must_use]
 pub fn corpus(name: &str) -> Vec<String> {
