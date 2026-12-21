@@ -1,2 +1,7 @@
 [alias]
 xtask = "run --quiet --package xtask --"
+
+# Нативні бібліотеки: у готовій програмі вони лежать у `lib/` поруч із нею, а тут їх кладе
+# `cargo xtask libs`.
+[env]
+CV_LIB_DIR = { value = "lib", relative = true }

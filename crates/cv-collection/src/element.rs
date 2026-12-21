@@ -92,6 +92,14 @@ impl Element {
             .query_row([path], Self::from_row)
             .optional()
     }
+
+    /// Елемент за його id.
+    pub(crate) fn get(connection: &Connection, id: i64) -> Result<Option<Self>> {
+        connection
+            .prepare_cached(&format!("SELECT {COLUMNS} FROM elements WHERE id = ?"))?
+            .query_row([id], Self::from_row)
+            .optional()
+    }
 }
 
 /// Ставить файлам пораховані `p_hash`; яких в індексі вже немає, ті пропускаються.
@@ -100,6 +108,26 @@ pub(crate) fn set_p_hashes(connection: &Connection, p_hashes: &[(String, i64)]) 
         .prepare_cached("UPDATE elements SET p_hash = ? WHERE full_path = ? AND type = ?")?;
     for (path, p_hash) in p_hashes {
         update.execute(params![p_hash, path, ElementKind::File])?;
+    }
+    Ok(())
+}
+
+/// Кличе `visit` для кожного файла теки й усіх її підтек, у довільному порядку. `folder` — її
+/// шлях від кореня колекції; порожній — уся колекція. `columns` — що читати про файл.
+pub(crate) fn for_each_file(
+    connection: &Connection,
+    folder: &str,
+    columns: &str,
+    mut visit: impl FnMut(&Row<'_>) -> Result<()>,
+) -> Result<()> {
+    // Одна умова на обидва випадки не дала б SQLite взяти індекс шляхів.
+    let is_inside = if folder.is_empty() { "?1 = ''" } else { UNDER };
+    let mut statement = connection.prepare(&format!(
+        "SELECT {columns} FROM elements WHERE type = ?2 AND {is_inside}"
+    ))?;
+    let mut rows = statement.query(params![folder, ElementKind::File])?;
+    while let Some(row) = rows.next()? {
+        visit(row)?;
     }
     Ok(())
 }

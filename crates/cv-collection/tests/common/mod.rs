@@ -260,11 +260,9 @@ pub mod app {
             thumbnail: &str,
             p_hash: i64,
         ) -> bool {
-            let collection = self.collection();
-            let temporary = collection.temporary_directory().join("thumbnail");
-            fs::write(&temporary, thumbnail).unwrap();
-            collection
-                .commit_media(&self.path(relative), stamp, Some(&temporary), Some(p_hash))
+            let thumbnail = Some(thumbnail.as_bytes());
+            self.collection()
+                .commit_media(&self.path(relative), stamp, thumbnail, Some(p_hash))
                 .unwrap()
         }
 

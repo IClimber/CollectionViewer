@@ -2,6 +2,7 @@
 //!
 //! Запуск: `cargo xtask <команда>` (псевдонім із `.cargo/config.toml`).
 
+mod libs;
 mod settings_sample;
 
 use std::env;
@@ -15,6 +16,7 @@ const USAGE: &str = "\
 Команди:
   ci      Повна перевірка: формат, clippy без попереджень, тести всього workspace
   fmt     Відформатувати весь код
+  libs    Покласти в lib/ нативні бібліотеки; чого бракує, те завантажується
   settings-sample  Записати fixtures/corpora/settings/50-written-by-the-app.input
 ";
 
@@ -23,6 +25,7 @@ fn main() -> ExitCode {
     let result = match command.as_deref() {
         Some("ci") => ci(),
         Some("fmt") => fmt(),
+        Some("libs") => libs::fetch(),
         Some("settings-sample") => settings_sample::write(),
         Some(other) => {
             eprintln!("Невідома команда: {other}\n\n{USAGE}");
@@ -45,6 +48,7 @@ fn main() -> ExitCode {
 
 /// Повна перевірка перед комітом.
 fn ci() -> Result<(), String> {
+    libs::fetch()?;
     cargo(&["fmt", "--all", "--check"])?;
     cargo(&[
         "clippy",

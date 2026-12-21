@@ -10,3 +10,6 @@ workspace = true
 
 [dependencies]
 cv-core.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
+zip.workspace = true

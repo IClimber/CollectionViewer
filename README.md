@@ -5,10 +5,13 @@
 
 ## Збирання й запуск
 
-Потрібен Rust із `rust-toolchain.toml` (ставиться через rustup) і системні бібліотеки
-розробки GTK4.
+Потрібен Rust із `rust-toolchain.toml` (ставиться через rustup), системні бібліотеки
+розробки GTK4 і libarchive, а для кадрів відео — `ffmpeg`. Нативні бібліотеки, які йдуть разом
+із програмою, кладе в `lib/` перша команда; їхні версії й контрольні суми записані в
+`crates/xtask/src/libs.rs`.
 
 ```
+cargo xtask libs             # один раз після клонування
 cargo run -p cv-app          # програма
 cargo run -p cv-tools -- …   # те саме ядро без інтерфейсу
 cargo test --workspace       # тести

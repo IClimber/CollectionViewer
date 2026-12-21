@@ -9,17 +9,22 @@ use std::path::Path;
 
 use cv_collection::database::{Database, SCHEMA_VERSION};
 use cv_collection::index::SERVICE_DIRECTORY;
-use cv_collection::verify::index_problems;
+use cv_collection::verify::{hash_problems, index_problems};
 use rusqlite::Connection;
 
 const DATABASE: &str = "collection.db";
 
-/// Перевіряє колекцію й повертає все, що в ній не так.
+/// Перевіряє колекцію й повертає все, що в ній не так. `with_hashes` — чи перерахувати кожен
+/// `p_hash`: це довго.
 ///
 /// # Errors
 ///
 /// Колекції там немає або її не прочитати.
-pub(crate) fn verify(root: &Path, with_hidden: bool) -> Result<Vec<String>, Box<dyn Error>> {
+pub(crate) fn verify(
+    root: &Path,
+    with_hidden: bool,
+    with_hashes: bool,
+) -> Result<Vec<String>, Box<dyn Error>> {
     let service = root.join(SERVICE_DIRECTORY);
     let copies = tempfile::tempdir()?;
     let copy = copies.path().join(DATABASE);
@@ -38,6 +43,9 @@ pub(crate) fn verify(root: &Path, with_hidden: bool) -> Result<Vec<String>, Box<
     let changes = changes.into_iter();
     problems.extend(changes.map(|path| format!("Незакінчена зміна в журналі: {path}")));
     problems.extend(index_problems(&connection, root, with_hidden)?);
+    if with_hashes {
+        problems.extend(hash_problems(&connection, root)?);
+    }
     Ok(problems)
 }
 

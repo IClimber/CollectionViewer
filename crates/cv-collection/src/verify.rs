@@ -10,6 +10,8 @@ use std::path::Path;
 
 use cv_core::name::tags::{parse_tags, remove_tags};
 use cv_core::path;
+use cv_media::still::Still;
+use rayon::prelude::*;
 use rusqlite::Connection;
 
 use crate::element::{Element, ElementKind};
@@ -66,6 +68,26 @@ pub fn index_problems(
         problems.push(format!("Індекс назв розійшовся з таблицею: {error}"));
     }
     Ok(problems)
+}
+
+/// Файли, у яких порахований `p_hash` не такий, як збережений.
+///
+/// # Errors
+///
+/// Базу не прочитати.
+pub fn hash_problems(connection: &Connection, root: &Path) -> Result<Vec<String>> {
+    let elements = Search::default().run(connection)?;
+    let problems = elements.par_iter().filter_map(|element| {
+        let (path, stored) = (&element.path, element.p_hash?);
+        match Still::of(&root.join(path)).and_then(|still| still.p_hash()) {
+            Ok(p_hash) if p_hash == stored => None,
+            Ok(p_hash) => Some(format!(
+                "p_hash {stored:016x}, а має бути {p_hash:016x}: {path}"
+            )),
+            Err(error) => Some(format!("p_hash не порахувати ({error}): {path}")),
+        }
+    });
+    Ok(problems.collect())
 }
 
 fn element_problem(

@@ -146,14 +146,31 @@ impl Collection {
         self.cache.avatar(face)
     }
 
-    /// Тека для файлів, з яких [`Collection::commit_media`] забирає готові мініатюри. Під час
-    /// відкриття колекції все з неї видаляється.
-    #[must_use]
-    pub fn temporary_directory(&self) -> PathBuf {
-        self.cache.temporary()
+    /// Чи є мініатюра файла. Порожня не рахується: такою вона буває після втрати живлення.
+    pub(crate) fn has_thumbnail(&self, path: &str) -> bool {
+        self.thumbnail(path)
+            .and_then(|thumbnail| thumbnail.metadata().ok())
+            .is_some_and(|data| data.len() > 0)
+    }
+
+    /// Шлях теки в індексі; тека-посилання — це тека, до якої воно веде. Посилання за межі
+    /// колекції лишається собою: в індексі під ним нічого немає.
+    pub(crate) fn folder(&self, directory: &str) -> Result<String> {
+        self.place
+            .relative(&self.place.real_path(directory))
+            .ok_or_else(|| Error::Outside(directory.to_owned()))
     }
 
     // ---- Читання ----
+
+    /// Те саме, що [`Collection::read`], але бачить і щойно пораховані `p_hash`.
+    pub(crate) fn read_current<T>(
+        &self,
+        read: impl FnOnce(&Connection) -> rusqlite::Result<T>,
+    ) -> Result<T> {
+        self.flush_scan_results();
+        self.read(read)
+    }
 
     fn read<T>(&self, read: impl FnOnce(&Connection) -> rusqlite::Result<T>) -> Result<T> {
         let database = lock(&self.database);
@@ -167,9 +184,7 @@ impl Collection {
     ///
     /// Колекцію закрито або помилка `SQLite`.
     pub fn search(&self, search: &Search<'_>) -> Result<Vec<Element>> {
-        // Щойно пораховані p_hash теж мають потрапити в пошук.
-        self.flush_scan_results();
-        self.read(|connection| search.run(connection))
+        self.read_current(|connection| search.run(connection))
     }
 
     /// Елемент за його справжнім шляхом у колекції.
@@ -262,19 +277,22 @@ impl Collection {
     /// файл, з якого їх рахували. Файл, перейменований чи видалений посеред роботи, не лишить
     /// мініатюру за старим шляхом і не віддасть її іншому, що зайняв його назву.
     ///
-    /// `thumbnail` — готовий файл у [`Collection::temporary_directory`]. Каже, чи прийнято
-    /// результат.
+    /// `thumbnail` — вміст файла мініатюри. Каже, чи прийнято результат.
     ///
     /// # Errors
     ///
-    /// Мініатюру не вдалося покласти на місце; тоді й `p_hash` не записується.
+    /// Мініатюру не вдалося записати; тоді й `p_hash` не записується.
     pub fn commit_media(
         self: &Arc<Self>,
         path: &str,
         stamp: FileStamp,
-        thumbnail: Option<&Path>,
+        thumbnail: Option<&[u8]>,
         p_hash: Option<i64>,
     ) -> io::Result<bool> {
+        // До замка: запис на диск не має затримувати решту змін.
+        let thumbnail = thumbnail
+            .map(|thumbnail| self.cache.write_temporary(thumbnail))
+            .transpose()?;
         let mut writer = lock(&self.writer);
         if writer.is_closed || FileStamp::of(Path::new(path)) != Some(stamp) {
             return Ok(false);
@@ -422,11 +440,7 @@ impl Collection {
         cancel: &Cancel,
         progress: &mut dyn FnMut(u64),
     ) -> Result<Vec<String>> {
-        let directory = self.place.real_path(directory);
-        let relative = self
-            .place
-            .relative(&directory)
-            .ok_or(Error::Outside(directory))?;
+        let relative = self.folder(directory)?;
         let unreadable = self.write(|indexer| indexer.sync(&relative, cancel, progress))?;
         Ok(unreadable
             .iter()

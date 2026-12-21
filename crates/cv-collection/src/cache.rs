@@ -3,9 +3,12 @@
 //! Невдача тут лише пишеться в журнал програми: чого бракує, те створиться з оригіналу, коли
 //! знадобиться, а зайва аватарка нікому не заважає (id облич не повторюються).
 
-use std::fs;
-use std::io;
+use std::fs::{self, Permissions};
+use std::io::{self, Write};
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+
+use tempfile::NamedTempFile;
 
 use crate::index::{CacheChanges, SERVICE_DIRECTORY, ThumbnailChange};
 use crate::is_missing;
@@ -44,7 +47,7 @@ impl Cache {
         self.directory.join("faces")
     }
 
-    pub(crate) fn temporary(&self) -> PathBuf {
+    fn temporary(&self) -> PathBuf {
         self.directory.join("temp")
     }
 
@@ -60,9 +63,22 @@ impl Cache {
             .join(format!("{face}.jpg"))
     }
 
-    /// Кладе готову мініатюру з тимчасового файла на її місце.
-    pub(crate) fn put_thumbnail(&self, temporary: &Path, relative: &str) -> io::Result<()> {
-        rename(temporary, &self.thumbnail(relative))
+    /// Мініатюра, ще не покладена на місце; без цього файл зникає сам.
+    pub(crate) fn write_temporary(&self, thumbnail: &[u8]) -> io::Result<NamedTempFile> {
+        let mut file = tempfile::Builder::new()
+            // Як у звичайного нового файла: інакше її бачив би лише власник.
+            .permissions(Permissions::from_mode(0o666))
+            .tempfile_in(self.temporary())?;
+        file.write_all(thumbnail)?;
+        Ok(file)
+    }
+
+    /// Кладе готову мініатюру на її місце: там вона з'являється лише цілою.
+    pub(crate) fn put_thumbnail(&self, file: NamedTempFile, relative: &str) -> io::Result<()> {
+        let path = self.thumbnail(relative);
+        create_parent(&path)?;
+        file.persist(path)?;
+        Ok(())
     }
 
     /// Приводить кеш до щойно записаної зміни індексу.

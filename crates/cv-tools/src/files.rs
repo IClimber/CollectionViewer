@@ -2,6 +2,7 @@
 
 use std::env;
 use std::error::Error;
+use std::io;
 
 use clap::{Args, Subcommand, ValueEnum};
 use cv_collection::host::Host;
@@ -103,10 +104,14 @@ struct Placing {
 }
 
 /// Тека, від якої рахуються шляхи в командному рядку.
-struct Here(String);
+pub(crate) struct Here(String);
 
 impl Here {
-    fn full(&self, path: &str) -> String {
+    pub(crate) fn current() -> io::Result<Self> {
+        Ok(Self(env::current_dir()?.to_string_lossy().into_owned()))
+    }
+
+    pub(crate) fn full(&self, path: &str) -> String {
         path::normalize(path, &self.0)
     }
 
@@ -117,7 +122,7 @@ impl Here {
 
 /// Виконує операцію й повертає помилки кроків, які не вдалися.
 pub(crate) fn run(arguments: Arguments) -> Result<Vec<String>, Box<dyn Error>> {
-    let here = Here(env::current_dir()?.to_string_lossy().into_owned());
+    let here = Here::current()?;
 
     let (host, cancel) = (Host::new(), Cancel::new());
     if let Some(root) = arguments.collection {

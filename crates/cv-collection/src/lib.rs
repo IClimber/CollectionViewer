@@ -7,15 +7,18 @@
 mod cache;
 pub mod collection;
 pub mod database;
+pub mod duplicates;
 pub mod element;
 pub mod error;
 pub mod host;
 pub mod index;
 mod journal;
+pub mod media;
 pub mod operation;
 pub mod place;
 pub mod search;
 pub mod tags;
+pub mod thumbnails;
 pub mod verify;
 
 use std::io::{self, ErrorKind};

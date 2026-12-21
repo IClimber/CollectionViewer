@@ -1,6 +1,7 @@
-//! Командний рядок: перевірка колекції й файлові операції ядра без вікон.
+//! Командний рядок: перевірка колекції, мініатюри, дублікати й файлові операції без вікон.
 
 mod files;
+mod media;
 mod verify;
 
 use std::path::PathBuf;
@@ -25,14 +26,30 @@ enum Command {
         /// Колекція індексує й приховані файли
         #[arg(long)]
         with_hidden: bool,
+        /// Перерахувати ще й кожен `p_hash`: це довго
+        #[arg(long)]
+        with_hashes: bool,
     },
+    /// Створити мініатюри й `p_hash`, яких бракує файлам колекції
+    Scan {
+        /// Тека колекції
+        root: String,
+    },
+    /// Знайти в колекції дублікати
+    Duplicates(media::Duplicates),
     /// Виконати файлову операцію так, як її виконує програма
     Files(files::Arguments),
 }
 
 fn main() -> ExitCode {
     let problems = match Arguments::parse().command {
-        Command::Verify { root, with_hidden } => verify::verify(&root, with_hidden),
+        Command::Verify {
+            root,
+            with_hidden,
+            with_hashes,
+        } => verify::verify(&root, with_hidden, with_hashes),
+        Command::Scan { root } => media::scan(&root),
+        Command::Duplicates(arguments) => media::duplicates(&arguments),
         Command::Files(arguments) => files::run(arguments),
     };
     match problems {

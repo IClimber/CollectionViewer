@@ -29,6 +29,8 @@ pub enum Error {
     Io(io::Error),
     /// Помилка `SQLite`.
     Sqlite(rusqlite::Error),
+    /// Зображення чи відео не прочитати.
+    Media(cv_media::error::Error),
 }
 
 /// Результат дії з колекцією.
@@ -57,6 +59,7 @@ impl std::fmt::Display for Error {
             ),
             Self::Io(error) => error.fmt(formatter),
             Self::Sqlite(error) => error.fmt(formatter),
+            Self::Media(error) => error.fmt(formatter),
         }
     }
 }
@@ -66,6 +69,7 @@ impl std::error::Error for Error {
         match self {
             Self::Io(error) => Some(error),
             Self::Sqlite(error) => Some(error),
+            Self::Media(error) => Some(error),
             _ => None,
         }
     }
@@ -86,5 +90,11 @@ impl From<io::Error> for Error {
 impl From<rusqlite::Error> for Error {
     fn from(error: rusqlite::Error) -> Self {
         Self::Sqlite(error)
+    }
+}
+
+impl From<cv_media::error::Error> for Error {
+    fn from(error: cv_media::error::Error) -> Self {
+        Self::Media(error)
     }
 }
