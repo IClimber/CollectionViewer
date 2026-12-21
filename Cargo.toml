@@ -1,5 +1,7 @@
 [workspace]
 members = ["crates/*"]
+# Проби, якими міряли рішення: у збірку програми вони не входять.
+exclude = ["prototypes"]
 resolver = "3"
 
 [workspace.package]
