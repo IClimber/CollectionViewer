@@ -1,0 +1,16 @@
+[package]
+name = "lists"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "lists"
+path = "src/lib.rs"
+
+[[bin]]
+name = "lists"
+path = "src/main.rs"
+
+[dependencies]
+gtk = { package = "gtk4", version = "0.11.5", features = ["v4_18"] }
