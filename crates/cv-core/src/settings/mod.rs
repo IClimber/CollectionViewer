@@ -1,0 +1,412 @@
+//! Налаштування програми: читання, перевірка значень і запис `settings.json`.
+//!
+//! Зіпсований або чужий файл не зупиняє запуск: беруться типові значення, а файл
+//! перезаписується.
+
+mod json;
+
+use std::path::{Path, PathBuf};
+
+use json::{Fields, Invalid};
+
+use crate::path::{INVALID_NAME_CHARS, INVALID_PATH_CHARS};
+
+/// Як показувати вміст теки.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DisplayMode {
+    /// Списком.
+    #[default]
+    ListView,
+    /// Сіткою з великими значками.
+    IconView,
+}
+
+impl serde::Serialize for DisplayMode {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.name())
+    }
+}
+
+impl DisplayMode {
+    const NAMES: &'static [(&'static str, Self)] =
+        &[("ListView", Self::ListView), ("IconView", Self::IconView)];
+
+    /// Назва значення у файлі налаштувань.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::ListView => "ListView",
+            Self::IconView => "IconView",
+        }
+    }
+}
+
+/// За чим упорядковувати вміст теки.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SortBy {
+    /// За назвою.
+    #[default]
+    Name,
+    /// За часом зміни.
+    Date,
+    /// За типом.
+    Type,
+    /// За розміром.
+    Size,
+}
+
+impl serde::Serialize for SortBy {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.name())
+    }
+}
+
+impl SortBy {
+    const NAMES: &'static [(&'static str, Self)] = &[
+        ("Name", Self::Name),
+        ("Date", Self::Date),
+        ("Type", Self::Type),
+        ("Size", Self::Size),
+    ];
+
+    /// Назва значення у файлі налаштувань.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Name => "Name",
+            Self::Date => "Date",
+            Self::Type => "Type",
+            Self::Size => "Size",
+        }
+    }
+}
+
+/// Значення, які залежать від системи: їх підставляє середовище, а не ядро.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PlatformDefaults {
+    /// Типова назва нової теки.
+    pub new_directory_name: String,
+    /// Текстовий редактор для пункту «Відкрити в редакторі».
+    pub notepad_app: String,
+    /// Аргументи редактора.
+    pub notepad_app_args: String,
+    /// Термінал.
+    pub terminal: String,
+    /// Аргумент термінала, після якого йде тека.
+    pub terminal_args: String,
+}
+
+/// Чинні налаштування програми.
+///
+/// Перемикачів тут справді багато, але склад полів задає формат файла, тож
+/// групувати їх в окремі типи ніде. Порядок полів тут — це порядок ключів у файлі.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+#[allow(clippy::struct_excessive_bools)]
+pub struct Settings {
+    /// Типова назва для вставленого зображення.
+    pub new_image_name: String,
+    /// Типова назва для вставленого тексту.
+    pub new_text_file_name: String,
+    /// Типова назва нового файла.
+    pub new_file_name: String,
+    /// Типова назва нової теки.
+    pub new_directory_name: String,
+    /// Текстовий редактор.
+    pub notepad_app: String,
+    /// Аргументи редактора.
+    pub notepad_app_args: String,
+    /// Термінал.
+    pub terminal: String,
+    /// Аргументи термінала.
+    pub terminal_args: String,
+    /// Темне оформлення.
+    pub use_dark_mode: bool,
+    /// Як показувати вміст теки.
+    pub display_mode: DisplayMode,
+    /// За чим упорядковувати вміст теки.
+    #[serde(rename = "defaultSort")]
+    pub sorting_mode: SortBy,
+    /// Скільки одиниць розміру показувати, доки не перейти до наступної.
+    pub file_size_unit_limit: i32,
+    /// Зворотний порядок.
+    pub sort_reversed: bool,
+    /// Показувати особливі теки збоку.
+    pub show_special_folders: bool,
+    /// Показувати захищені файли.
+    pub show_protected_files: bool,
+    /// Показувати приховані файли.
+    pub show_hidden_files: bool,
+    /// Вважати прихованими файли, назва яких починається з крапки.
+    pub treat_dot_files_as_hidden: bool,
+    /// Показувати вікна помилок для скасування й повтору.
+    pub show_undo_redo_error_dialogs: bool,
+    /// Самостійно оновлювати вміст теки.
+    pub automatic_refresh: bool,
+    /// Проміжок між оновленнями, мілісекунди.
+    pub automatic_refresh_interval: i32,
+    /// Швидкий доступ: теки й файли, додані користувачем.
+    pub quick_access: Vec<String>,
+    /// Заносити приховані файли до колекції.
+    pub sync_hidden_files: bool,
+    /// Показувати блок тегів у назвах, доки відкрита колекція.
+    pub show_tags_in_names: bool,
+}
+
+/// Межі, у які затискаються числові налаштування.
+const FILE_SIZE_UNIT_LIMIT: (i32, i32) = (512, 9999);
+const AUTOMATIC_REFRESH_INTERVAL: (i32, i32) = (100, 60 * 1000);
+
+impl Settings {
+    /// Типові налаштування.
+    #[must_use]
+    pub fn defaults(platform: &PlatformDefaults) -> Self {
+        Self {
+            new_image_name: "New Image".to_owned(),
+            new_text_file_name: "New Text File".to_owned(),
+            new_file_name: "New File".to_owned(),
+            new_directory_name: platform.new_directory_name.clone(),
+            notepad_app: platform.notepad_app.clone(),
+            notepad_app_args: platform.notepad_app_args.clone(),
+            terminal: platform.terminal.clone(),
+            terminal_args: platform.terminal_args.clone(),
+            use_dark_mode: true,
+            display_mode: DisplayMode::ListView,
+            sorting_mode: SortBy::Name,
+            file_size_unit_limit: 4096,
+            sort_reversed: false,
+            show_special_folders: true,
+            show_protected_files: false,
+            show_hidden_files: true,
+            treat_dot_files_as_hidden: true,
+            show_undo_redo_error_dialogs: true,
+            automatic_refresh: true,
+            automatic_refresh_interval: 3000,
+            quick_access: Vec::new(),
+            sync_hidden_files: false,
+            show_tags_in_names: false,
+        }
+    }
+
+    /// Читає налаштування з тексту файла. Зіпсований файл дає типові значення.
+    #[must_use]
+    pub fn load(text: &str, platform: &PlatformDefaults) -> Self {
+        Self::read(text, platform).unwrap_or_else(|Invalid| Self::defaults(platform))
+    }
+
+    fn read(text: &str, platform: &PlatformDefaults) -> Result<Self, Invalid> {
+        let fields = Fields::parse(text)?;
+        let defaults = Self::defaults(platform);
+
+        Ok(Self {
+            new_image_name: name(
+                fields.string("newImageName")?,
+                INVALID_NAME_CHARS,
+                defaults.new_image_name,
+            ),
+            new_text_file_name: name(
+                fields.string("newTextFileName")?,
+                INVALID_NAME_CHARS,
+                defaults.new_text_file_name,
+            ),
+            new_file_name: name(
+                fields.string("newFileName")?,
+                INVALID_NAME_CHARS,
+                defaults.new_file_name,
+            ),
+            new_directory_name: name(
+                fields.string("newDirectoryName")?,
+                INVALID_NAME_CHARS,
+                defaults.new_directory_name,
+            ),
+            notepad_app: name(
+                fields.string("notepadApp")?,
+                INVALID_PATH_CHARS,
+                defaults.notepad_app,
+            ),
+            notepad_app_args: fields
+                .trimmed_string("notepadAppArgs")?
+                .map_or(defaults.notepad_app_args, ToOwned::to_owned),
+            terminal: name(
+                fields.string("terminal")?,
+                INVALID_PATH_CHARS,
+                defaults.terminal,
+            ),
+            terminal_args: fields
+                .trimmed_string("terminalArgs")?
+                .map_or(defaults.terminal_args, ToOwned::to_owned),
+            use_dark_mode: fields
+                .bool("useDarkMode")?
+                .unwrap_or(defaults.use_dark_mode),
+            display_mode: fields
+                .string("displayMode")?
+                .map_or_else(DisplayMode::default, |value| {
+                    parse_enum(value, DisplayMode::NAMES)
+                }),
+            sorting_mode: fields
+                .string("defaultSort")?
+                .map_or_else(SortBy::default, |value| parse_enum(value, SortBy::NAMES)),
+            file_size_unit_limit: clamp(
+                fields.int("fileSizeUnitLimit")?,
+                defaults.file_size_unit_limit,
+                FILE_SIZE_UNIT_LIMIT,
+            ),
+            sort_reversed: fields
+                .bool("sortReversed")?
+                .unwrap_or(defaults.sort_reversed),
+            show_special_folders: fields
+                .bool("showSpecialFolders")?
+                .unwrap_or(defaults.show_special_folders),
+            show_protected_files: fields
+                .bool("showProtectedFiles")?
+                .unwrap_or(defaults.show_protected_files),
+            show_hidden_files: fields
+                .bool("showHiddenFiles")?
+                .unwrap_or(defaults.show_hidden_files),
+            treat_dot_files_as_hidden: fields
+                .bool("treatDotFilesAsHidden")?
+                .unwrap_or(defaults.treat_dot_files_as_hidden),
+            show_undo_redo_error_dialogs: fields
+                .bool("showUndoRedoErrorDialogs")?
+                .unwrap_or(defaults.show_undo_redo_error_dialogs),
+            automatic_refresh: fields
+                .bool("automaticRefresh")?
+                .unwrap_or(defaults.automatic_refresh),
+            automatic_refresh_interval: clamp(
+                fields.int("automaticRefreshInterval")?,
+                defaults.automatic_refresh_interval,
+                AUTOMATIC_REFRESH_INTERVAL,
+            ),
+            quick_access: fields
+                .strings("quickAccess")?
+                .unwrap_or(defaults.quick_access),
+            sync_hidden_files: fields
+                .bool("syncHiddenFiles")?
+                .unwrap_or(defaults.sync_hidden_files),
+            show_tags_in_names: fields
+                .bool("showTagsInNames")?
+                .unwrap_or(defaults.show_tags_in_names),
+        })
+    }
+
+    /// Текст `settings.json`: усі поля в сталому порядку.
+    #[must_use]
+    pub fn to_json(&self) -> String {
+        serde_json::to_string_pretty(self).unwrap_or_else(|_| String::from("{}"))
+    }
+}
+
+/// Тека з налаштуваннями: `$XDG_CONFIG_HOME/CollectionViewer` або `~/.config/CollectionViewer`.
+#[must_use]
+pub fn config_directory(home: &Path, xdg_config_home: Option<&Path>) -> PathBuf {
+    match xdg_config_home {
+        Some(directory) if directory.is_absolute() => directory.join("CollectionViewer"),
+        _ => home.join(".config").join("CollectionViewer"),
+    }
+}
+
+/// Назва з файла, якщо вона не порожня й без заборонених символів; інакше типова.
+fn name(value: Option<&str>, invalid: &[char], default: String) -> String {
+    match value {
+        Some(value) if !value.is_empty() && !value.contains(invalid) => value.to_owned(),
+        _ => default,
+    }
+}
+
+/// Затискає число в межі; пропущене поле лишає типове значення.
+fn clamp(value: Option<i32>, default: i32, (low, high): (i32, i32)) -> i32 {
+    value.unwrap_or(default).clamp(low, high)
+}
+
+/// Значення переліку: назва без огляду на регістр або число,
+/// пробіли навколо не рахуються, а кілька значень через кому складаються побітово.
+///
+/// Замість числа, якому не відповідає жодне значення переліку, береться типове.
+fn parse_enum<T: Copy + Default>(value: &str, names: &[(&str, T)]) -> T {
+    let mut bits: u32 = 0;
+
+    for part in value.split(',') {
+        let part = part.trim();
+        let Some(number) = named(part, names).or_else(|| parse_signed(part)) else {
+            return T::default();
+        };
+        bits |= number;
+    }
+
+    usize::try_from(bits)
+        .ok()
+        .and_then(|index| names.get(index))
+        .map_or_else(T::default, |&(_, found)| found)
+}
+
+/// Номер значення за назвою, без огляду на регістр.
+fn named<T>(part: &str, names: &[(&str, T)]) -> Option<u32> {
+    names
+        .iter()
+        .position(|(name, _)| name.eq_ignore_ascii_case(part))
+        .and_then(|index| u32::try_from(index).ok())
+}
+
+/// Число зі знаком; від'ємне стає тим самим набором бітів.
+fn parse_signed(part: &str) -> Option<u32> {
+    part.parse::<i32>().ok().map(i32::cast_unsigned)
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::expect_used)]
+
+    use super::*;
+
+    fn platform() -> PlatformDefaults {
+        PlatformDefaults {
+            new_directory_name: "New Directory".to_owned(),
+            notepad_app: "gedit".to_owned(),
+            notepad_app_args: String::new(),
+            terminal: "kitty".to_owned(),
+            terminal_args: "--directory".to_owned(),
+        }
+    }
+
+    #[test]
+    fn what_was_written_is_read_back_unchanged() {
+        let mut settings = Settings::defaults(&platform());
+        settings.quick_access = vec!["/home/x".to_owned(), "лапка \" і скоса \\".to_owned()];
+        settings.display_mode = DisplayMode::IconView;
+        settings.sorting_mode = SortBy::Size;
+        settings.new_image_name = "фото 🌊".to_owned();
+
+        assert_eq!(Settings::load(&settings.to_json(), &platform()), settings);
+    }
+
+    #[test]
+    fn every_value_of_both_lists_has_a_name() {
+        for &(name, mode) in DisplayMode::NAMES {
+            assert_eq!(mode.name(), name);
+        }
+        for &(name, sort) in SortBy::NAMES {
+            assert_eq!(sort.name(), name);
+        }
+        // Назви читаються з тих самих таблиць, що й розбір, тож лишається перевірити,
+        // що в таблиці є кожне значення переліку.
+        assert_eq!(DisplayMode::NAMES.len(), 2);
+        assert_eq!(SortBy::NAMES.len(), 4);
+    }
+
+    #[test]
+    fn the_config_directory_follows_the_environment() {
+        assert_eq!(
+            config_directory(Path::new("/home/x"), None),
+            Path::new("/home/x/.config/CollectionViewer")
+        );
+        assert_eq!(
+            config_directory(Path::new("/home/x"), Some(Path::new("/cfg"))),
+            Path::new("/cfg/CollectionViewer")
+        );
+        // Відносний шлях у змінній середовища не береться, як і велить сам стандарт XDG.
+        assert_eq!(
+            config_directory(Path::new("/home/x"), Some(Path::new("cfg"))),
+            Path::new("/home/x/.config/CollectionViewer")
+        );
+    }
+}

@@ -1,0 +1,28 @@
+{
+  "newImageName": "Pasted Image",
+  "newTextFileName": "Pasted Text",
+  "newFileName": "Empty",
+  "newDirectoryName": "Folder",
+  "notepadApp": "kate",
+  "notepadAppArgs": "  -n  ",
+  "terminal": "kitty",
+  "terminalArgs": " --directory ",
+  "useDarkMode": false,
+  "displayMode": "IconView",
+  "defaultSort": "Size",
+  "fileSizeUnitLimit": 1000,
+  "sortReversed": true,
+  "showSpecialFolders": false,
+  "showProtectedFiles": true,
+  "showHiddenFiles": false,
+  "treatDotFilesAsHidden": false,
+  "showUndoRedoErrorDialogs": false,
+  "automaticRefresh": false,
+  "automaticRefreshInterval": 500,
+  "quickAccess": [
+    "/home/x",
+    "/tmp"
+  ],
+  "syncHiddenFiles": true,
+  "showTagsInNames": true
+}

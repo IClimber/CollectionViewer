@@ -1,0 +1,6 @@
+{
+  "newImageName": "a\"b\\c",
+  "newTextFileName": "tab\there",
+  "newFileName": "nl\nhere",
+  "notepadAppArgs": "a\u0001b\u007f<&>'+"
+}

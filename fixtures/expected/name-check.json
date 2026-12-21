@@ -1,0 +1,1539 @@
+{
+  "names": [
+    "taken.txt",
+    " taken.txt ",
+    "taken-dir",
+    "TAKEN.TXT"
+  ],
+  "results": [
+    {
+      "name": "file.txt",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "File.TXT",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "FILE.txt",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "a",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "a.",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "a..",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": ".bashrc",
+      "file": {
+        "IsValid": true,
+        "Message": "Files with “.” at the beginning of their name are hidden."
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": "Folders with “.” at the beginning of their name are hidden."
+      }
+    },
+    {
+      "name": ".",
+      "file": {
+        "IsValid": false,
+        "Message": "A file cannot be called “.”."
+      },
+      "directory": {
+        "IsValid": false,
+        "Message": "A folder cannot be called “.”."
+      }
+    },
+    {
+      "name": "..",
+      "file": {
+        "IsValid": false,
+        "Message": "A file cannot be called “..”."
+      },
+      "directory": {
+        "IsValid": false,
+        "Message": "A folder cannot be called “..”."
+      }
+    },
+    {
+      "name": "no-extension",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "archive.tar.gz",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "ARCHIVE.TAR.GZ",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "lib.min.js",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "types.d.ts",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "x.tar.bz2",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "x.tar.xz",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "x.tar.zst",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "x.tar.lz",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "x.tar.lzma",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "x.tar.z",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "a.min.css",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "tar.gz",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": ".tar.gz",
+      "file": {
+        "IsValid": true,
+        "Message": "Files with “.” at the beginning of their name are hidden."
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": "Folders with “.” at the beginning of their name are hidden."
+      }
+    },
+    {
+      "name": "x.gz",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "x.TAR.gz",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "photo {#sea}.jpg",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "photo {#sea #sun}.jpg",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "photo{#sea}.jpg",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "photo  {#sea}.jpg",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "photo {#sea #sea}.jpg",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "photo {#Sea #SEA}.jpg",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "{#sea}.jpg",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "{#sea}",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "photo {#sea}",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "photo {#sea}.",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "photo { #sea  #sun }.jpg",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "photo {  }.jpg",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "photo {}.jpg",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "photo {#}.jpg",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "photo {#sea tag}.jpg",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "photo {sea}.jpg",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "photo {#sea #}.jpg",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "a {#x} b {#y}.jpg",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "photo {#sea}.tar.gz",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "photo {#sea}.jpg.bak",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "photo {#sea}.jpg {#sun}.png",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "{#a}{#b}.txt",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "photo {#a#b}.jpg",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "photo {#sea}{.jpg",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "photo {#sea}}.jpg",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "photo {#tag-with-dash_and.dot}.jpg",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": ".bashrc {#dotfile}",
+      "file": {
+        "IsValid": true,
+        "Message": "Files with “.” at the beginning of their name are hidden."
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": "Folders with “.” at the beginning of their name are hidden."
+      }
+    },
+    {
+      "name": "photo {#море}.jpg",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "",
+      "file": {
+        "IsValid": false,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": false,
+        "Message": null
+      }
+    },
+    {
+      "name": " ",
+      "file": {
+        "IsValid": false,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": false,
+        "Message": null
+      }
+    },
+    {
+      "name": "  ",
+      "file": {
+        "IsValid": false,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": false,
+        "Message": null
+      }
+    },
+    {
+      "name": "  x  ",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "x ",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": " x",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "\t",
+      "file": {
+        "IsValid": false,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": false,
+        "Message": null
+      }
+    },
+    {
+      "name": "x\ty",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "a/b",
+      "file": {
+        "IsValid": false,
+        "Message": "File names cannot contain “/”."
+      },
+      "directory": {
+        "IsValid": false,
+        "Message": "Folder names cannot contain “/”."
+      }
+    },
+    {
+      "name": "a\\b",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "a:b",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "a*b",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "a?b",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "a\"b",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "a<b",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "a>b",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "a|b",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "a\u0000b",
+      "file": {
+        "IsValid": false,
+        "Message": "File names cannot contain control characters."
+      },
+      "directory": {
+        "IsValid": false,
+        "Message": "Folder names cannot contain control characters."
+      }
+    },
+    {
+      "name": "a\u0001b",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "ISTANBUL.JPG",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "istanbul.jpg",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "ıx.txt",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "Ix.txt",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "ﬁle.txt",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "K.txt",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "k.txt",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "K.txt",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "ΣΣς.txt",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "σσς.txt",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "straße.txt",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "STRASSE.txt",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "é.txt",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "é.txt",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "É.TXT",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "АБВ.txt",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "абв.txt",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "\uD835\uDC00\uD835\uDC01.txt",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "\uD83D\uDE00.jpg",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "\uD83C\uDDFA\uD83C\uDDE6.png",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "\uD801\uDC00.txt",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "\uD801\uDC28.txt",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "‎x.txt",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "‮cod.exe",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "\uFEFFx.txt",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "file 1.txt",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "file 2.txt",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "file 9.txt",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "file 10.txt",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "file 010.txt",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "file 0010.txt",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "file 100.txt",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "1.txt",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "01.txt",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "2.txt",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "10.txt",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "9",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "10",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "a1b2",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "a01b2",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "a1b10",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "a1b2c",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "a 1",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "a 01",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "a0",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "a00",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "99999999999999999999.txt",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "099999999999999999999.txt",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "100000000000000000000.txt",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "ааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааа.txt",
+      "file": {
+        "IsValid": false,
+        "Message": "File name is too long."
+      },
+      "directory": {
+        "IsValid": false,
+        "Message": "Folder name is too long."
+      }
+    },
+    {
+      "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.txt",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.txt",
+      "file": {
+        "IsValid": false,
+        "Message": "File name is too long."
+      },
+      "directory": {
+        "IsValid": false,
+        "Message": "Folder name is too long."
+      }
+    },
+    {
+      "name": "photo {#sea}.jpg\n",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "photo {#sea}\n",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "photo {#sea}.jpg\n\n",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "photo {#sea}.jpg\nx",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "photo\n{#sea}.jpg",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "photo {\u00A0#sea}.jpg",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "photo {#sea\u3000#sun}.jpg",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "photo {#sea}\u00A0.jpg",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "photo\u00A0{#sea}.jpg",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "photo {#sea}\u0085",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "photo {#sea\u000B#sun}.jpg",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    },
+    {
+      "name": "taken.txt",
+      "file": {
+        "IsValid": false,
+        "Message": "A file with that name already exists."
+      },
+      "directory": {
+        "IsValid": false,
+        "Message": "A file with that name already exists."
+      }
+    },
+    {
+      "name": " taken.txt ",
+      "file": {
+        "IsValid": false,
+        "Message": "A file with that name already exists."
+      },
+      "directory": {
+        "IsValid": false,
+        "Message": "A file with that name already exists."
+      }
+    },
+    {
+      "name": "taken-dir",
+      "file": {
+        "IsValid": false,
+        "Message": "A folder with that name already exists."
+      },
+      "directory": {
+        "IsValid": false,
+        "Message": "A folder with that name already exists."
+      }
+    },
+    {
+      "name": "TAKEN.TXT",
+      "file": {
+        "IsValid": true,
+        "Message": null
+      },
+      "directory": {
+        "IsValid": true,
+        "Message": null
+      }
+    }
+  ]
+}

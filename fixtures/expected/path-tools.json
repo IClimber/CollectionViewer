@@ -1,0 +1,716 @@
+{
+  "workingDirectory": "/tmp/cv-fixtures-cwd",
+  "results": [
+    {
+      "path": "/",
+      "normalized": "/",
+      "exploded": [
+        ""
+      ],
+      "parent": "",
+      "fileName": "",
+      "extension": "",
+      "extensions": [],
+      "combinedWithSub": "/sub",
+      "subCombinedWith": "/base/",
+      "relativeToA": null
+    },
+    {
+      "path": "//",
+      "normalized": "/",
+      "exploded": [
+        ""
+      ],
+      "parent": "",
+      "fileName": "",
+      "extension": "",
+      "extensions": [],
+      "combinedWithSub": "/sub",
+      "subCombinedWith": "/base/",
+      "relativeToA": null
+    },
+    {
+      "path": "///",
+      "normalized": "/",
+      "exploded": [
+        ""
+      ],
+      "parent": "",
+      "fileName": "",
+      "extension": "",
+      "extensions": [],
+      "combinedWithSub": "/sub",
+      "subCombinedWith": "/base/",
+      "relativeToA": null
+    },
+    {
+      "path": "/a",
+      "normalized": "/a",
+      "exploded": [
+        "",
+        "a"
+      ],
+      "parent": "/",
+      "fileName": "a",
+      "extension": "",
+      "extensions": [],
+      "combinedWithSub": "/a/sub",
+      "subCombinedWith": "/base/a",
+      "relativeToA": "."
+    },
+    {
+      "path": "/a/",
+      "normalized": "/a",
+      "exploded": [
+        "",
+        "a"
+      ],
+      "parent": "/",
+      "fileName": "a",
+      "extension": "",
+      "extensions": [],
+      "combinedWithSub": "/a/sub",
+      "subCombinedWith": "/base/a",
+      "relativeToA": "."
+    },
+    {
+      "path": "/a//b",
+      "normalized": "/a/b",
+      "exploded": [
+        "",
+        "a",
+        "",
+        "b"
+      ],
+      "parent": "/a",
+      "fileName": "b",
+      "extension": "",
+      "extensions": [],
+      "combinedWithSub": "/a//b/sub",
+      "subCombinedWith": "/base/a//b",
+      "relativeToA": "b"
+    },
+    {
+      "path": "/a/b/",
+      "normalized": "/a/b",
+      "exploded": [
+        "",
+        "a",
+        "b"
+      ],
+      "parent": "/a",
+      "fileName": "b",
+      "extension": "",
+      "extensions": [],
+      "combinedWithSub": "/a/b/sub",
+      "subCombinedWith": "/base/a/b",
+      "relativeToA": "b/"
+    },
+    {
+      "path": "/a///b///",
+      "normalized": "/a/b",
+      "exploded": [
+        "",
+        "a",
+        "",
+        "",
+        "b"
+      ],
+      "parent": "/a",
+      "fileName": "b",
+      "extension": "",
+      "extensions": [],
+      "combinedWithSub": "/a///b/sub",
+      "subCombinedWith": "/base/a///b",
+      "relativeToA": "b/"
+    },
+    {
+      "path": "a/b",
+      "normalized": "/tmp/cv-fixtures-cwd/a/b",
+      "exploded": [
+        "a",
+        "b"
+      ],
+      "parent": "a",
+      "fileName": "b",
+      "extension": "",
+      "extensions": [],
+      "combinedWithSub": "a/b/sub",
+      "subCombinedWith": "/base/a/b",
+      "relativeToA": null
+    },
+    {
+      "path": "./a",
+      "normalized": "/tmp/cv-fixtures-cwd/a",
+      "exploded": [
+        ".",
+        "a"
+      ],
+      "parent": ".",
+      "fileName": "a",
+      "extension": "",
+      "extensions": [],
+      "combinedWithSub": "./a/sub",
+      "subCombinedWith": "/base/./a",
+      "relativeToA": null
+    },
+    {
+      "path": "../a",
+      "normalized": "/tmp/a",
+      "exploded": [
+        "..",
+        "a"
+      ],
+      "parent": "..",
+      "fileName": "a",
+      "extension": "",
+      "extensions": [],
+      "combinedWithSub": "../a/sub",
+      "subCombinedWith": "/base/../a",
+      "relativeToA": null
+    },
+    {
+      "path": "/a/./b",
+      "normalized": "/a/b",
+      "exploded": [
+        "",
+        "a",
+        ".",
+        "b"
+      ],
+      "parent": "/a/.",
+      "fileName": "b",
+      "extension": "",
+      "extensions": [],
+      "combinedWithSub": "/a/./b/sub",
+      "subCombinedWith": "/base/a/./b",
+      "relativeToA": "b"
+    },
+    {
+      "path": "/a/../b",
+      "normalized": "/b",
+      "exploded": [
+        "",
+        "a",
+        "..",
+        "b"
+      ],
+      "parent": "/a/..",
+      "fileName": "b",
+      "extension": "",
+      "extensions": [],
+      "combinedWithSub": "/a/../b/sub",
+      "subCombinedWith": "/base/a/../b",
+      "relativeToA": null
+    },
+    {
+      "path": "/a/b/..",
+      "normalized": "/a",
+      "exploded": [
+        "",
+        "a",
+        "b",
+        ".."
+      ],
+      "parent": "/a/b",
+      "fileName": "..",
+      "extension": "",
+      "extensions": [
+        "."
+      ],
+      "combinedWithSub": "/a/b/../sub",
+      "subCombinedWith": "/base/a/b/..",
+      "relativeToA": "."
+    },
+    {
+      "path": "/.",
+      "normalized": "/",
+      "exploded": [
+        "",
+        "."
+      ],
+      "parent": "/",
+      "fileName": ".",
+      "extension": "",
+      "extensions": [],
+      "combinedWithSub": "/./sub",
+      "subCombinedWith": "/base/.",
+      "relativeToA": null
+    },
+    {
+      "path": "/..",
+      "normalized": "/",
+      "exploded": [
+        "",
+        ".."
+      ],
+      "parent": "/",
+      "fileName": "..",
+      "extension": "",
+      "extensions": [
+        "."
+      ],
+      "combinedWithSub": "/../sub",
+      "subCombinedWith": "/base/..",
+      "relativeToA": null
+    },
+    {
+      "path": ".",
+      "normalized": "/tmp/cv-fixtures-cwd",
+      "exploded": [
+        "."
+      ],
+      "parent": "",
+      "fileName": ".",
+      "extension": "",
+      "extensions": [],
+      "combinedWithSub": "./sub",
+      "subCombinedWith": "/base/.",
+      "relativeToA": null
+    },
+    {
+      "path": "..",
+      "normalized": "/tmp",
+      "exploded": [
+        ".."
+      ],
+      "parent": "",
+      "fileName": "..",
+      "extension": "",
+      "extensions": [
+        "."
+      ],
+      "combinedWithSub": "../sub",
+      "subCombinedWith": "/base/..",
+      "relativeToA": null
+    },
+    {
+      "path": "/a/b/c/",
+      "normalized": "/a/b/c",
+      "exploded": [
+        "",
+        "a",
+        "b",
+        "c"
+      ],
+      "parent": "/a/b",
+      "fileName": "c",
+      "extension": "",
+      "extensions": [],
+      "combinedWithSub": "/a/b/c/sub",
+      "subCombinedWith": "/base/a/b/c",
+      "relativeToA": "b/c/"
+    },
+    {
+      "path": "/trailing///",
+      "normalized": "/trailing",
+      "exploded": [
+        "",
+        "trailing"
+      ],
+      "parent": "/",
+      "fileName": "trailing",
+      "extension": "",
+      "extensions": [],
+      "combinedWithSub": "/trailing/sub",
+      "subCombinedWith": "/base/trailing",
+      "relativeToA": null
+    },
+    {
+      "path": "x",
+      "normalized": "/tmp/cv-fixtures-cwd/x",
+      "exploded": [
+        "x"
+      ],
+      "parent": "",
+      "fileName": "x",
+      "extension": "",
+      "extensions": [],
+      "combinedWithSub": "x/sub",
+      "subCombinedWith": "/base/x",
+      "relativeToA": null
+    },
+    {
+      "path": "file.txt",
+      "normalized": "/tmp/cv-fixtures-cwd/file.txt",
+      "exploded": [
+        "file.txt"
+      ],
+      "parent": "",
+      "fileName": "file.txt",
+      "extension": ".txt",
+      "extensions": [
+        "txt"
+      ],
+      "combinedWithSub": "file.txt/sub",
+      "subCombinedWith": "/base/file.txt",
+      "relativeToA": null
+    },
+    {
+      "path": ".gitignore",
+      "normalized": "/tmp/cv-fixtures-cwd/.gitignore",
+      "exploded": [
+        ".gitignore"
+      ],
+      "parent": "",
+      "fileName": ".gitignore",
+      "extension": ".gitignore",
+      "extensions": [
+        "gitignore"
+      ],
+      "combinedWithSub": ".gitignore/sub",
+      "subCombinedWith": "/base/.gitignore",
+      "relativeToA": null
+    },
+    {
+      "path": "a.",
+      "normalized": "/tmp/cv-fixtures-cwd/a.",
+      "exploded": [
+        "a."
+      ],
+      "parent": "",
+      "fileName": "a.",
+      "extension": "",
+      "extensions": [],
+      "combinedWithSub": "a./sub",
+      "subCombinedWith": "/base/a.",
+      "relativeToA": null
+    },
+    {
+      "path": "a..b",
+      "normalized": "/tmp/cv-fixtures-cwd/a..b",
+      "exploded": [
+        "a..b"
+      ],
+      "parent": "",
+      "fileName": "a..b",
+      "extension": ".b",
+      "extensions": [
+        ".b",
+        "b"
+      ],
+      "combinedWithSub": "a..b/sub",
+      "subCombinedWith": "/base/a..b",
+      "relativeToA": null
+    },
+    {
+      "path": "/a/b.txt",
+      "normalized": "/a/b.txt",
+      "exploded": [
+        "",
+        "a",
+        "b.txt"
+      ],
+      "parent": "/a",
+      "fileName": "b.txt",
+      "extension": ".txt",
+      "extensions": [
+        "txt"
+      ],
+      "combinedWithSub": "/a/b.txt/sub",
+      "subCombinedWith": "/base/a/b.txt",
+      "relativeToA": "b.txt"
+    },
+    {
+      "path": "/a/.hidden",
+      "normalized": "/a/.hidden",
+      "exploded": [
+        "",
+        "a",
+        ".hidden"
+      ],
+      "parent": "/a",
+      "fileName": ".hidden",
+      "extension": ".hidden",
+      "extensions": [
+        "hidden"
+      ],
+      "combinedWithSub": "/a/.hidden/sub",
+      "subCombinedWith": "/base/a/.hidden",
+      "relativeToA": ".hidden"
+    },
+    {
+      "path": "/a/b.tar.gz",
+      "normalized": "/a/b.tar.gz",
+      "exploded": [
+        "",
+        "a",
+        "b.tar.gz"
+      ],
+      "parent": "/a",
+      "fileName": "b.tar.gz",
+      "extension": ".gz",
+      "extensions": [
+        "tar.gz",
+        "gz"
+      ],
+      "combinedWithSub": "/a/b.tar.gz/sub",
+      "subCombinedWith": "/base/a/b.tar.gz",
+      "relativeToA": "b.tar.gz"
+    },
+    {
+      "path": "/a/b.",
+      "normalized": "/a/b.",
+      "exploded": [
+        "",
+        "a",
+        "b."
+      ],
+      "parent": "/a",
+      "fileName": "b.",
+      "extension": "",
+      "extensions": [],
+      "combinedWithSub": "/a/b./sub",
+      "subCombinedWith": "/base/a/b.",
+      "relativeToA": "b."
+    },
+    {
+      "path": "/a/.",
+      "normalized": "/a",
+      "exploded": [
+        "",
+        "a",
+        "."
+      ],
+      "parent": "/a",
+      "fileName": ".",
+      "extension": "",
+      "extensions": [],
+      "combinedWithSub": "/a/./sub",
+      "subCombinedWith": "/base/a/.",
+      "relativeToA": "."
+    },
+    {
+      "path": "/a b/c d",
+      "normalized": "/a b/c d",
+      "exploded": [
+        "",
+        "a b",
+        "c d"
+      ],
+      "parent": "/a b",
+      "fileName": "c d",
+      "extension": "",
+      "extensions": [],
+      "combinedWithSub": "/a b/c d/sub",
+      "subCombinedWith": "/base/a b/c d",
+      "relativeToA": null
+    },
+    {
+      "path": "/a/b\nc",
+      "normalized": "/a/b\nc",
+      "exploded": [
+        "",
+        "a",
+        "b\nc"
+      ],
+      "parent": "/a",
+      "fileName": "b\nc",
+      "extension": "",
+      "extensions": [],
+      "combinedWithSub": "/a/b\nc/sub",
+      "subCombinedWith": "/base/a/b\nc",
+      "relativeToA": "b\nc"
+    },
+    {
+      "path": "/папка/файл.jpg",
+      "normalized": "/папка/файл.jpg",
+      "exploded": [
+        "",
+        "папка",
+        "файл.jpg"
+      ],
+      "parent": "/папка",
+      "fileName": "файл.jpg",
+      "extension": ".jpg",
+      "extensions": [
+        "jpg"
+      ],
+      "combinedWithSub": "/папка/файл.jpg/sub",
+      "subCombinedWith": "/base/папка/файл.jpg",
+      "relativeToA": null
+    },
+    {
+      "path": "/a/b {#tag}.jpg",
+      "normalized": "/a/b {#tag}.jpg",
+      "exploded": [
+        "",
+        "a",
+        "b {#tag}.jpg"
+      ],
+      "parent": "/a",
+      "fileName": "b {#tag}.jpg",
+      "extension": ".jpg",
+      "extensions": [
+        "jpg"
+      ],
+      "combinedWithSub": "/a/b {#tag}.jpg/sub",
+      "subCombinedWith": "/base/a/b {#tag}.jpg",
+      "relativeToA": "b {#tag}.jpg"
+    },
+    {
+      "path": "/a/\uD83C\uDF0A.png",
+      "normalized": "/a/\uD83C\uDF0A.png",
+      "exploded": [
+        "",
+        "a",
+        "\uD83C\uDF0A.png"
+      ],
+      "parent": "/a",
+      "fileName": "\uD83C\uDF0A.png",
+      "extension": ".png",
+      "extensions": [
+        "png"
+      ],
+      "combinedWithSub": "/a/\uD83C\uDF0A.png/sub",
+      "subCombinedWith": "/base/a/\uD83C\uDF0A.png",
+      "relativeToA": "\uD83C\uDF0A.png"
+    },
+    {
+      "path": "",
+      "normalized": "",
+      "exploded": [
+        ""
+      ],
+      "parent": "",
+      "fileName": "",
+      "extension": "",
+      "extensions": [],
+      "combinedWithSub": "/sub",
+      "subCombinedWith": "/base/",
+      "relativeToA": "<throws>"
+    },
+    {
+      "path": " ",
+      "normalized": " ",
+      "exploded": [
+        " "
+      ],
+      "parent": "",
+      "fileName": " ",
+      "extension": "",
+      "extensions": [],
+      "combinedWithSub": " /sub",
+      "subCombinedWith": "/base/ ",
+      "relativeToA": null
+    },
+    {
+      "path": "  /a  ",
+      "normalized": "/tmp/cv-fixtures-cwd/  /a  ",
+      "exploded": [
+        "  ",
+        "a  "
+      ],
+      "parent": "  ",
+      "fileName": "a  ",
+      "extension": "",
+      "extensions": [],
+      "combinedWithSub": "  /a  /sub",
+      "subCombinedWith": "/base/  /a  ",
+      "relativeToA": null
+    },
+    {
+      "path": "/a/b/c/d/e",
+      "normalized": "/a/b/c/d/e",
+      "exploded": [
+        "",
+        "a",
+        "b",
+        "c",
+        "d",
+        "e"
+      ],
+      "parent": "/a/b/c/d",
+      "fileName": "e",
+      "extension": "",
+      "extensions": [],
+      "combinedWithSub": "/a/b/c/d/e/sub",
+      "subCombinedWith": "/base/a/b/c/d/e",
+      "relativeToA": "b/c/d/e"
+    },
+    {
+      "path": "/a/..//b",
+      "normalized": "/b",
+      "exploded": [
+        "",
+        "a",
+        "..",
+        "",
+        "b"
+      ],
+      "parent": "/a/..",
+      "fileName": "b",
+      "extension": "",
+      "extensions": [],
+      "combinedWithSub": "/a/..//b/sub",
+      "subCombinedWith": "/base/a/..//b",
+      "relativeToA": null
+    },
+    {
+      "path": "/../..",
+      "normalized": "/",
+      "exploded": [
+        "",
+        "..",
+        ".."
+      ],
+      "parent": "/..",
+      "fileName": "..",
+      "extension": "",
+      "extensions": [
+        "."
+      ],
+      "combinedWithSub": "/../../sub",
+      "subCombinedWith": "/base/../..",
+      "relativeToA": null
+    },
+    {
+      "path": "/a/b/../../c",
+      "normalized": "/c",
+      "exploded": [
+        "",
+        "a",
+        "b",
+        "..",
+        "..",
+        "c"
+      ],
+      "parent": "/a/b/../..",
+      "fileName": "c",
+      "extension": "",
+      "extensions": [],
+      "combinedWithSub": "/a/b/../../c/sub",
+      "subCombinedWith": "/base/a/b/../../c",
+      "relativeToA": null
+    },
+    {
+      "path": "\u2028",
+      "normalized": "\u2028",
+      "exploded": [
+        "\u2028"
+      ],
+      "parent": "",
+      "fileName": "\u2028",
+      "extension": "",
+      "extensions": [],
+      "combinedWithSub": "\u2028/sub",
+      "subCombinedWith": "/base/\u2028",
+      "relativeToA": null
+    },
+    {
+      "path": "/a\tb",
+      "normalized": "/a\tb",
+      "exploded": [
+        "",
+        "a\tb"
+      ],
+      "parent": "/",
+      "fileName": "a\tb",
+      "extension": "",
+      "extensions": [],
+      "combinedWithSub": "/a\tb/sub",
+      "subCombinedWith": "/base/a\tb",
+      "relativeToA": null
+    }
+  ]
+}

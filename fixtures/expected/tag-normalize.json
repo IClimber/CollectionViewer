@@ -1,0 +1,216 @@
+{
+  "normalize": [
+    {
+      "ok": true,
+      "tag": "sea"
+    },
+    {
+      "ok": true,
+      "tag": "sea"
+    },
+    {
+      "ok": true,
+      "tag": "sea"
+    },
+    {
+      "ok": true,
+      "tag": "sea"
+    },
+    {
+      "ok": true,
+      "tag": "sea"
+    },
+    {
+      "ok": true,
+      "tag": "sea"
+    },
+    {
+      "ok": true,
+      "tag": "sea"
+    },
+    {
+      "ok": true,
+      "tag": "sea"
+    },
+    {
+      "ok": true,
+      "tag": "sea"
+    },
+    {
+      "ok": false,
+      "tag": ""
+    },
+    {
+      "ok": false,
+      "tag": ""
+    },
+    {
+      "ok": false,
+      "tag": ""
+    },
+    {
+      "ok": false,
+      "tag": ""
+    },
+    {
+      "ok": false,
+      "tag": "sea sun"
+    },
+    {
+      "ok": false,
+      "tag": "sea\tsun"
+    },
+    {
+      "ok": false,
+      "tag": "se{a"
+    },
+    {
+      "ok": false,
+      "tag": "se}a"
+    },
+    {
+      "ok": false,
+      "tag": "se/a"
+    },
+    {
+      "ok": false,
+      "tag": "se\\a"
+    },
+    {
+      "ok": false,
+      "tag": "se:a"
+    },
+    {
+      "ok": false,
+      "tag": "se*a"
+    },
+    {
+      "ok": false,
+      "tag": "se?a"
+    },
+    {
+      "ok": false,
+      "tag": "se\"a"
+    },
+    {
+      "ok": false,
+      "tag": "se<a"
+    },
+    {
+      "ok": false,
+      "tag": "se>a"
+    },
+    {
+      "ok": false,
+      "tag": "se|a"
+    },
+    {
+      "ok": false,
+      "tag": "se#a"
+    },
+    {
+      "ok": true,
+      "tag": "море"
+    },
+    {
+      "ok": true,
+      "tag": "ı"
+    },
+    {
+      "ok": true,
+      "tag": "k"
+    },
+    {
+      "ok": true,
+      "tag": "ﬁ"
+    },
+    {
+      "ok": true,
+      "tag": "σ"
+    },
+    {
+      "ok": true,
+      "tag": "ς"
+    },
+    {
+      "ok": true,
+      "tag": "straße"
+    },
+    {
+      "ok": true,
+      "tag": "\uD835\uDC00"
+    },
+    {
+      "ok": true,
+      "tag": "\uD83D\uDE00"
+    },
+    {
+      "ok": true,
+      "tag": "é"
+    },
+    {
+      "ok": true,
+      "tag": "tag-with-dash"
+    },
+    {
+      "ok": true,
+      "tag": "tag_with_underscore"
+    },
+    {
+      "ok": true,
+      "tag": "tag.with.dot"
+    },
+    {
+      "ok": true,
+      "tag": "1"
+    },
+    {
+      "ok": true,
+      "tag": "01"
+    }
+  ],
+  "formatOne": [
+    "{#sea}",
+    "{#Sea}",
+    "{#SEA}",
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    "{#Море}",
+    "{#ı}",
+    "{#K}",
+    "{#ﬁ}",
+    "{#Σ}",
+    "{#ς}",
+    "{#straße}",
+    "{#\uD835\uDC00}",
+    "{#\uD83D\uDE00}",
+    "{#é}",
+    "{#tag-with-dash}",
+    "{#tag_with_underscore}",
+    "{#tag.with.dot}",
+    "{#1}",
+    "{#01}"
+  ]
+}

@@ -2,6 +2,8 @@
 //!
 //! Запуск: `cargo xtask <команда>` (псевдонім із `.cargo/config.toml`).
 
+mod settings_sample;
+
 use std::env;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -11,8 +13,9 @@ const USAGE: &str = "\
 Використання: cargo xtask <команда>
 
 Команди:
-  ci     Повна перевірка: формат, clippy без попереджень, тести всього workspace
-  fmt    Відформатувати весь код
+  ci      Повна перевірка: формат, clippy без попереджень, тести всього workspace
+  fmt     Відформатувати весь код
+  settings-sample  Записати fixtures/corpora/settings/50-written-by-the-app.input
 ";
 
 fn main() -> ExitCode {
@@ -20,6 +23,7 @@ fn main() -> ExitCode {
     let result = match command.as_deref() {
         Some("ci") => ci(),
         Some("fmt") => fmt(),
+        Some("settings-sample") => settings_sample::write(),
         Some(other) => {
             eprintln!("Невідома команда: {other}\n\n{USAGE}");
             return ExitCode::FAILURE;
@@ -85,7 +89,7 @@ fn cargo_path() -> PathBuf {
 }
 
 /// Корінь workspace: тека над `crates/xtask`, де лежить цей файл.
-fn workspace_root() -> &'static Path {
+pub(crate) fn workspace_root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .ancestors()
         .nth(2)

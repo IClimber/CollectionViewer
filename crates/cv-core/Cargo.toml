@@ -7,3 +7,13 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+jiff.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+cv-fixtures.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true

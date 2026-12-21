@@ -1,0 +1,1118 @@
+[
+  {
+    "name": "file.txt",
+    "free": "file.txt",
+    "second": "file (1).txt",
+    "third": "file (2).txt",
+    "keepBoth": "file (2).txt",
+    "keepBothReserved": "file (3).txt",
+    "copy": "file - Copy.txt"
+  },
+  {
+    "name": "File.TXT",
+    "free": "File.TXT",
+    "second": "File (1).TXT",
+    "third": "File (2).TXT",
+    "keepBoth": "File (2).TXT",
+    "keepBothReserved": "File (3).TXT",
+    "copy": "File - Copy.TXT"
+  },
+  {
+    "name": "FILE.txt",
+    "free": "FILE.txt",
+    "second": "FILE (1).txt",
+    "third": "FILE (2).txt",
+    "keepBoth": "FILE (2).txt",
+    "keepBothReserved": "FILE (3).txt",
+    "copy": "FILE - Copy.txt"
+  },
+  {
+    "name": "a",
+    "free": "a",
+    "second": "a (1)",
+    "third": "a (2)",
+    "keepBoth": "a (2)",
+    "keepBothReserved": "a (3)",
+    "copy": "a - Copy"
+  },
+  {
+    "name": "a.",
+    "free": "a.",
+    "second": "a. (1)",
+    "third": "a. (2)",
+    "keepBoth": "a. (2)",
+    "keepBothReserved": "a. (3)",
+    "copy": "a. - Copy"
+  },
+  {
+    "name": "a..",
+    "free": "a..",
+    "second": "a.. (1)",
+    "third": "a.. (2)",
+    "keepBoth": "a.. (2)",
+    "keepBothReserved": "a.. (3)",
+    "copy": "a.. - Copy"
+  },
+  {
+    "name": ".bashrc",
+    "free": ".bashrc",
+    "second": ".bashrc (1)",
+    "third": ".bashrc (2)",
+    "keepBoth": ".bashrc (2)",
+    "keepBothReserved": ".bashrc (3)",
+    "copy": ".bashrc - Copy"
+  },
+  {
+    "name": "no-extension",
+    "free": "no-extension",
+    "second": "no-extension (1)",
+    "third": "no-extension (2)",
+    "keepBoth": "no-extension (2)",
+    "keepBothReserved": "no-extension (3)",
+    "copy": "no-extension - Copy"
+  },
+  {
+    "name": "archive.tar.gz",
+    "free": "archive.tar.gz",
+    "second": "archive (1).tar.gz",
+    "third": "archive (2).tar.gz",
+    "keepBoth": "archive (2).tar.gz",
+    "keepBothReserved": "archive (3).tar.gz",
+    "copy": "archive - Copy.tar.gz"
+  },
+  {
+    "name": "ARCHIVE.TAR.GZ",
+    "free": "ARCHIVE.TAR.GZ",
+    "second": "ARCHIVE (1).TAR.GZ",
+    "third": "ARCHIVE (2).TAR.GZ",
+    "keepBoth": "ARCHIVE (2).TAR.GZ",
+    "keepBothReserved": "ARCHIVE (3).TAR.GZ",
+    "copy": "ARCHIVE - Copy.TAR.GZ"
+  },
+  {
+    "name": "lib.min.js",
+    "free": "lib.min.js",
+    "second": "lib (1).min.js",
+    "third": "lib (2).min.js",
+    "keepBoth": "lib (2).min.js",
+    "keepBothReserved": "lib (3).min.js",
+    "copy": "lib - Copy.min.js"
+  },
+  {
+    "name": "types.d.ts",
+    "free": "types.d.ts",
+    "second": "types (1).d.ts",
+    "third": "types (2).d.ts",
+    "keepBoth": "types (2).d.ts",
+    "keepBothReserved": "types (3).d.ts",
+    "copy": "types - Copy.d.ts"
+  },
+  {
+    "name": "x.tar.bz2",
+    "free": "x.tar.bz2",
+    "second": "x (1).tar.bz2",
+    "third": "x (2).tar.bz2",
+    "keepBoth": "x (2).tar.bz2",
+    "keepBothReserved": "x (3).tar.bz2",
+    "copy": "x - Copy.tar.bz2"
+  },
+  {
+    "name": "x.tar.xz",
+    "free": "x.tar.xz",
+    "second": "x (1).tar.xz",
+    "third": "x (2).tar.xz",
+    "keepBoth": "x (2).tar.xz",
+    "keepBothReserved": "x (3).tar.xz",
+    "copy": "x - Copy.tar.xz"
+  },
+  {
+    "name": "x.tar.zst",
+    "free": "x.tar.zst",
+    "second": "x (1).tar.zst",
+    "third": "x (2).tar.zst",
+    "keepBoth": "x (2).tar.zst",
+    "keepBothReserved": "x (3).tar.zst",
+    "copy": "x - Copy.tar.zst"
+  },
+  {
+    "name": "x.tar.lz",
+    "free": "x.tar.lz",
+    "second": "x (1).tar.lz",
+    "third": "x (2).tar.lz",
+    "keepBoth": "x (2).tar.lz",
+    "keepBothReserved": "x (3).tar.lz",
+    "copy": "x - Copy.tar.lz"
+  },
+  {
+    "name": "x.tar.lzma",
+    "free": "x.tar.lzma",
+    "second": "x (1).tar.lzma",
+    "third": "x (2).tar.lzma",
+    "keepBoth": "x (2).tar.lzma",
+    "keepBothReserved": "x (3).tar.lzma",
+    "copy": "x - Copy.tar.lzma"
+  },
+  {
+    "name": "x.tar.z",
+    "free": "x.tar.z",
+    "second": "x (1).tar.z",
+    "third": "x (2).tar.z",
+    "keepBoth": "x (2).tar.z",
+    "keepBothReserved": "x (3).tar.z",
+    "copy": "x - Copy.tar.z"
+  },
+  {
+    "name": "a.min.css",
+    "free": "a.min.css",
+    "second": "a (1).min.css",
+    "third": "a (2).min.css",
+    "keepBoth": "a (2).min.css",
+    "keepBothReserved": "a (3).min.css",
+    "copy": "a - Copy.min.css"
+  },
+  {
+    "name": "tar.gz",
+    "free": "tar.gz",
+    "second": "tar (1).gz",
+    "third": "tar (2).gz",
+    "keepBoth": "tar (2).gz",
+    "keepBothReserved": "tar (3).gz",
+    "copy": "tar - Copy.gz"
+  },
+  {
+    "name": ".tar.gz",
+    "free": ".tar.gz",
+    "second": ".tar (1).gz",
+    "third": ".tar (2).gz",
+    "keepBoth": ".tar (2).gz",
+    "keepBothReserved": ".tar (3).gz",
+    "copy": ".tar - Copy.gz"
+  },
+  {
+    "name": "x.gz",
+    "free": "x.gz",
+    "second": "x (1).gz",
+    "third": "x (2).gz",
+    "keepBoth": "x (2).gz",
+    "keepBothReserved": "x (3).gz",
+    "copy": "x - Copy.gz"
+  },
+  {
+    "name": "x.TAR.gz",
+    "free": "x.TAR.gz",
+    "second": "x (1).TAR.gz",
+    "third": "x (2).TAR.gz",
+    "keepBoth": "x (2).TAR.gz",
+    "keepBothReserved": "x (3).TAR.gz",
+    "copy": "x - Copy.TAR.gz"
+  },
+  {
+    "name": "photo {#sea}.jpg",
+    "free": "photo {#sea}.jpg",
+    "second": "photo (1) {#sea}.jpg",
+    "third": "photo (2) {#sea}.jpg",
+    "keepBoth": "photo (2) {#sea}.jpg",
+    "keepBothReserved": "photo (3) {#sea}.jpg",
+    "copy": "photo - Copy {#sea}.jpg"
+  },
+  {
+    "name": "photo {#sea #sun}.jpg",
+    "free": "photo {#sea #sun}.jpg",
+    "second": "photo (1) {#sea #sun}.jpg",
+    "third": "photo (2) {#sea #sun}.jpg",
+    "keepBoth": "photo (2) {#sea #sun}.jpg",
+    "keepBothReserved": "photo (3) {#sea #sun}.jpg",
+    "copy": "photo - Copy {#sea #sun}.jpg"
+  },
+  {
+    "name": "photo{#sea}.jpg",
+    "free": "photo{#sea}.jpg",
+    "second": "photo (1) {#sea}.jpg",
+    "third": "photo (2) {#sea}.jpg",
+    "keepBoth": "photo (2) {#sea}.jpg",
+    "keepBothReserved": "photo (3) {#sea}.jpg",
+    "copy": "photo - Copy {#sea}.jpg"
+  },
+  {
+    "name": "photo  {#sea}.jpg",
+    "free": "photo  {#sea}.jpg",
+    "second": "photo (1) {#sea}.jpg",
+    "third": "photo (2) {#sea}.jpg",
+    "keepBoth": "photo (2) {#sea}.jpg",
+    "keepBothReserved": "photo (3) {#sea}.jpg",
+    "copy": "photo - Copy {#sea}.jpg"
+  },
+  {
+    "name": "photo {#sea #sea}.jpg",
+    "free": "photo {#sea #sea}.jpg",
+    "second": "photo (1) {#sea #sea}.jpg",
+    "third": "photo (2) {#sea #sea}.jpg",
+    "keepBoth": "photo (2) {#sea #sea}.jpg",
+    "keepBothReserved": "photo (3) {#sea #sea}.jpg",
+    "copy": "photo - Copy {#sea #sea}.jpg"
+  },
+  {
+    "name": "photo {#Sea #SEA}.jpg",
+    "free": "photo {#Sea #SEA}.jpg",
+    "second": "photo (1) {#Sea #SEA}.jpg",
+    "third": "photo (2) {#Sea #SEA}.jpg",
+    "keepBoth": "photo (2) {#Sea #SEA}.jpg",
+    "keepBothReserved": "photo (3) {#Sea #SEA}.jpg",
+    "copy": "photo - Copy {#Sea #SEA}.jpg"
+  },
+  {
+    "name": "{#sea}.jpg",
+    "free": "{#sea}.jpg",
+    "second": "(1) {#sea}.jpg",
+    "third": "(2) {#sea}.jpg",
+    "keepBoth": "(2) {#sea}.jpg",
+    "keepBothReserved": "(3) {#sea}.jpg",
+    "copy": "- Copy {#sea}.jpg"
+  },
+  {
+    "name": "{#sea}",
+    "free": "{#sea}",
+    "second": "(1) {#sea}",
+    "third": "(2) {#sea}",
+    "keepBoth": "(2) {#sea}",
+    "keepBothReserved": "(3) {#sea}",
+    "copy": "- Copy {#sea}"
+  },
+  {
+    "name": "photo {#sea}",
+    "free": "photo {#sea}",
+    "second": "photo (1) {#sea}",
+    "third": "photo (2) {#sea}",
+    "keepBoth": "photo (2) {#sea}",
+    "keepBothReserved": "photo (3) {#sea}",
+    "copy": "photo - Copy {#sea}"
+  },
+  {
+    "name": "photo {#sea}.",
+    "free": "photo {#sea}.",
+    "second": "photo (1) {#sea}.",
+    "third": "photo (2) {#sea}.",
+    "keepBoth": "photo (2) {#sea}.",
+    "keepBothReserved": "photo (3) {#sea}.",
+    "copy": "photo - Copy {#sea}."
+  },
+  {
+    "name": "photo { #sea  #sun }.jpg",
+    "free": "photo { #sea  #sun }.jpg",
+    "second": "photo (1) { #sea  #sun }.jpg",
+    "third": "photo (2) { #sea  #sun }.jpg",
+    "keepBoth": "photo (2) { #sea  #sun }.jpg",
+    "keepBothReserved": "photo (3) { #sea  #sun }.jpg",
+    "copy": "photo - Copy { #sea  #sun }.jpg"
+  },
+  {
+    "name": "photo {  }.jpg",
+    "free": "photo {  }.jpg",
+    "second": "photo {  } (1).jpg",
+    "third": "photo {  } (2).jpg",
+    "keepBoth": "photo {  } (2).jpg",
+    "keepBothReserved": "photo {  } (3).jpg",
+    "copy": "photo {  } - Copy.jpg"
+  },
+  {
+    "name": "photo {}.jpg",
+    "free": "photo {}.jpg",
+    "second": "photo {} (1).jpg",
+    "third": "photo {} (2).jpg",
+    "keepBoth": "photo {} (2).jpg",
+    "keepBothReserved": "photo {} (3).jpg",
+    "copy": "photo {} - Copy.jpg"
+  },
+  {
+    "name": "photo {#}.jpg",
+    "free": "photo {#}.jpg",
+    "second": "photo {#} (1).jpg",
+    "third": "photo {#} (2).jpg",
+    "keepBoth": "photo {#} (2).jpg",
+    "keepBothReserved": "photo {#} (3).jpg",
+    "copy": "photo {#} - Copy.jpg"
+  },
+  {
+    "name": "photo {#sea tag}.jpg",
+    "free": "photo {#sea tag}.jpg",
+    "second": "photo {#sea tag} (1).jpg",
+    "third": "photo {#sea tag} (2).jpg",
+    "keepBoth": "photo {#sea tag} (2).jpg",
+    "keepBothReserved": "photo {#sea tag} (3).jpg",
+    "copy": "photo {#sea tag} - Copy.jpg"
+  },
+  {
+    "name": "photo {sea}.jpg",
+    "free": "photo {sea}.jpg",
+    "second": "photo {sea} (1).jpg",
+    "third": "photo {sea} (2).jpg",
+    "keepBoth": "photo {sea} (2).jpg",
+    "keepBothReserved": "photo {sea} (3).jpg",
+    "copy": "photo {sea} - Copy.jpg"
+  },
+  {
+    "name": "photo {#sea #}.jpg",
+    "free": "photo {#sea #}.jpg",
+    "second": "photo {#sea #} (1).jpg",
+    "third": "photo {#sea #} (2).jpg",
+    "keepBoth": "photo {#sea #} (2).jpg",
+    "keepBothReserved": "photo {#sea #} (3).jpg",
+    "copy": "photo {#sea #} - Copy.jpg"
+  },
+  {
+    "name": "a {#x} b {#y}.jpg",
+    "free": "a {#x} b {#y}.jpg",
+    "second": "a {#x} b (1) {#y}.jpg",
+    "third": "a {#x} b (2) {#y}.jpg",
+    "keepBoth": "a {#x} b (2) {#y}.jpg",
+    "keepBothReserved": "a {#x} b (3) {#y}.jpg",
+    "copy": "a {#x} b - Copy {#y}.jpg"
+  },
+  {
+    "name": "photo {#sea}.tar.gz",
+    "free": "photo {#sea}.tar.gz",
+    "second": "photo (1) {#sea}.tar.gz",
+    "third": "photo (2) {#sea}.tar.gz",
+    "keepBoth": "photo (2) {#sea}.tar.gz",
+    "keepBothReserved": "photo (3) {#sea}.tar.gz",
+    "copy": "photo - Copy {#sea}.tar.gz"
+  },
+  {
+    "name": "photo {#sea}.jpg.bak",
+    "free": "photo {#sea}.jpg.bak",
+    "second": "photo (1) {#sea}.jpg.bak",
+    "third": "photo (2) {#sea}.jpg.bak",
+    "keepBoth": "photo (2) {#sea}.jpg.bak",
+    "keepBothReserved": "photo (3) {#sea}.jpg.bak",
+    "copy": "photo - Copy {#sea}.jpg.bak"
+  },
+  {
+    "name": "photo {#sea}.jpg {#sun}.png",
+    "free": "photo {#sea}.jpg {#sun}.png",
+    "second": "photo {#sea}.jpg (1) {#sun}.png",
+    "third": "photo {#sea}.jpg (2) {#sun}.png",
+    "keepBoth": "photo {#sea}.jpg (2) {#sun}.png",
+    "keepBothReserved": "photo {#sea}.jpg (3) {#sun}.png",
+    "copy": "photo {#sea}.jpg - Copy {#sun}.png"
+  },
+  {
+    "name": "{#a}{#b}.txt",
+    "free": "{#a}{#b}.txt",
+    "second": "{#a} (1) {#b}.txt",
+    "third": "{#a} (2) {#b}.txt",
+    "keepBoth": "{#a} (2) {#b}.txt",
+    "keepBothReserved": "{#a} (3) {#b}.txt",
+    "copy": "{#a} - Copy {#b}.txt"
+  },
+  {
+    "name": "photo {#a#b}.jpg",
+    "free": "photo {#a#b}.jpg",
+    "second": "photo {#a#b} (1).jpg",
+    "third": "photo {#a#b} (2).jpg",
+    "keepBoth": "photo {#a#b} (2).jpg",
+    "keepBothReserved": "photo {#a#b} (3).jpg",
+    "copy": "photo {#a#b} - Copy.jpg"
+  },
+  {
+    "name": "photo {#sea}{.jpg",
+    "free": "photo {#sea}{.jpg",
+    "second": "photo {#sea}{ (1).jpg",
+    "third": "photo {#sea}{ (2).jpg",
+    "keepBoth": "photo {#sea}{ (2).jpg",
+    "keepBothReserved": "photo {#sea}{ (3).jpg",
+    "copy": "photo {#sea}{ - Copy.jpg"
+  },
+  {
+    "name": "photo {#sea}}.jpg",
+    "free": "photo {#sea}}.jpg",
+    "second": "photo {#sea}} (1).jpg",
+    "third": "photo {#sea}} (2).jpg",
+    "keepBoth": "photo {#sea}} (2).jpg",
+    "keepBothReserved": "photo {#sea}} (3).jpg",
+    "copy": "photo {#sea}} - Copy.jpg"
+  },
+  {
+    "name": "photo {#tag-with-dash_and.dot}.jpg",
+    "free": "photo {#tag-with-dash_and.dot}.jpg",
+    "second": "photo (1) {#tag-with-dash_and.dot}.jpg",
+    "third": "photo (2) {#tag-with-dash_and.dot}.jpg",
+    "keepBoth": "photo (2) {#tag-with-dash_and.dot}.jpg",
+    "keepBothReserved": "photo (3) {#tag-with-dash_and.dot}.jpg",
+    "copy": "photo - Copy {#tag-with-dash_and.dot}.jpg"
+  },
+  {
+    "name": ".bashrc {#dotfile}",
+    "free": ".bashrc {#dotfile}",
+    "second": ".bashrc (1) {#dotfile}",
+    "third": ".bashrc (2) {#dotfile}",
+    "keepBoth": ".bashrc (2) {#dotfile}",
+    "keepBothReserved": ".bashrc (3) {#dotfile}",
+    "copy": ".bashrc - Copy {#dotfile}"
+  },
+  {
+    "name": "photo {#море}.jpg",
+    "free": "photo {#море}.jpg",
+    "second": "photo (1) {#море}.jpg",
+    "third": "photo (2) {#море}.jpg",
+    "keepBoth": "photo (2) {#море}.jpg",
+    "keepBothReserved": "photo (3) {#море}.jpg",
+    "copy": "photo - Copy {#море}.jpg"
+  },
+  {
+    "name": "  x  ",
+    "free": "  x  ",
+    "second": "  x   (1)",
+    "third": "  x   (2)",
+    "keepBoth": "  x   (2)",
+    "keepBothReserved": "  x   (3)",
+    "copy": "  x   - Copy"
+  },
+  {
+    "name": "x ",
+    "free": "x ",
+    "second": "x  (1)",
+    "third": "x  (2)",
+    "keepBoth": "x  (2)",
+    "keepBothReserved": "x  (3)",
+    "copy": "x  - Copy"
+  },
+  {
+    "name": " x",
+    "free": " x",
+    "second": " x (1)",
+    "third": " x (2)",
+    "keepBoth": " x (2)",
+    "keepBothReserved": " x (3)",
+    "copy": " x - Copy"
+  },
+  {
+    "name": "x\ty",
+    "free": "x\ty",
+    "second": "x\ty (1)",
+    "third": "x\ty (2)",
+    "keepBoth": "x\ty (2)",
+    "keepBothReserved": "x\ty (3)",
+    "copy": "x\ty - Copy"
+  },
+  {
+    "name": "a\\b",
+    "free": "a\\b",
+    "second": "a\\b (1)",
+    "third": "a\\b (2)",
+    "keepBoth": "a\\b (2)",
+    "keepBothReserved": "a\\b (3)",
+    "copy": "a\\b - Copy"
+  },
+  {
+    "name": "a:b",
+    "free": "a:b",
+    "second": "a:b (1)",
+    "third": "a:b (2)",
+    "keepBoth": "a:b (2)",
+    "keepBothReserved": "a:b (3)",
+    "copy": "a:b - Copy"
+  },
+  {
+    "name": "a*b",
+    "free": "a*b",
+    "second": "a*b (1)",
+    "third": "a*b (2)",
+    "keepBoth": "a*b (2)",
+    "keepBothReserved": "a*b (3)",
+    "copy": "a*b - Copy"
+  },
+  {
+    "name": "a?b",
+    "free": "a?b",
+    "second": "a?b (1)",
+    "third": "a?b (2)",
+    "keepBoth": "a?b (2)",
+    "keepBothReserved": "a?b (3)",
+    "copy": "a?b - Copy"
+  },
+  {
+    "name": "a\"b",
+    "free": "a\"b",
+    "second": "a\"b (1)",
+    "third": "a\"b (2)",
+    "keepBoth": "a\"b (2)",
+    "keepBothReserved": "a\"b (3)",
+    "copy": "a\"b - Copy"
+  },
+  {
+    "name": "a<b",
+    "free": "a<b",
+    "second": "a<b (1)",
+    "third": "a<b (2)",
+    "keepBoth": "a<b (2)",
+    "keepBothReserved": "a<b (3)",
+    "copy": "a<b - Copy"
+  },
+  {
+    "name": "a>b",
+    "free": "a>b",
+    "second": "a>b (1)",
+    "third": "a>b (2)",
+    "keepBoth": "a>b (2)",
+    "keepBothReserved": "a>b (3)",
+    "copy": "a>b - Copy"
+  },
+  {
+    "name": "a|b",
+    "free": "a|b",
+    "second": "a|b (1)",
+    "third": "a|b (2)",
+    "keepBoth": "a|b (2)",
+    "keepBothReserved": "a|b (3)",
+    "copy": "a|b - Copy"
+  },
+  {
+    "name": "a\u0001b",
+    "free": "a\u0001b",
+    "second": "a\u0001b (1)",
+    "third": "a\u0001b (2)",
+    "keepBoth": "a\u0001b (2)",
+    "keepBothReserved": "a\u0001b (3)",
+    "copy": "a\u0001b - Copy"
+  },
+  {
+    "name": "ISTANBUL.JPG",
+    "free": "ISTANBUL.JPG",
+    "second": "ISTANBUL (1).JPG",
+    "third": "ISTANBUL (2).JPG",
+    "keepBoth": "ISTANBUL (2).JPG",
+    "keepBothReserved": "ISTANBUL (3).JPG",
+    "copy": "ISTANBUL - Copy.JPG"
+  },
+  {
+    "name": "istanbul.jpg",
+    "free": "istanbul.jpg",
+    "second": "istanbul (1).jpg",
+    "third": "istanbul (2).jpg",
+    "keepBoth": "istanbul (2).jpg",
+    "keepBothReserved": "istanbul (3).jpg",
+    "copy": "istanbul - Copy.jpg"
+  },
+  {
+    "name": "ıx.txt",
+    "free": "ıx.txt",
+    "second": "ıx (1).txt",
+    "third": "ıx (2).txt",
+    "keepBoth": "ıx (2).txt",
+    "keepBothReserved": "ıx (3).txt",
+    "copy": "ıx - Copy.txt"
+  },
+  {
+    "name": "Ix.txt",
+    "free": "Ix.txt",
+    "second": "Ix (1).txt",
+    "third": "Ix (2).txt",
+    "keepBoth": "Ix (2).txt",
+    "keepBothReserved": "Ix (3).txt",
+    "copy": "Ix - Copy.txt"
+  },
+  {
+    "name": "ﬁle.txt",
+    "free": "ﬁle.txt",
+    "second": "ﬁle (1).txt",
+    "third": "ﬁle (2).txt",
+    "keepBoth": "ﬁle (2).txt",
+    "keepBothReserved": "ﬁle (3).txt",
+    "copy": "ﬁle - Copy.txt"
+  },
+  {
+    "name": "K.txt",
+    "free": "K.txt",
+    "second": "K (1).txt",
+    "third": "K (2).txt",
+    "keepBoth": "K (2).txt",
+    "keepBothReserved": "K (3).txt",
+    "copy": "K - Copy.txt"
+  },
+  {
+    "name": "k.txt",
+    "free": "k.txt",
+    "second": "k (1).txt",
+    "third": "k (2).txt",
+    "keepBoth": "k (2).txt",
+    "keepBothReserved": "k (3).txt",
+    "copy": "k - Copy.txt"
+  },
+  {
+    "name": "K.txt",
+    "free": "K.txt",
+    "second": "K (1).txt",
+    "third": "K (2).txt",
+    "keepBoth": "K (2).txt",
+    "keepBothReserved": "K (3).txt",
+    "copy": "K - Copy.txt"
+  },
+  {
+    "name": "ΣΣς.txt",
+    "free": "ΣΣς.txt",
+    "second": "ΣΣς (1).txt",
+    "third": "ΣΣς (2).txt",
+    "keepBoth": "ΣΣς (2).txt",
+    "keepBothReserved": "ΣΣς (3).txt",
+    "copy": "ΣΣς - Copy.txt"
+  },
+  {
+    "name": "σσς.txt",
+    "free": "σσς.txt",
+    "second": "σσς (1).txt",
+    "third": "σσς (2).txt",
+    "keepBoth": "σσς (2).txt",
+    "keepBothReserved": "σσς (3).txt",
+    "copy": "σσς - Copy.txt"
+  },
+  {
+    "name": "straße.txt",
+    "free": "straße.txt",
+    "second": "straße (1).txt",
+    "third": "straße (2).txt",
+    "keepBoth": "straße (2).txt",
+    "keepBothReserved": "straße (3).txt",
+    "copy": "straße - Copy.txt"
+  },
+  {
+    "name": "STRASSE.txt",
+    "free": "STRASSE.txt",
+    "second": "STRASSE (1).txt",
+    "third": "STRASSE (2).txt",
+    "keepBoth": "STRASSE (2).txt",
+    "keepBothReserved": "STRASSE (3).txt",
+    "copy": "STRASSE - Copy.txt"
+  },
+  {
+    "name": "é.txt",
+    "free": "é.txt",
+    "second": "é (1).txt",
+    "third": "é (2).txt",
+    "keepBoth": "é (2).txt",
+    "keepBothReserved": "é (3).txt",
+    "copy": "é - Copy.txt"
+  },
+  {
+    "name": "é.txt",
+    "free": "é.txt",
+    "second": "é (1).txt",
+    "third": "é (2).txt",
+    "keepBoth": "é (2).txt",
+    "keepBothReserved": "é (3).txt",
+    "copy": "é - Copy.txt"
+  },
+  {
+    "name": "É.TXT",
+    "free": "É.TXT",
+    "second": "É (1).TXT",
+    "third": "É (2).TXT",
+    "keepBoth": "É (2).TXT",
+    "keepBothReserved": "É (3).TXT",
+    "copy": "É - Copy.TXT"
+  },
+  {
+    "name": "АБВ.txt",
+    "free": "АБВ.txt",
+    "second": "АБВ (1).txt",
+    "third": "АБВ (2).txt",
+    "keepBoth": "АБВ (2).txt",
+    "keepBothReserved": "АБВ (3).txt",
+    "copy": "АБВ - Copy.txt"
+  },
+  {
+    "name": "абв.txt",
+    "free": "абв.txt",
+    "second": "абв (1).txt",
+    "third": "абв (2).txt",
+    "keepBoth": "абв (2).txt",
+    "keepBothReserved": "абв (3).txt",
+    "copy": "абв - Copy.txt"
+  },
+  {
+    "name": "\uD835\uDC00\uD835\uDC01.txt",
+    "free": "\uD835\uDC00\uD835\uDC01.txt",
+    "second": "\uD835\uDC00\uD835\uDC01 (1).txt",
+    "third": "\uD835\uDC00\uD835\uDC01 (2).txt",
+    "keepBoth": "\uD835\uDC00\uD835\uDC01 (2).txt",
+    "keepBothReserved": "\uD835\uDC00\uD835\uDC01 (3).txt",
+    "copy": "\uD835\uDC00\uD835\uDC01 - Copy.txt"
+  },
+  {
+    "name": "\uD83D\uDE00.jpg",
+    "free": "\uD83D\uDE00.jpg",
+    "second": "\uD83D\uDE00 (1).jpg",
+    "third": "\uD83D\uDE00 (2).jpg",
+    "keepBoth": "\uD83D\uDE00 (2).jpg",
+    "keepBothReserved": "\uD83D\uDE00 (3).jpg",
+    "copy": "\uD83D\uDE00 - Copy.jpg"
+  },
+  {
+    "name": "\uD83C\uDDFA\uD83C\uDDE6.png",
+    "free": "\uD83C\uDDFA\uD83C\uDDE6.png",
+    "second": "\uD83C\uDDFA\uD83C\uDDE6 (1).png",
+    "third": "\uD83C\uDDFA\uD83C\uDDE6 (2).png",
+    "keepBoth": "\uD83C\uDDFA\uD83C\uDDE6 (2).png",
+    "keepBothReserved": "\uD83C\uDDFA\uD83C\uDDE6 (3).png",
+    "copy": "\uD83C\uDDFA\uD83C\uDDE6 - Copy.png"
+  },
+  {
+    "name": "\uD801\uDC00.txt",
+    "free": "\uD801\uDC00.txt",
+    "second": "\uD801\uDC00 (1).txt",
+    "third": "\uD801\uDC00 (2).txt",
+    "keepBoth": "\uD801\uDC00 (2).txt",
+    "keepBothReserved": "\uD801\uDC00 (3).txt",
+    "copy": "\uD801\uDC00 - Copy.txt"
+  },
+  {
+    "name": "\uD801\uDC28.txt",
+    "free": "\uD801\uDC28.txt",
+    "second": "\uD801\uDC28 (1).txt",
+    "third": "\uD801\uDC28 (2).txt",
+    "keepBoth": "\uD801\uDC28 (2).txt",
+    "keepBothReserved": "\uD801\uDC28 (3).txt",
+    "copy": "\uD801\uDC28 - Copy.txt"
+  },
+  {
+    "name": "‎x.txt",
+    "free": "‎x.txt",
+    "second": "‎x (1).txt",
+    "third": "‎x (2).txt",
+    "keepBoth": "‎x (2).txt",
+    "keepBothReserved": "‎x (3).txt",
+    "copy": "‎x - Copy.txt"
+  },
+  {
+    "name": "‮cod.exe",
+    "free": "‮cod.exe",
+    "second": "‮cod (1).exe",
+    "third": "‮cod (2).exe",
+    "keepBoth": "‮cod (2).exe",
+    "keepBothReserved": "‮cod (3).exe",
+    "copy": "‮cod - Copy.exe"
+  },
+  {
+    "name": "\uFEFFx.txt",
+    "free": "\uFEFFx.txt",
+    "second": "\uFEFFx (1).txt",
+    "third": "\uFEFFx (2).txt",
+    "keepBoth": "\uFEFFx (2).txt",
+    "keepBothReserved": "\uFEFFx (3).txt",
+    "copy": "\uFEFFx - Copy.txt"
+  },
+  {
+    "name": "file 1.txt",
+    "free": "file 1.txt",
+    "second": "file 1 (1).txt",
+    "third": "file 1 (2).txt",
+    "keepBoth": "file 1 (2).txt",
+    "keepBothReserved": "file 1 (3).txt",
+    "copy": "file 1 - Copy.txt"
+  },
+  {
+    "name": "file 2.txt",
+    "free": "file 2.txt",
+    "second": "file 2 (1).txt",
+    "third": "file 2 (2).txt",
+    "keepBoth": "file 2 (2).txt",
+    "keepBothReserved": "file 2 (3).txt",
+    "copy": "file 2 - Copy.txt"
+  },
+  {
+    "name": "file 9.txt",
+    "free": "file 9.txt",
+    "second": "file 9 (1).txt",
+    "third": "file 9 (2).txt",
+    "keepBoth": "file 9 (2).txt",
+    "keepBothReserved": "file 9 (3).txt",
+    "copy": "file 9 - Copy.txt"
+  },
+  {
+    "name": "file 10.txt",
+    "free": "file 10.txt",
+    "second": "file 10 (1).txt",
+    "third": "file 10 (2).txt",
+    "keepBoth": "file 10 (2).txt",
+    "keepBothReserved": "file 10 (3).txt",
+    "copy": "file 10 - Copy.txt"
+  },
+  {
+    "name": "file 010.txt",
+    "free": "file 010.txt",
+    "second": "file 010 (1).txt",
+    "third": "file 010 (2).txt",
+    "keepBoth": "file 010 (2).txt",
+    "keepBothReserved": "file 010 (3).txt",
+    "copy": "file 010 - Copy.txt"
+  },
+  {
+    "name": "file 0010.txt",
+    "free": "file 0010.txt",
+    "second": "file 0010 (1).txt",
+    "third": "file 0010 (2).txt",
+    "keepBoth": "file 0010 (2).txt",
+    "keepBothReserved": "file 0010 (3).txt",
+    "copy": "file 0010 - Copy.txt"
+  },
+  {
+    "name": "file 100.txt",
+    "free": "file 100.txt",
+    "second": "file 100 (1).txt",
+    "third": "file 100 (2).txt",
+    "keepBoth": "file 100 (2).txt",
+    "keepBothReserved": "file 100 (3).txt",
+    "copy": "file 100 - Copy.txt"
+  },
+  {
+    "name": "1.txt",
+    "free": "1.txt",
+    "second": "1 (1).txt",
+    "third": "1 (2).txt",
+    "keepBoth": "1 (2).txt",
+    "keepBothReserved": "1 (3).txt",
+    "copy": "1 - Copy.txt"
+  },
+  {
+    "name": "01.txt",
+    "free": "01.txt",
+    "second": "01 (1).txt",
+    "third": "01 (2).txt",
+    "keepBoth": "01 (2).txt",
+    "keepBothReserved": "01 (3).txt",
+    "copy": "01 - Copy.txt"
+  },
+  {
+    "name": "2.txt",
+    "free": "2.txt",
+    "second": "2 (1).txt",
+    "third": "2 (2).txt",
+    "keepBoth": "2 (2).txt",
+    "keepBothReserved": "2 (3).txt",
+    "copy": "2 - Copy.txt"
+  },
+  {
+    "name": "10.txt",
+    "free": "10.txt",
+    "second": "10 (1).txt",
+    "third": "10 (2).txt",
+    "keepBoth": "10 (2).txt",
+    "keepBothReserved": "10 (3).txt",
+    "copy": "10 - Copy.txt"
+  },
+  {
+    "name": "9",
+    "free": "9",
+    "second": "9 (1)",
+    "third": "9 (2)",
+    "keepBoth": "9 (2)",
+    "keepBothReserved": "9 (3)",
+    "copy": "9 - Copy"
+  },
+  {
+    "name": "10",
+    "free": "10",
+    "second": "10 (1)",
+    "third": "10 (2)",
+    "keepBoth": "10 (2)",
+    "keepBothReserved": "10 (3)",
+    "copy": "10 - Copy"
+  },
+  {
+    "name": "a1b2",
+    "free": "a1b2",
+    "second": "a1b2 (1)",
+    "third": "a1b2 (2)",
+    "keepBoth": "a1b2 (2)",
+    "keepBothReserved": "a1b2 (3)",
+    "copy": "a1b2 - Copy"
+  },
+  {
+    "name": "a01b2",
+    "free": "a01b2",
+    "second": "a01b2 (1)",
+    "third": "a01b2 (2)",
+    "keepBoth": "a01b2 (2)",
+    "keepBothReserved": "a01b2 (3)",
+    "copy": "a01b2 - Copy"
+  },
+  {
+    "name": "a1b10",
+    "free": "a1b10",
+    "second": "a1b10 (1)",
+    "third": "a1b10 (2)",
+    "keepBoth": "a1b10 (2)",
+    "keepBothReserved": "a1b10 (3)",
+    "copy": "a1b10 - Copy"
+  },
+  {
+    "name": "a1b2c",
+    "free": "a1b2c",
+    "second": "a1b2c (1)",
+    "third": "a1b2c (2)",
+    "keepBoth": "a1b2c (2)",
+    "keepBothReserved": "a1b2c (3)",
+    "copy": "a1b2c - Copy"
+  },
+  {
+    "name": "a 1",
+    "free": "a 1",
+    "second": "a 1 (1)",
+    "third": "a 1 (2)",
+    "keepBoth": "a 1 (2)",
+    "keepBothReserved": "a 1 (3)",
+    "copy": "a 1 - Copy"
+  },
+  {
+    "name": "a 01",
+    "free": "a 01",
+    "second": "a 01 (1)",
+    "third": "a 01 (2)",
+    "keepBoth": "a 01 (2)",
+    "keepBothReserved": "a 01 (3)",
+    "copy": "a 01 - Copy"
+  },
+  {
+    "name": "a0",
+    "free": "a0",
+    "second": "a0 (1)",
+    "third": "a0 (2)",
+    "keepBoth": "a0 (2)",
+    "keepBothReserved": "a0 (3)",
+    "copy": "a0 - Copy"
+  },
+  {
+    "name": "a00",
+    "free": "a00",
+    "second": "a00 (1)",
+    "third": "a00 (2)",
+    "keepBoth": "a00 (2)",
+    "keepBothReserved": "a00 (3)",
+    "copy": "a00 - Copy"
+  },
+  {
+    "name": "99999999999999999999.txt",
+    "free": "99999999999999999999.txt",
+    "second": "99999999999999999999 (1).txt",
+    "third": "99999999999999999999 (2).txt",
+    "keepBoth": "99999999999999999999 (2).txt",
+    "keepBothReserved": "99999999999999999999 (3).txt",
+    "copy": "99999999999999999999 - Copy.txt"
+  },
+  {
+    "name": "099999999999999999999.txt",
+    "free": "099999999999999999999.txt",
+    "second": "099999999999999999999 (1).txt",
+    "third": "099999999999999999999 (2).txt",
+    "keepBoth": "099999999999999999999 (2).txt",
+    "keepBothReserved": "099999999999999999999 (3).txt",
+    "copy": "099999999999999999999 - Copy.txt"
+  },
+  {
+    "name": "100000000000000000000.txt",
+    "free": "100000000000000000000.txt",
+    "second": "100000000000000000000 (1).txt",
+    "third": "100000000000000000000 (2).txt",
+    "keepBoth": "100000000000000000000 (2).txt",
+    "keepBothReserved": "100000000000000000000 (3).txt",
+    "copy": "100000000000000000000 - Copy.txt"
+  },
+  {
+    "name": "photo {#sea}.jpg\n",
+    "free": "photo {#sea}.jpg\n",
+    "second": "photo (1) {#sea}.jpg\n",
+    "third": "photo (2) {#sea}.jpg\n",
+    "keepBoth": "photo (2) {#sea}.jpg\n",
+    "keepBothReserved": "photo (3) {#sea}.jpg\n",
+    "copy": "photo - Copy {#sea}.jpg\n"
+  },
+  {
+    "name": "photo {#sea}\n",
+    "free": "photo {#sea}\n",
+    "second": "photo (1) {#sea}",
+    "third": "photo (2) {#sea}",
+    "keepBoth": "photo (2) {#sea}",
+    "keepBothReserved": "photo (3) {#sea}",
+    "copy": "photo - Copy {#sea}"
+  },
+  {
+    "name": "photo {#sea}.jpg\n\n",
+    "free": "photo {#sea}.jpg\n\n",
+    "second": "photo (1) {#sea}.jpg\n\n",
+    "third": "photo (2) {#sea}.jpg\n\n",
+    "keepBoth": "photo (2) {#sea}.jpg\n\n",
+    "keepBothReserved": "photo (3) {#sea}.jpg\n\n",
+    "copy": "photo - Copy {#sea}.jpg\n\n"
+  },
+  {
+    "name": "photo {#sea}.jpg\nx",
+    "free": "photo {#sea}.jpg\nx",
+    "second": "photo (1) {#sea}.jpg\nx",
+    "third": "photo (2) {#sea}.jpg\nx",
+    "keepBoth": "photo (2) {#sea}.jpg\nx",
+    "keepBothReserved": "photo (3) {#sea}.jpg\nx",
+    "copy": "photo - Copy {#sea}.jpg\nx"
+  },
+  {
+    "name": "photo\n{#sea}.jpg",
+    "free": "photo\n{#sea}.jpg",
+    "second": "photo (1) {#sea}.jpg",
+    "third": "photo (2) {#sea}.jpg",
+    "keepBoth": "photo (2) {#sea}.jpg",
+    "keepBothReserved": "photo (3) {#sea}.jpg",
+    "copy": "photo - Copy {#sea}.jpg"
+  },
+  {
+    "name": "photo {\u00A0#sea}.jpg",
+    "free": "photo {\u00A0#sea}.jpg",
+    "second": "photo (1) {\u00A0#sea}.jpg",
+    "third": "photo (2) {\u00A0#sea}.jpg",
+    "keepBoth": "photo (2) {\u00A0#sea}.jpg",
+    "keepBothReserved": "photo (3) {\u00A0#sea}.jpg",
+    "copy": "photo - Copy {\u00A0#sea}.jpg"
+  },
+  {
+    "name": "photo {#sea\u3000#sun}.jpg",
+    "free": "photo {#sea\u3000#sun}.jpg",
+    "second": "photo (1) {#sea\u3000#sun}.jpg",
+    "third": "photo (2) {#sea\u3000#sun}.jpg",
+    "keepBoth": "photo (2) {#sea\u3000#sun}.jpg",
+    "keepBothReserved": "photo (3) {#sea\u3000#sun}.jpg",
+    "copy": "photo - Copy {#sea\u3000#sun}.jpg"
+  },
+  {
+    "name": "photo {#sea}\u00A0.jpg",
+    "free": "photo {#sea}\u00A0.jpg",
+    "second": "photo {#sea}\u00A0 (1).jpg",
+    "third": "photo {#sea}\u00A0 (2).jpg",
+    "keepBoth": "photo {#sea}\u00A0 (2).jpg",
+    "keepBothReserved": "photo {#sea}\u00A0 (3).jpg",
+    "copy": "photo {#sea}\u00A0 - Copy.jpg"
+  },
+  {
+    "name": "photo\u00A0{#sea}.jpg",
+    "free": "photo\u00A0{#sea}.jpg",
+    "second": "photo (1) {#sea}.jpg",
+    "third": "photo (2) {#sea}.jpg",
+    "keepBoth": "photo (2) {#sea}.jpg",
+    "keepBothReserved": "photo (3) {#sea}.jpg",
+    "copy": "photo - Copy {#sea}.jpg"
+  },
+  {
+    "name": "photo {#sea}\u0085",
+    "free": "photo {#sea}\u0085",
+    "second": "photo {#sea}\u0085 (1)",
+    "third": "photo {#sea}\u0085 (2)",
+    "keepBoth": "photo {#sea}\u0085 (2)",
+    "keepBothReserved": "photo {#sea}\u0085 (3)",
+    "copy": "photo {#sea}\u0085 - Copy"
+  },
+  {
+    "name": "photo {#sea\u000B#sun}.jpg",
+    "free": "photo {#sea\u000B#sun}.jpg",
+    "second": "photo (1) {#sea\u000B#sun}.jpg",
+    "third": "photo (2) {#sea\u000B#sun}.jpg",
+    "keepBoth": "photo (2) {#sea\u000B#sun}.jpg",
+    "keepBothReserved": "photo (3) {#sea\u000B#sun}.jpg",
+    "copy": "photo - Copy {#sea\u000B#sun}.jpg"
+  }
+]

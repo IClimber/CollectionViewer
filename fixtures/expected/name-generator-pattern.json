@@ -1,0 +1,117 @@
+[
+  {
+    "pattern": "shot",
+    "names": [
+      "file.txt",
+      "File.TXT",
+      "FILE.txt",
+      "a.",
+      "a..",
+      ".bashrc",
+      "archive.tar.gz",
+      "ARCHIVE.TAR.GZ"
+    ],
+    "renamed": [
+      "shot (1).txt",
+      "shot (2).TXT",
+      "shot (3).txt",
+      "shot (4)",
+      "shot (5)",
+      "shot (6)",
+      "shot (7).tar.gz",
+      "shot (8).TAR.GZ"
+    ]
+  },
+  {
+    "pattern": "shot.jpg",
+    "names": [
+      "file.txt",
+      "File.TXT",
+      "FILE.txt",
+      "a.",
+      "a..",
+      ".bashrc",
+      "archive.tar.gz",
+      "ARCHIVE.TAR.GZ"
+    ],
+    "renamed": [
+      "shot.jpg (1).txt",
+      "shot.jpg (2).TXT",
+      "shot.jpg (3).txt",
+      "shot.jpg (4)",
+      "shot.jpg (5)",
+      "shot.jpg (6)",
+      "shot.jpg (7).tar.gz",
+      "shot.jpg (8).TAR.GZ"
+    ]
+  },
+  {
+    "pattern": "shot {#sea}",
+    "names": [
+      "file.txt",
+      "File.TXT",
+      "FILE.txt",
+      "a.",
+      "a..",
+      ".bashrc",
+      "archive.tar.gz",
+      "ARCHIVE.TAR.GZ"
+    ],
+    "renamed": [
+      "shot (1) {#sea}.txt",
+      "shot (2) {#sea}.TXT",
+      "shot (3) {#sea}.txt",
+      "shot (4) {#sea}",
+      "shot (5) {#sea}",
+      "shot (6) {#sea}",
+      "shot (7) {#sea}.tar.gz",
+      "shot (8) {#sea}.TAR.GZ"
+    ]
+  },
+  {
+    "pattern": "shot {#sea}.jpg",
+    "names": [
+      "file.txt",
+      "File.TXT",
+      "FILE.txt",
+      "a.",
+      "a..",
+      ".bashrc",
+      "archive.tar.gz",
+      "ARCHIVE.TAR.GZ"
+    ],
+    "renamed": [
+      "shot.jpg (1) {#sea}.txt",
+      "shot.jpg (2) {#sea}.TXT",
+      "shot.jpg (3) {#sea}.txt",
+      "shot.jpg (4) {#sea}",
+      "shot.jpg (5) {#sea}",
+      "shot.jpg (6) {#sea}",
+      "shot.jpg (7) {#sea}.tar.gz",
+      "shot.jpg (8) {#sea}.TAR.GZ"
+    ]
+  },
+  {
+    "pattern": "shot.TAR.GZ",
+    "names": [
+      "file.txt",
+      "File.TXT",
+      "FILE.txt",
+      "a.",
+      "a..",
+      ".bashrc",
+      "archive.tar.gz",
+      "ARCHIVE.TAR.GZ"
+    ],
+    "renamed": [
+      "shot.TAR.GZ (1).txt",
+      "shot.TAR.GZ (2).TXT",
+      "shot.TAR.GZ (3).txt",
+      "shot.TAR.GZ (4)",
+      "shot.TAR.GZ (5)",
+      "shot.TAR.GZ (6)",
+      "shot (7).tar.gz",
+      "shot (8).TAR.GZ"
+    ]
+  }
+]

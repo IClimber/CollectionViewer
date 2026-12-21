@@ -1,0 +1,11 @@
+{
+  "useDarkMode": false,
+  "unknownThing": 5,
+  "nested": {
+    "a": [
+      1,
+      2
+    ]
+  },
+  "showTagsInNames": true
+}
