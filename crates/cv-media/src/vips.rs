@@ -183,6 +183,11 @@ impl Vips {
         let set_cache: unsafe extern "C" fn(c_int) = symbol(&library, c"vips_cache_set_max")?;
         // SAFETY: `OnceLock` пускає сюди один потік, і до цього бібліотеку ніхто не кликав.
         unsafe {
+            // Буфери зображень malloc бере прямо в системи й одразу їй повертає. Інакше glibc
+            // після першого звільненого великого блоку сам піднімає обидва пороги, і буфери всіх
+            // потоків осідають в аренах: після 1500 фото лишалося 800 МБ замість 50.
+            libc::mallopt(libc::M_MMAP_THRESHOLD, 1 << 20);
+            libc::mallopt(libc::M_TRIM_THRESHOLD, 1 << 17);
             if init(c"collection-viewer".as_ptr()) != 0 {
                 return Err(vips.take_message());
             }

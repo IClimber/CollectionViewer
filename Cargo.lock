@@ -382,6 +382,7 @@ version = "0.1.0"
 dependencies = [
  "cv-core",
  "cv-fixtures",
+ "libc",
  "libloading",
  "serde",
  "serde_json",
