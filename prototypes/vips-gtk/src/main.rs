@@ -10,10 +10,10 @@
 //! 2. Довантажує libvips і каже, звідки взявся кожен `g_*`, який викликають обидві
 //!    сторони.
 //! 3. Жене семпли 32×32 в кілька ниток, поки крутиться цикл GTK і оновлюється вікно.
-//!    Образи libvips звільняються системним `g_object_unref`: якщо діють два різні
-//!    GObject, це падає одразу.
+//!    Образи libvips звільняє її власний `g_object_unref`: реєстри GObject різні.
 //!
-//! Запуск: `cargo run --release -- <тека з фото> [секунд] [ниток]`.
+//! Запуск: `cargo run --release -- <тека з фото> [секунд] [ниток]`, на окремому екрані
+//! (див. `.cargo/config.toml`).
 
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::path::{Path, PathBuf};
@@ -36,6 +36,10 @@ const SAMPLE_SIZE: c_int = 32;
 const VIPS_SIZE_FORCE: c_int = 3;
 
 fn main() -> glib::ExitCode {
+    assert!(
+        std::env::var_os("CV_HEADLESS").is_some() && std::env::var_os("WAYLAND_DISPLAY").is_none(),
+        "вікно проби відкривається лише через prototypes/headless.sh"
+    );
     let mut arguments = std::env::args().skip(1);
     let directory = PathBuf::from(
         arguments

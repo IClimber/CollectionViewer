@@ -1,0 +1,3 @@
+# `cargo run` і `cargo test` завжди йдуть на окремий Xvfb, а не на екран користувача.
+[target.x86_64-unknown-linux-gnu]
+runner = "../headless.sh"
