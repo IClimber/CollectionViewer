@@ -239,22 +239,30 @@ pub fn children(widget: &impl IsA<gtk::Widget>) -> impl Iterator<Item = gtk::Wid
     std::iter::successors(widget.as_ref().first_child(), gtk::Widget::next_sibling)
 }
 
+/// Вміст рядків, які зараз хоч частково на екрані, і де він стоїть у вигляді.
+pub fn on_screen<W: IsA<gtk::Widget>>(
+    view: &impl IsA<gtk::Widget>,
+) -> impl Iterator<Item = (W, gtk::graphene::Rect)> {
+    let view = view.as_ref();
+    children(view)
+        .filter(gtk::Widget::is_child_visible)
+        .filter_map(|child| {
+            let content = child.first_child().and_downcast::<W>()?;
+            let bounds = content.compute_bounds(view)?;
+            let on_screen = bounds.y() + bounds.height() > 0.0 && bounds.y() < view.height() as f32;
+            on_screen.then_some((content, bounds))
+        })
+}
+
 /// Що вигляд показує зараз, зверху вниз і зліва направо.
 #[must_use]
 pub fn shown(view: &impl IsA<gtk::Widget>) -> Vec<Shown> {
-    let mut shown: Vec<_> = children(view)
-        .filter(gtk::Widget::is_child_visible)
-        .filter_map(|child| {
-            let label = child.first_child().and_downcast::<gtk::Inscription>()?;
-            let bounds = label.compute_bounds(view.as_ref())?;
-            let on_screen =
-                bounds.y() + bounds.height() > 0.0 && bounds.y() < view.as_ref().height() as f32;
-            on_screen.then(|| Shown {
-                x: bounds.x().round() as i32,
-                y: bounds.y().round() as i32,
-                width: label.width(),
-                name: label.text().unwrap_or_default().to_string(),
-            })
+    let mut shown: Vec<_> = on_screen::<gtk::Inscription>(view)
+        .map(|(label, bounds)| Shown {
+            x: bounds.x().round() as i32,
+            y: bounds.y().round() as i32,
+            width: label.width(),
+            name: label.text().unwrap_or_default().to_string(),
         })
         .collect();
     shown.sort_by_key(|tile| (tile.y, tile.x));
