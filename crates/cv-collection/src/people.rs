@@ -243,7 +243,7 @@ impl Collection {
     pub fn persons(&self) -> Result<Vec<Person>> {
         let mut persons = self.read_current(read::persons)?;
         persons.sort_by_cached_key(|person| {
-            let name = person.name.as_deref().map(str::to_lowercase);
+            let name = person.name.as_deref().map(alphabetical);
             (name.is_none(), name, Reverse(person.photos), person.id)
         });
         Ok(persons)
@@ -253,7 +253,7 @@ impl Collection {
     /// облич для цього не читають.
     pub fn named_persons(&self) -> Result<Vec<(i64, String)>> {
         let mut persons = self.read_current(read::named_persons)?;
-        persons.sort_by_cached_key(|(id, name)| (name.to_lowercase(), *id));
+        persons.sort_by_cached_key(|(id, name)| (alphabetical(name), *id));
         Ok(persons)
     }
 
@@ -462,6 +462,11 @@ impl Collection {
         self.people().mark_changed();
         Ok(result)
     }
+}
+
+/// Ключ, за яким імена стають за абеткою мови системи. Мову задає `setlocale`, яке робить GTK.
+fn alphabetical(name: &str) -> glib::CollationKey {
+    name.to_lowercase().into()
 }
 
 #[allow(clippy::cast_precision_loss)]

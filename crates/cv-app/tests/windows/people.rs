@@ -507,6 +507,26 @@ fn groups_and_faces_of_the_selected_person_are_shown_with_avatars() {
 }
 
 #[gtk::test]
+fn names_go_in_the_alphabetical_order_of_the_system_language() {
+    let people = People::new();
+    let names = ["Друг", "Вова", "Діма", "Віка"];
+    for (name, person) in names.into_iter().zip(1..) {
+        let faces = people.photos_of(&format!("p{person}-"), person, 3);
+        let collection = people.collection();
+        collection.assign_faces_to_name(&faces, name).unwrap();
+    }
+    let persons = people.collection().persons().unwrap();
+    let shown: Vec<_> = persons
+        .into_iter()
+        .filter_map(|person| person.name)
+        .collect();
+    assert_eq!(shown, ["Віка", "Вова", "Діма", "Друг"]);
+    let named = people.collection().named_persons().unwrap();
+    let named: Vec<_> = named.into_iter().map(|(_, name)| name).collect();
+    assert_eq!(named, shown);
+}
+
+#[gtk::test]
 fn avatars_stay_after_switching_between_faces_and_suggestions() {
     let people = People::new();
     people.photos_of("ann", 1, 3);

@@ -366,6 +366,7 @@ dependencies = [
  "cv-media",
  "futures-channel",
  "futures-executor",
+ "glib",
  "jiff",
  "log",
  "rayon",

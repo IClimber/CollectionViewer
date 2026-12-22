@@ -12,6 +12,7 @@ workspace = true
 cv-core.workspace = true
 cv-media.workspace = true
 futures-channel.workspace = true
+glib.workspace = true
 jiff.workspace = true
 log.workspace = true
 rayon.workspace = true
