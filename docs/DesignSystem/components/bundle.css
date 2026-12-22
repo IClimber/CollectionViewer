@@ -145,6 +145,16 @@ button.fs-field .value { flex: 1; min-width: 0; overflow: hidden; text-overflow:
 .fs-tr .ico { position: relative; width: var(--size-icon); height: var(--size-icon); }
 .fs-tr .ico > img, .fs-tr .ico > svg { display: block; width: 100%; height: 100%; object-fit: contain; }
 
+/* Rename field: a text field over the name of a file; the text stays where the name was */
+.fs-field.rename { padding: 0 var(--space-2); border-color: var(--accent); box-shadow: 0 0 0 var(--border-1) var(--accent); }
+.fs-field.rename .value { flex: 1; min-width: 0; overflow: hidden; white-space: pre; }
+.fs-field.rename mark { background: var(--selection); color: var(--text); }
+.fs-tile.is-renamed { position: relative; }
+.fs-tile.is-renamed .name { visibility: hidden; }
+.fs-tile.is-renamed .fs-field { position: absolute; z-index: 1; top: calc(var(--size-thumb) + var(--space-2)); left: 0; width: 100%; height: auto; min-height: var(--size-control); padding: calc((var(--size-control) - 16px) / 2 - var(--border-1)) calc(var(--space-2) - var(--border-1)); box-shadow: inset 0 0 0 var(--border-1) var(--accent); font-size: 12px; line-height: 16px; }
+.fs-tile.is-renamed .value { text-align: center; white-space: pre-wrap; overflow-wrap: anywhere; }
+.fs-tr.is-renamed .fs-field { margin-left: calc(-1 * (var(--space-2) + var(--border-1))); }
+
 /* Link emblem */
 .fs-emblem { position: absolute; right: calc(var(--space-1) * -1); bottom: calc(var(--space-1) * -1); width: var(--size-control-sm); height: var(--size-control-sm); display: grid; place-items: center; border: var(--border-1) solid var(--line-strong); border-radius: var(--radius-sm); background: var(--bg-raised); color: var(--text); line-height: 0; }
 .fs-emblem.sm { width: var(--space-3); height: var(--space-3); right: calc(var(--border-2) * -1); bottom: calc(var(--border-2) * -1); }

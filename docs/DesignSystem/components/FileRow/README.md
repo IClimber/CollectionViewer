@@ -9,6 +9,7 @@ An entry in the list view, with its header.
 
 ## States
 - Hover: `bg-hover`. Selected: `selection`, and every column turns `text` (muted text is not readable enough on `selection`). Hidden entry: `opacity-hidden`. Drop target: `border-2` `drop` outline inside the row.
+- Being renamed: a `RenameField` over the name.
 - A symbolic link carries a small `LinkEmblem` on its icon.
 
 ## Do / don't

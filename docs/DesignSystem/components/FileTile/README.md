@@ -10,6 +10,7 @@ An entry in the icon view: a thumbnail or icon with the name under it.
 
 ## States
 - Hover: `bg-hover`. Selected: `selection` (text stays `text`). Hidden entry: `opacity-hidden` on the whole tile. Drop target while dragging: `border-2` `drop` outline inside the tile.
+- Being renamed: a `RenameField` over the name.
 - A symbolic link carries a `LinkEmblem` at the bottom right of the picture.
 
 ## Do / don't
