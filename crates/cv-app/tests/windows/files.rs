@@ -12,6 +12,7 @@ use cv_core::settings::DisplayMode;
 use gtk::prelude::*;
 
 use crate::screen::{Screen, descendants, key, settle, wait_until};
+use crate::shown::create;
 
 /// Вікно зі списком файлів тимчасової теки.
 struct Shown {
@@ -26,7 +27,7 @@ impl Shown {
     fn new(names: &[&str]) -> Self {
         let folder = tempfile::tempdir().unwrap();
         for name in names {
-            std::fs::write(folder.path().join(name), "").unwrap();
+            create(folder.path(), name);
         }
         let screen = Screen::get();
         let pictures = Rc::new(Pictures::new(Arc::new(Host::new())).unwrap());
@@ -220,6 +221,17 @@ fn only_visible_files_have_widgets() {
     let tiles = shown.cells();
     assert!(!tiles.is_empty() && tiles.len() < 250, "{}", tiles.len());
     assert!(tiles.iter().all(ObjectExt::is::<FileTile>));
+}
+
+#[gtk::test]
+fn an_icon_takes_the_whole_picture_box_of_a_tile() {
+    let shown = Shown::new(&["folder/", "a.txt"]);
+    shown.view.set_mode(DisplayMode::IconView);
+    for position in 0..2 {
+        let tile = shown.cell(position).downcast::<FileTile>().unwrap();
+        let icon = tile.picture().paintable().unwrap();
+        assert_eq!(icon.intrinsic_width(), tile.picture().width());
+    }
 }
 
 #[gtk::test]

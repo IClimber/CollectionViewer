@@ -14,12 +14,9 @@ use gtk::{gdk, glib};
 use super::model::FileModel;
 use super::pictures::Pictures;
 use super::{Entry, FileItem, file_list};
-use crate::tokens::{SIZE_ICON, SIZE_THUMB};
+use crate::tokens::SIZE_ICON;
 use crate::widgets::entry::{FileRow, FileTile, set_hidden_item};
 use crate::widgets::{Picture, point, spot};
-
-/// Сторона значка на плитці.
-const TILE_ICON: i32 = 128;
 
 mod imp {
     use std::cell::{Cell, OnceCell, RefCell};
@@ -425,7 +422,7 @@ impl FileView {
         if let Some(shown) = self.imp().shown.borrow_mut().remove(&cell) {
             shown.loading.abort();
         }
-        if let Some((picture, _)) = picture_of(&cell) {
+        if let Some(picture) = picture_of(&cell) {
             picture.set_paintable(None);
         }
     }
@@ -441,12 +438,10 @@ impl FileView {
         }
         cell.set_tooltip_text(Some(entry.name()));
         set_hidden_item(cell, entry.is_hidden());
-        if let (Some((picture, size)), Some(pictures)) =
-            (picture_of(cell), self.imp().pictures.get())
-        {
+        if let (Some(picture), Some(pictures)) = (picture_of(cell), self.imp().pictures.get()) {
             picture.set_link(entry.is_link());
             if !Pictures::has_thumbnail(entry) {
-                picture.set_paintable(Some(pictures.icon(entry, size)));
+                picture.set_paintable(Some(pictures.icon(entry, picture.side())));
             }
         }
     }
@@ -470,7 +465,7 @@ impl FileView {
         let (Some(pictures), Some(cell)) = (self.imp().pictures.get(), item.child()) else {
             return;
         };
-        let Some((picture, size)) = picture_of(&cell) else {
+        let Some(picture) = picture_of(&cell) else {
             return;
         };
         let entry = file.entry();
@@ -493,14 +488,14 @@ impl FileView {
             if let Some(row) = row {
                 Self::fill_details(entry, row);
             }
-            if needs_icon && let Some(icon) = pictures.icon_from(&facts, size) {
+            if needs_icon && let Some(icon) = pictures.icon_from(&facts, picture.side()) {
                 picture.set_paintable(Some(icon));
             }
         }
         if let Some(thumbnail) = thumbnail {
             let thumbnail = thumbnail.await;
             picture.set_paintable(Some(
-                thumbnail.map_or_else(|| pictures.icon(entry, size), Cast::upcast),
+                thumbnail.map_or_else(|| pictures.icon(entry, picture.side()), Cast::upcast),
             ));
         }
     }
@@ -760,12 +755,11 @@ impl FileView {
     }
 }
 
-/// Місце під зображення в рядку чи плитці й розмір значка в ньому.
-fn picture_of(cell: &gtk::Widget) -> Option<(Picture, i32)> {
+/// Місце під зображення в рядку чи плитці; значок займає його все.
+fn picture_of(cell: &gtk::Widget) -> Option<Picture> {
     if let Some(row) = cell.downcast_ref::<FileRow>() {
-        Some((row.picture().clone(), SIZE_ICON))
+        Some(row.picture().clone())
     } else {
-        let tile = cell.downcast_ref::<FileTile>()?;
-        Some((tile.picture().clone(), TILE_ICON.min(SIZE_THUMB)))
+        Some(cell.downcast_ref::<FileTile>()?.picture().clone())
     }
 }

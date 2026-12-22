@@ -278,6 +278,12 @@ impl Picture {
         avatar
     }
 
+    /// Сторона місця під зображення.
+    #[must_use]
+    pub fn side(&self) -> i32 {
+        self.imp().size.get()
+    }
+
     /// Зображення, яке показано.
     #[must_use]
     pub fn paintable(&self) -> Option<gdk::Paintable> {

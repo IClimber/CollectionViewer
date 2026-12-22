@@ -681,7 +681,7 @@ fn file_tiles() -> gtk::Box {
         let tile = FileTile::default();
         tile.set_name(name);
         tile.picture().set_paintable(Some(if width == 0 {
-            themed_icon("folder", 128)
+            themed_icon("folder", tile.picture().side())
         } else {
             picture(width, height, [150, 100, 80])
         }));
@@ -764,11 +764,11 @@ fn face_boxes() -> gtk::Box {
 fn link_emblems() -> gtk::Box {
     let page = page();
     let emblems = row();
-    for (text, picture, size) in [
-        ("On a tile", Picture::thumbnail(), 128),
-        ("On a list icon", Picture::icon(), 20),
+    for (text, picture) in [
+        ("On a tile", Picture::thumbnail()),
+        ("On a list icon", Picture::icon()),
     ] {
-        picture.set_paintable(Some(themed_icon("folder", size)));
+        picture.set_paintable(Some(themed_icon("folder", picture.side())));
         picture.set_link(true);
         picture.set_valign(gtk::Align::Start);
         emblems.append(&captioned(text, &picture));
