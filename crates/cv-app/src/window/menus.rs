@@ -192,8 +192,35 @@ pub(super) fn popup(
     popover.set_halign(gtk::Align::Start);
     popover.set_pointing_to(place);
     limit_submenus(popover.upcast_ref(), false);
+    close_on_press_outside(&popover);
     show_popover(popover.upcast_ref(), parent.upcast_ref());
     popover
+}
+
+/// Закриває меню натисканням поза ним. GTK робить це й сам, але лише доки не відкривалося вкладене
+/// меню: закриваючись, воно забирає з собою й захоплення миші основного. Ввід вікна меню тримає й
+/// далі, тож натискання у вікні доходять до меню, а не до вікна.
+fn close_on_press_outside(menu: &gtk::PopoverMenu) {
+    let presses = gtk::EventControllerLegacy::new();
+    presses.set_propagation_phase(gtk::PropagationPhase::Capture);
+    presses.connect_event(glib::clone!(
+        #[weak]
+        menu,
+        #[upgrade_or]
+        glib::Propagation::Proceed,
+        move |_, event| {
+            let is_press = matches!(
+                event.event_type(),
+                gdk::EventType::ButtonPress | gdk::EventType::TouchBegin
+            );
+            if !is_press || event.surface() == menu.surface() {
+                return glib::Propagation::Proceed;
+            }
+            menu.popdown();
+            glib::Propagation::Stop
+        }
+    ));
+    menu.add_controller(presses);
 }
 
 /// Своєї межі в меню GTK немає: довге зайняло б увесь екран.

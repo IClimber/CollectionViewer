@@ -205,6 +205,13 @@ impl Screen {
         self.handle_events();
     }
 
+    /// Клацає кнопкою `button` у цій точці віджета.
+    pub(crate) fn click_into(&self, button: u8, widget: &impl IsA<gtk::Widget>, x: i32, y: i32) {
+        self.point_into(widget, x, y);
+        self.button_down(button);
+        self.button_up(button);
+    }
+
     /// Натискає кнопку миші й не відпускає.
     pub(crate) fn button_down(&self, button: u8) {
         self.send(BUTTON_PRESS_EVENT, button, (0, 0));
@@ -333,6 +340,12 @@ pub(crate) fn with_class(root: &impl IsA<gtk::Widget>, class: &str) -> gtk::Widg
         .unwrap()
 }
 
+/// Текст із таким класом стилю.
+pub(crate) fn text_of(root: &gtk::Widget, class: &str) -> String {
+    let text = with_class(root, class).downcast::<gtk::Inscription>();
+    text.unwrap().text().unwrap_or_default().into()
+}
+
 /// Кнопка з таким написом.
 pub(crate) fn button(root: &impl IsA<gtk::Widget>, text: &str) -> gtk::Button {
     descendants(root.upcast_ref())
@@ -393,14 +406,19 @@ pub(crate) fn menu_items(menu: &gtk::PopoverMenu) -> Vec<String> {
     texts.collect()
 }
 
-/// Натискає пункт відкритого меню чи підменю.
-pub(crate) fn choose(screen: &Screen, window: &impl IsA<gtk::Widget>, item: &str) {
+/// Пункт відкритого меню чи підменю.
+pub(crate) fn menu_item(window: &impl IsA<gtk::Widget>, text: &str) -> gtk::Widget {
     let menus = popovers(window);
     let item = menus
         .iter()
         .flat_map(buttons_of)
-        .find(|button| find::<gtk::Label>(button).text() == item);
-    screen.click(&item.unwrap());
+        .find(|button| find::<gtk::Label>(button).text() == text);
+    item.unwrap()
+}
+
+/// Натискає пункт відкритого меню чи підменю.
+pub(crate) fn choose(screen: &Screen, window: &impl IsA<gtk::Widget>, item: &str) {
+    screen.click(&menu_item(window, item));
     settle(window);
 }
 

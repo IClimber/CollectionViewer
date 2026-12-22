@@ -51,6 +51,11 @@ impl MainWindow {
         });
     }
 
+    /// Чи клавіатура в полі вводу.
+    pub(super) fn is_typing_in_field(&self) -> bool {
+        gtk::prelude::GtkWindowExt::focus(self).is_some_and(|focus| focus.is::<gtk::Text>())
+    }
+
     fn type_key(&self, key: gdk::Key, held: gdk::ModifierType) -> glib::Propagation {
         let is_command = held.intersects(
             gdk::ModifierType::CONTROL_MASK
@@ -58,9 +63,10 @@ impl MainWindow {
                 | gdk::ModifierType::SUPER_MASK,
         );
         // У полях літери — це текст, а у відкритому меню — його пункти.
-        let is_elsewhere = gtk::prelude::GtkWindowExt::focus(self).is_some_and(|focus| {
-            focus.is::<gtk::Text>() || focus.native().is_some_and(|native| &native != self)
-        });
+        let is_elsewhere = self.is_typing_in_field()
+            || gtk::prelude::GtkWindowExt::focus(self)
+                .and_then(|focus| focus.native())
+                .is_some_and(|native| &native != self);
         let letter = key.to_unicode().filter(|letter| !letter.is_control());
         let files = &self.layout().files;
         match letter {

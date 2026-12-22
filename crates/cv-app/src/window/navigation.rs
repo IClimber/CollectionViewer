@@ -16,6 +16,7 @@ use super::MainWindow;
 use crate::dialogs::{self, Meanwhile};
 use crate::files::FileModel;
 use crate::files::listing::{self, Filter, Order, Update};
+use crate::widgets::has_keyboard;
 
 const EMPTY_FOLDER: &str = "This directory is empty.";
 
@@ -188,10 +189,12 @@ impl MainWindow {
         let imp = self.imp();
         let files = &self.layout().files;
         let is_same = *imp.directory.borrow() == directory;
-        let had_focus = self.is_focus_in_files();
+        if !is_same {
+            self.remember_scroll();
+        }
         self.leave_search();
 
-        match loaded.update {
+        files.keep_keyboard(|| match loaded.update {
             Update::Patches(patches) => {
                 let is_at_start = !patches.is_empty() && files.scroll_offset() <= 0.0;
                 imp.folder.update(patches);
@@ -213,16 +216,30 @@ impl MainWindow {
                 files.reveal(0, false);
                 imp.folder.replace(entries);
             }
-        }
-        if had_focus && !self.is_focus_in_files() {
-            files.grab_focus();
-        }
+        });
 
         imp.directory.replace(directory.to_owned());
         imp.order.set(Some(loaded.order));
         imp.modified.set(loaded.modified);
         imp.is_reload_due.set(false);
         self.show_state();
+    }
+
+    /// Запам'ятовує, де прокрутка в теці, яка зараз зникне з екрана.
+    pub(super) fn remember_scroll(&self) {
+        if !self.is_searching() {
+            let scroll = self.layout().files.scroll_offset();
+            let mut scrolls = self.imp().left_scrolls.borrow_mut();
+            scrolls.insert(self.directory(), scroll);
+        }
+    }
+
+    /// Прокручує теку туди, де була прокрутка, коли з неї пішли.
+    pub(super) fn return_to_scroll(&self, directory: &str) {
+        let scroll = self.imp().left_scrolls.borrow().get(directory).copied();
+        if let Some(scroll) = scroll {
+            self.layout().files.return_to_scroll(scroll);
+        }
     }
 
     /// Показує на панелях те, що зараз на екрані: теку чи знайдене.
@@ -246,17 +263,6 @@ impl MainWindow {
         self.layout().files.show_message(message);
     }
 
-    /// Чи клавіатура зараз у списку файлів.
-    pub(super) fn is_focus_in_files(&self) -> bool {
-        self.is_focus_in(&self.layout().files.list())
-    }
-
-    /// Чи клавіатура зараз у цьому віджеті або в чомусь усередині, як-от у його меню.
-    pub(super) fn is_focus_in(&self, widget: &impl IsA<gtk::Widget>) -> bool {
-        gtk::prelude::GtkWindowExt::focus(self)
-            .is_some_and(|focus| &focus == widget.upcast_ref() || focus.is_ancestor(widget))
-    }
-
     /// Пише, де ми зараз: у полі шляху (під час пошуку там його стан), у підказці пошуку, на
     /// бічній панелі. Доки ми там само, поле шляху, у якому клавіатура, не чіпається: у ньому
     /// можуть набирати.
@@ -265,7 +271,7 @@ impl MainWindow {
         let layout = self.layout();
         let place = (directory.clone(), self.is_searching());
         let is_new = self.imp().written_place.replace(place.clone()) != place;
-        if is_new || !self.is_focus_in(&layout.path) {
+        if is_new || !has_keyboard(&layout.path) {
             self.write_location();
         }
         let place = format!("Search {}", path::file_name(&directory));
@@ -399,6 +405,7 @@ impl MainWindow {
             if is_there {
                 // Доки тека не відкрилася, історія стоїть на показаній.
                 if self.show_directory(&target).await {
+                    self.return_to_scroll(&target);
                     direction.go(&mut history.borrow_mut(), steps);
                 }
                 break;
@@ -420,6 +427,7 @@ impl MainWindow {
             return;
         }
         if self.open_directory(&parent).await {
+            self.return_to_scroll(&parent);
             self.select_path(&left);
         }
     }

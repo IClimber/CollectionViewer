@@ -15,11 +15,7 @@ use super::menus::popup;
 use crate::dialogs::Reply;
 use crate::files::{has_image, paths_in};
 use crate::widgets::entry::set_drop_target;
-use crate::widgets::{point, show_text};
-
-/// Підказка — праворуч і нижче від вказівника, щоб він її не закривав.
-const HINT_X: f64 = 16.0;
-const HINT_Y: f64 = 20.0;
+use crate::widgets::show_text;
 
 /// Куди можна кинути.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -383,7 +379,13 @@ impl MainWindow {
                     },
                 };
                 if hovering.question.borrow().as_ref() != Some(&question) {
-                    self.ask(pointer, hovering, &question, paths, highlighted.clone());
+                    self.ask(
+                        pointer.drop,
+                        hovering,
+                        &question,
+                        paths,
+                        highlighted.clone(),
+                    );
                 }
                 match hovering.choices.get() {
                     None => (Outcome::Unknown(question), gdk::DragAction::COPY),
@@ -399,22 +401,21 @@ impl MainWindow {
                 }
             }
         };
-        self.show_outcome(pointer, hovering, &outcome, highlighted);
+        self.show_outcome(hovering, &outcome, highlighted);
         (outcome, action)
     }
 
     /// З'ясовує, що кидання зробить у цій теці, і показує це, якщо вказівник досі над нею.
     fn ask(
         &self,
-        pointer: &Pointer<'_>,
+        drop: &gdk::Drop,
         hovering: &Rc<Hovering>,
         question: &Question,
         paths: Arc<Vec<String>>,
         highlighted: Option<gtk::Widget>,
     ) {
         hovering.ask(Some(question.clone()));
-        let (accept, drop) = (pointer.accept.clone(), pointer.drop.clone());
-        let (target, x, y) = (pointer.target.clone(), pointer.x, pointer.y);
+        let drop = drop.clone();
         let (hovering, question) = (Rc::clone(hovering), question.clone());
         self.spawn(async move |window| {
             let choices = Choices::read(paths, question.clone(), window.is_right_drag()).await;
@@ -427,8 +428,7 @@ impl MainWindow {
             }
             hovering.is_told.set(true);
             let outcome = choices.outcome(&question.directory, gdk::DragAction::empty());
-            let pointer = Pointer::new(&accept, &drop, &target, x, y);
-            window.show_outcome(&pointer, &hovering, &outcome, highlighted);
+            window.show_outcome(&hovering, &outcome, highlighted);
             drop.status(
                 gdk::DragAction::COPY | gdk::DragAction::MOVE,
                 choices.preferred(),
@@ -438,7 +438,6 @@ impl MainWindow {
 
     fn show_outcome(
         &self,
-        pointer: &Pointer<'_>,
         hovering: &Hovering,
         outcome: &Outcome,
         highlighted: Option<gtk::Widget>,
@@ -448,25 +447,7 @@ impl MainWindow {
             return;
         }
         hovering.highlight(highlighted.filter(|_| *outcome != Outcome::Nothing));
-        let widget = pointer.accept.widget();
-        self.show_drop_hint(widget.as_ref(), outcome, pointer.x, pointer.y);
-    }
-
-    /// Підказка йде за вказівником, але не виходить за вікно.
-    #[allow(clippy::cast_possible_truncation)]
-    fn show_drop_hint(&self, widget: Option<&gtk::Widget>, outcome: &Outcome, x: f64, y: f64) {
-        let layout = self.layout();
-        let hint = &layout.drop_hint;
-        show_text(hint, &outcome.hint());
-        let place = widget.and_then(|widget| widget.compute_point(&layout.root, &point(x, y)));
-        let (Some(place), true) = (place, hint.is_visible()) else {
-            return;
-        };
-        let (_, size) = hint.preferred_size();
-        let x = (f64::from(place.x()) + HINT_X) as i32;
-        let y = (f64::from(place.y()) + HINT_Y) as i32;
-        hint.set_margin_start(x.min(layout.root.width() - size.width()).max(0));
-        hint.set_margin_top(y.min(layout.root.height() - size.height()).max(0));
+        show_text(&self.layout().drop_hint, &outcome.hint());
     }
 
     /// Чи тягнуть звідси правою кнопкою: тоді питає меню.

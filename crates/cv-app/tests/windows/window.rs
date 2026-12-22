@@ -10,8 +10,8 @@ use cv_app::widgets::entry::{FileRow, FileTile};
 use cv_app::widgets::{Choice, Picture, SearchChip, StatusBar};
 use cv_core::settings::{DisplayMode, Settings, SortBy};
 use gtk::gio::prelude::*;
-use gtk::glib;
 use gtk::prelude::*;
+use gtk::{gio, glib};
 
 use crate::screen::{
     all, choose, descendants, drawn, find, has_tooltip, key, menu_items, open_menu, pause,
@@ -47,11 +47,8 @@ fn a_double_click_on_empty_space_opens_nothing() {
     shown.click(&[], "dir");
     let view = shown.view();
     for _ in 0..2 {
-        shown
-            .screen
-            .point_into(&view, view.width() / 2, view.height() - 20);
-        shown.screen.button_down(1);
-        shown.screen.button_up(1);
+        let (x, y) = (view.width() / 2, view.height() - 20);
+        shown.screen.click_into(1, &view, x, y);
     }
     pause(Duration::from_millis(100));
     assert_eq!(shown.window.directory(), shown.path(""));
@@ -238,20 +235,23 @@ fn choosing_the_same_order_again_reverses_it() {
     assert!(!shown.window.settings().sort_reversed);
 }
 
+/// Кнопка панелі: її підказка каже ще й клавіші.
+fn new_file_button(shown: &Shown) -> gtk::Widget {
+    let widgets = descendants(shown.window.upcast_ref());
+    let button = widgets.into_iter().find(|widget| {
+        widget
+            .tooltip_text()
+            .is_some_and(|tip| tip.starts_with("New file"))
+    });
+    button.unwrap()
+}
+
 #[gtk::test]
 fn letters_find_a_file_wherever_the_keyboard_is() {
     let shown = Shown::new(&["alpha.txt", "beta one.txt", "beta two.txt"]);
     let path = shown.field(Field::Path);
     // На кнопці: пробіл серед назви її не натискає.
-    let reload = descendants(shown.window.upcast_ref())
-        .into_iter()
-        .find(|widget| {
-            widget
-                .tooltip_text()
-                .is_some_and(|tip| tip.starts_with("New file"))
-        })
-        .unwrap();
-    reload.grab_focus();
+    new_file_button(&shown).grab_focus();
     shown.screen.type_text("beta t");
     assert_eq!(shown.selected(), "beta two.txt");
     pause(Duration::from_millis(1100));
@@ -263,6 +263,193 @@ fn letters_find_a_file_wherever_the_keyboard_is() {
     shown.screen.type_text("b");
     assert_eq!(shown.selected(), "alpha.txt");
     assert!(shown.find_dialog().is_none());
+}
+
+#[gtk::test]
+fn typed_letters_are_shown_at_the_bottom_right() {
+    let shown = Shown::new(&["alpha.txt"]);
+    shown.screen.type_text("al");
+    settle(&shown.window);
+    let hint = with_class(&shown.window, "type-ahead");
+    assert!(hint.is_mapped());
+    let area = shown.view().area();
+    let hint = hint.compute_bounds(&area).unwrap().bottom_right();
+    let area = area.compute_bounds(&area).unwrap().bottom_right();
+    assert_eq!((area.x() - hint.x(), area.y() - hint.y()), (24.0, 12.0));
+}
+
+#[gtk::test]
+fn an_opened_folder_has_the_keyboard_but_no_file_does() {
+    let shown = Shown::new(&["dir/empty/", "dir/file.txt"]);
+    shown.click(&[], "dir");
+    shown.screen.press(key::ENTER);
+    shown.wait_folder("dir");
+    assert!(shown.has_keyboard_in_files());
+    assert_eq!(shown.view().focused_position(), None);
+    shown.screen.press(key::DOWN);
+    assert_eq!(shown.selected(), "empty");
+
+    shown.screen.press(key::ENTER);
+    shown.wait_folder("dir/empty");
+    shown.screen.press(key::DOWN);
+    assert!(shown.has_keyboard_in_files());
+    shown.screen.press(key::BACKSPACE);
+    shown.wait_folder("dir");
+    assert!(wait_until(|| shown.selected() == "empty"));
+    assert_eq!(shown.view().focused_position(), Some(0));
+
+    // Escape знімає виділення разом із рамкою, але місце не забувається.
+    shown.click(&[], "file.txt");
+    shown.screen.press(key::ESCAPE);
+    assert_eq!(shown.view().focused_position(), None);
+    shown.screen.press(key::DOWN);
+    assert_eq!(shown.selected(), "file.txt");
+}
+
+#[gtk::test]
+fn the_first_arrow_in_an_opened_folder_selects_its_first_file() {
+    let mut names: Vec<String> = (100..160).map(|number| format!("{number}/")).collect();
+    names.extend((100..160).map(|number| format!("150/{number}.txt")));
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let shown = Shown::new(&names);
+    shown.view().reveal(50, false);
+    shown.click(&[], "150");
+    shown.screen.press(key::ENTER);
+    shown.wait_folder("150");
+    shown.screen.press(key::DOWN);
+    assert_eq!(shown.selected(), "100.txt");
+}
+
+#[gtk::test]
+fn a_ring_reached_with_ctrl_does_not_follow_into_another_folder() {
+    let shown = Shown::new(&["a/one.txt", "a/two.txt", "b/", "c/"]);
+    shown.click(&[], "a");
+    shown.screen.press_with(&[key::CTRL], key::DOWN);
+    assert_eq!(shown.view().focused_position(), Some(1));
+    shown.command("open");
+    shown.wait_folder("a");
+    assert!(shown.has_keyboard_in_files());
+    assert_eq!(shown.view().focused_position(), None);
+}
+
+#[gtk::test]
+fn a_file_opens_in_its_usual_program() {
+    let shown = Shown::new(&["note.txt"]);
+    let script = shown.own.path().join("viewer.sh");
+    fs::write(&script, "printf %s \"$1\" > \"$0.opened\"").unwrap();
+    let programs = glib::user_data_dir().join("applications");
+    fs::create_dir_all(&programs).unwrap();
+    let program = programs.join("cv-test-viewer.desktop");
+    let command = format!("/bin/sh {} %f", script.display());
+    fs::write(
+        &program,
+        format!(
+            "[Desktop Entry]\nType=Application\nName=Viewer\nMimeType=text/plain;\nExec={command}\n"
+        ),
+    )
+    .unwrap();
+    let types = programs.join("mimeinfo.cache");
+    fs::write(&types, "[MIME Cache]\ntext/plain=cv-test-viewer.desktop;\n").unwrap();
+    let is_known = wait_until(|| gio::AppInfo::default_for_type("text/plain", false).is_some());
+
+    shown.open("note.txt");
+    let opened = shown.own.path().join("viewer.sh.opened");
+    let is_opened = wait_until(|| fs::read_to_string(&opened).is_ok_and(|path| !path.is_empty()));
+    fs::remove_file(&program).unwrap();
+    fs::remove_file(&types).unwrap();
+    assert!(is_known && is_opened);
+    assert_eq!(fs::read_to_string(opened).unwrap(), shown.path("note.txt"));
+}
+
+#[gtk::test]
+fn coming_back_to_a_folder_finds_it_scrolled_as_it_was() {
+    let names: Vec<String> = (100..200).map(|number| format!("{number}/")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    for display_mode in [DisplayMode::ListView, DisplayMode::IconView] {
+        let shown = Shown::with(
+            &names,
+            Settings {
+                display_mode,
+                ..settings()
+            },
+        );
+        let view = shown.view();
+        // Тека посередині екрана, а не з краю.
+        view.reveal(50, false);
+        settle(&shown.window);
+        let scroller = view.area().downcast::<gtk::ScrolledWindow>().unwrap();
+        let place = scroller.vadjustment().value() + 100.0;
+        scroller.vadjustment().set_value(place);
+        shown.click(&[], "150");
+        let place = view.scroll_offset();
+        assert!(place > 0.0);
+
+        for (held, back) in [(&[][..], key::BACKSPACE), (&[key::ALT], key::LEFT)] {
+            shown.screen.press(key::ENTER);
+            shown.wait_folder("150");
+            assert!(view.scroll_offset() <= 0.0);
+            shown.screen.press_with(held, back);
+            shown.wait_folder("");
+            assert_eq!(shown.selected(), "150");
+            assert!((view.scroll_offset() - place).abs() < 1.0);
+        }
+
+        // І з результатів пошуку, закритих чи забутих.
+        let chip: SearchChip = find(&shown.window);
+        for is_forgotten in [false, true] {
+            shown.search("150");
+            assert!(view.scroll_offset() <= 0.0);
+            shown.screen.click(&if is_forgotten {
+                chip.last_child().unwrap()
+            } else {
+                with_tooltip(&shown.window, "Close search results")
+            });
+            shown.wait_folder("");
+            assert!(wait_until(|| (view.scroll_offset() - place).abs() < 1.0));
+        }
+        shown.click(&[], "150");
+
+        // Тим часом файлів поменшало: тека, з якої вийшли, однаково на екрані.
+        shown.screen.press(key::ENTER);
+        shown.wait_folder("150");
+        for number in 100..145 {
+            fs::remove_dir(shown.path(&number.to_string())).unwrap();
+        }
+        shown.screen.press(key::BACKSPACE);
+        shown.wait_folder("");
+        assert_eq!(shown.selected(), "150");
+        let area = scroller.compute_bounds(&scroller).unwrap();
+        let bounds = shown.cell("150").compute_bounds(&scroller).unwrap();
+        assert!(area.contains_rect(&bounds));
+    }
+}
+
+#[gtk::test]
+fn search_leaves_the_keyboard_in_the_files() {
+    let shown = Shown::new(&["one.txt", "dir/one.txt"]);
+    let chip: SearchChip = find(&shown.window);
+    shown.click(&[], "one.txt");
+    shown.window.search_name("one");
+    shown.wait_found("Searching finished");
+    assert!(shown.has_keyboard_in_files());
+    shown
+        .screen
+        .click(&with_tooltip(&shown.window, "Close search results"));
+    shown.wait_folder("");
+    assert!(shown.has_keyboard_in_files());
+
+    shown.screen.press_with(&[key::CTRL], u32::from('f'));
+    assert!(!shown.has_keyboard_in_files());
+    shown.screen.type_text("one");
+    shown.screen.press(key::ENTER);
+    shown.wait_found("Searching finished");
+    assert!(shown.has_keyboard_in_files());
+    shown.screen.press(key::DOWN);
+    assert_eq!(shown.selected(), "one.txt");
+
+    shown.screen.click(&chip.last_child().unwrap());
+    shown.wait_folder("");
+    assert!(shown.has_keyboard_in_files());
 }
 
 #[gtk::test]
@@ -732,11 +919,8 @@ fn a_context_menu_offers_what_suits_the_place() {
     assert!(texts.ends_with("Properties"));
 
     let view = shown.view();
-    shown
-        .screen
-        .point_into(&view, view.width() / 2, view.height() - 20);
-    shown.screen.button_down(3);
-    shown.screen.button_up(3);
+    let (x, y) = (view.width() / 2, view.height() - 20);
+    shown.screen.click_into(3, &view, x, y);
     assert_eq!(
         shown.menu(),
         "Add to quick access, Copy path, Paste here, Paste as link"
@@ -855,6 +1039,41 @@ fn no_picture_covers_the_drop_hint() {
     assert_eq!(width.get(), 1);
 }
 
+#[gtk::test]
+fn the_drop_hint_stays_in_the_middle_of_the_window() {
+    let shown = Shown::new(&["a.txt", "dir/"]);
+    let root = shown.window.child().unwrap();
+    let hint = descendants(&root)
+        .into_iter()
+        .find(|widget| widget.has_css_class("hint") && !widget.has_css_class("type-ahead"))
+        .unwrap();
+    let shows = Rc::new(Cell::new(0));
+    hint.connect_visible_notify(glib::clone!(
+        #[strong]
+        shows,
+        move |hint| shows.set(shows.get() + u32::from(hint.is_visible()))
+    ));
+    let directory = shown.cell("dir");
+    let middle = root.compute_bounds(&root).unwrap().center();
+    let is_seen = Cell::new(false);
+    shown.drag_with(1, &[], &shown.cell("a.txt"), || {
+        for part in 1..10 {
+            shown
+                .screen
+                .point_into(&directory, directory.width() * part / 10, 10);
+            settle(&shown.window);
+            if hint.is_visible() {
+                is_seen.set(true);
+                let place = hint.compute_bounds(&root).unwrap().center();
+                assert!((place.x() - middle.x()).abs() <= 1.0, "{}", place.x());
+                assert!((place.y() - middle.y()).abs() <= 1.0, "{}", place.y());
+            }
+        }
+    });
+    assert!(is_seen.get());
+    assert_eq!(shows.get(), 1);
+}
+
 fn drag_source(shown: &Shown) -> gtk::DragSource {
     let controllers = shown.view().area().observe_controllers();
     (0..controllers.n_items())
@@ -877,11 +1096,12 @@ fn escape_cancels_the_drag() {
 }
 
 #[gtk::test]
-fn files_behind_an_open_menu_show_no_hints() {
+fn buttons_behind_an_open_menu_show_no_hints() {
     let shown = Shown::new(&["a.txt"]);
     let is_asked = Rc::new(Cell::new(false));
     let cell = shown.cell("a.txt");
-    cell.connect_query_tooltip(glib::clone!(
+    let new_file = new_file_button(&shown);
+    new_file.connect_query_tooltip(glib::clone!(
         #[strong]
         is_asked,
         move |_, _, _, _, _| {
@@ -894,12 +1114,12 @@ fn files_behind_an_open_menu_show_no_hints() {
         shown.screen.click_with(&[], button, opener);
         let menu = open_menu(&shown.window);
         is_asked.set(false);
-        shown.screen.point_into(&cell, 20, 5);
+        shown.screen.point_into(&new_file, 5, 5);
         settle(&shown.window);
         assert!(!is_asked.get());
 
         menu.popdown();
-        shown.screen.point_at(&cell);
+        shown.screen.point_at(&new_file);
         assert!(wait_until(|| is_asked.get()));
     }
 }

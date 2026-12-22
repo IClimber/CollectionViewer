@@ -6,13 +6,14 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use cv_app::files::{Entry, FileModel, FileView, Pictures};
-use cv_app::widgets::entry::{FileRow, FileTile};
+use cv_app::widgets::entry::FileTile;
+use cv_app::widgets::has_keyboard;
 use cv_collection::host::Host;
 use cv_core::settings::DisplayMode;
 use gtk::prelude::*;
 
-use crate::screen::{Screen, descendants, key, settle, wait_until};
-use crate::shown::create;
+use crate::screen::{Screen, drawn, key, settle, text_of, wait_until};
+use crate::shown::{create, file_cell, file_cells};
 
 /// Вікно зі списком файлів тимчасової теки.
 struct Shown {
@@ -64,17 +65,22 @@ impl Shown {
     /// Віджет файла.
     fn cell(&self, position: u32) -> gtk::Widget {
         settle(&self.window);
-        let name = self.model.entry(position).unwrap().name().to_owned();
-        self.cells()
-            .into_iter()
-            .find(|cell| cell.tooltip_text().is_some_and(|tip| tip == name))
-            .unwrap()
+        file_cell(&self.view, self.model.entry(position).unwrap().name())
     }
 
     fn cells(&self) -> Vec<gtk::Widget> {
-        let mut cells = descendants(self.view.upcast_ref());
-        cells.retain(|widget| widget.is::<FileRow>() || widget.is::<FileTile>());
-        cells
+        file_cells(&self.view)
+    }
+
+    /// Чи є в списку рамка клавіатури.
+    fn has_ring(&self) -> bool {
+        let area = self.view.area();
+        self.window.set_focus_visible(true);
+        settle(&self.window);
+        let with_ring = drawn(&area);
+        self.window.set_focus_visible(false);
+        settle(&self.window);
+        with_ring != drawn(&area)
     }
 
     /// Номери виділених: `0 2 3`.
@@ -212,6 +218,123 @@ fn an_arrow_after_the_selection_was_dropped_selects_the_file_it_was_on() {
 }
 
 #[gtk::test]
+fn the_first_arrow_selects_the_file_the_keyboard_is_on() {
+    for mode in [DisplayMode::ListView, DisplayMode::IconView] {
+        let shown = Shown::new(&["a", "b", "c"]);
+        shown.view.set_mode(mode);
+        shown.view.grab_focus();
+        shown.screen.press(key::DOWN);
+        assert_eq!(shown.selected(), "0");
+        shown.screen.press(key::END);
+        assert_eq!(shown.selected(), "2");
+    }
+}
+
+#[gtk::test]
+fn an_unselected_file_has_a_ring_only_when_reached_with_ctrl() {
+    for mode in [DisplayMode::ListView, DisplayMode::IconView] {
+        let shown = Shown::new(&["a", "b", "c", "d"]);
+        shown.view.set_mode(mode);
+        shown.view.grab_focus();
+        assert!(!shown.has_ring());
+
+        shown.screen.press(key::DOWN);
+        shown.screen.press_with(&[key::CTRL], key::END);
+        assert_eq!(shown.selected(), "0");
+        assert_eq!(shown.view.focused_position(), Some(3));
+        assert!(shown.has_ring());
+
+        shown.model.replace(shown.entries(&["a", "b"]));
+        shown.view.grab_focus();
+        assert!(!shown.has_ring());
+        shown.screen.press_with(&[key::CTRL], key::END);
+        assert_eq!(shown.selected(), "");
+        assert!(shown.has_ring());
+
+        // Клацання по порожньому місцю.
+        let area = shown.view.area();
+        let (x, y) = (area.width() - 20, area.height() - 20);
+        shown.screen.click_into(1, &area, x, y);
+        assert!(!shown.has_ring());
+    }
+}
+
+#[gtk::test]
+fn the_keyboard_comes_to_the_list_without_scrolling_it() {
+    for mode in [DisplayMode::IconView, DisplayMode::ListView] {
+        let shown = Shown::many();
+        // Клавіатура деінде: вигляд перемкнули кнопкою.
+        gtk::prelude::GtkWindowExt::set_focus(&shown.window, None::<&gtk::Widget>);
+        shown.view.set_mode(DisplayMode::IconView);
+        shown.view.set_mode(mode);
+        settle(&shown.window);
+        // Один ряд плиток тут видно цілком.
+        shown.view.restore_scroll(1960.0);
+        assert!(wait_until(|| shown.view.scroll_offset() > 1959.0));
+        settle(&shown.window);
+
+        shown.view.grab_focus();
+        settle(&shown.window);
+        assert!(has_keyboard(&shown.view));
+        assert!((shown.view.scroll_offset() - 1960.0).abs() < 1.0);
+    }
+}
+
+#[gtk::test]
+fn an_empty_list_keeps_the_keyboard() {
+    let shown = Shown::new(&["a", "b"]);
+    let files = shown.entries(&["a", "b"]);
+    // Перша кнопка вікна: їй GTK віддає клавіатуру, яку нікому тримати.
+    let button = gtk::Button::with_label("Back");
+    shown.window.set_child(None::<&gtk::Widget>);
+    let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    content.append(&button);
+    content.append(&shown.view);
+    shown.window.set_child(Some(&content));
+    shown.view.grab_focus();
+    // Порожня модель на місці іншої: так починається пошук.
+    let results = FileModel::default();
+    shown.view.set_model(&results);
+    settle(&shown.window);
+    for pressed in [key::DOWN, key::RIGHT, key::END] {
+        shown.screen.press(pressed);
+        assert!(has_keyboard(&shown.view));
+    }
+
+    // Знайдене з'являється вже після того, як список дістав клавіатуру.
+    results.append(files);
+    assert!(!shown.has_ring());
+    shown.screen.press(key::DOWN);
+    assert_eq!(results.selected_positions().minimum(), 0);
+
+    results.remove(|_| true);
+    shown.view.grab_focus();
+    shown.screen.press(key::TAB);
+    assert!(button.has_focus());
+}
+
+#[gtk::test]
+fn the_keyboard_comes_back_to_the_selected_file() {
+    let shown = Shown::new(&["a", "b", "c"]);
+    shown.model.select_item(1, true);
+    let results = FileModel::default();
+    shown.view.set_model(&results);
+    shown.view.set_model(&shown.model);
+    settle(&shown.window);
+    assert_eq!(shown.view.focused_position(), Some(1));
+}
+
+#[gtk::test]
+fn a_file_has_no_hint() {
+    let shown = Shown::new(&["a", "folder/"]);
+    for mode in [DisplayMode::ListView, DisplayMode::IconView] {
+        shown.view.set_mode(mode);
+        settle(&shown.window);
+        assert!(shown.cells().iter().all(|cell| !cell.has_tooltip()));
+    }
+}
+
+#[gtk::test]
 fn only_visible_files_have_widgets() {
     let shown = Shown::many();
     assert!(wait_until(|| !shown.cells().is_empty()));
@@ -316,14 +439,8 @@ fn details_are_read_only_for_what_is_shown() {
 #[gtk::test]
 fn tags_are_hidden_from_names_without_reading_the_folder_again() {
     let shown = Shown::new(&["photo {#sea}.jpg"]);
-    let text = |shown: &Shown| {
-        crate::screen::with_class(&shown.cell(0), "name")
-            .downcast::<gtk::Inscription>()
-            .unwrap()
-            .text()
-            .unwrap()
-    };
-    assert_eq!(text(&shown), "photo {#sea}.jpg");
+    let cell = shown.cell(0);
+    assert_eq!(text_of(&cell, "name"), "photo {#sea}.jpg");
     shown.view.set_with_tags(false);
-    assert_eq!(text(&shown), "photo.jpg");
+    assert_eq!(text_of(&cell, "name"), "photo.jpg");
 }

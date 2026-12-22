@@ -100,6 +100,13 @@ pub(crate) fn set_class(widget: &impl IsA<gtk::Widget>, class: &str, set: bool) 
     }
 }
 
+/// Чи клавіатура в цьому віджеті або в чомусь усередині, як-от у його меню.
+#[must_use]
+pub fn has_keyboard(widget: &impl IsA<gtk::Widget>) -> bool {
+    let focus = widget.root().and_then(|root| root.focus());
+    focus.is_some_and(|focus| &focus == widget.upcast_ref() || focus.is_ancestor(widget))
+}
+
 /// Клавіші, що роблять дію, доки клавіатура у віджеті.
 pub(crate) fn add_shortcut(widget: &impl IsA<gtk::Widget>, keys: &str, action: &str) {
     let shortcuts = gtk::ShortcutController::new();
@@ -184,10 +191,10 @@ pub fn labelled(text: &str, field: &(impl IsA<gtk::Widget> + IsA<gtk::Accessible
 
 /// Підказка поверх вмісту: що станеться, якщо відпустити кнопку миші, чи набрані літери.
 #[must_use]
-pub fn floating_hint(text: &str) -> gtk::Label {
-    let hint = label(text, &["hint"]);
-    hint.set_halign(gtk::Align::Start);
-    hint.set_valign(gtk::Align::Start);
+pub fn floating_hint(text: &str, place: gtk::Align) -> gtk::Label {
+    let hint = line(text, gtk::pango::EllipsizeMode::End, &["hint"]);
+    hint.set_halign(place);
+    hint.set_valign(place);
     hint.set_can_target(false);
     hint
 }

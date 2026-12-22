@@ -16,7 +16,7 @@ use super::pictures::Pictures;
 use super::{Entry, FileItem, file_list};
 use crate::tokens::SIZE_ICON;
 use crate::widgets::entry::{FileRow, FileTile, set_hidden_item};
-use crate::widgets::{Picture, cancel_drag_with_escape, point, spot};
+use crate::widgets::{Picture, cancel_drag_with_escape, has_keyboard, point, spot};
 
 mod imp {
     use std::cell::{Cell, OnceCell, RefCell};
@@ -33,7 +33,7 @@ mod imp {
     use crate::files::FileModel;
     use crate::files::tiles::{TileArea, Tiles};
     use crate::files::type_ahead::Typed;
-    use crate::widgets::{entry::FileHeader, floating_hint, message, stack};
+    use crate::widgets::{entry::FileHeader, floating_hint, has_keyboard, message, stack};
 
     /// Показаний рядок і те, що для нього ще вантажиться.
     #[derive(Debug)]
@@ -86,7 +86,7 @@ mod imp {
                     .hscrollbar_policy(gtk::PolicyType::Never)
                     .vexpand(true)
                     .build(),
-                hint: floating_hint(""),
+                hint: floating_hint("", gtk::Align::End),
                 tiles: TileArea::new(&grid, Tiles::default()),
                 list,
                 grid,
@@ -162,8 +162,46 @@ mod imp {
     }
 
     impl WidgetImpl for FileView {
+        /// Клавіатура йде на виділений файл, а доки нічого не виділено — на сам список: файл із
+        /// самою лише рамкою виглядав би наполовину виділеним. Стрілки GTK однаково рахує від
+        /// файла, на якому вона була, і перша його виділяє.
         fn grab_focus(&self) -> bool {
-            self.obj().list().grab_focus()
+            let view = self.obj();
+            let Some(root) = view.root() else {
+                return false;
+            };
+            let list = view.list();
+            list.grab_focus();
+            match view.main_selected(gtk::Bitset::minimum) {
+                // Серед інших файлів той, який пам'ятає GTK, може бути й не виділеним.
+                Some(selected) if view.focused_position() != Some(selected) => {
+                    view.reveal(selected, true);
+                }
+                Some(_) => {}
+                None => {
+                    // Щойно показаний список ще не пам'ятає файла, від якого рахувати.
+                    if view.focused_position().is_none() {
+                        match view.first_on_screen() {
+                            Some(first) => view.reveal(first, true),
+                            None => {
+                                list.child_focus(gtk::DirectionType::TabForward);
+                            }
+                        }
+                    }
+                    root.set_focus(Some(&list));
+                }
+            }
+            true
+        }
+
+        /// Для Tab список — одна зупинка.
+        fn focus(&self, direction: gtk::DirectionType) -> bool {
+            match direction {
+                gtk::DirectionType::TabForward | gtk::DirectionType::TabBackward => {
+                    !has_keyboard(&*self.obj()) && self.obj().grab_focus()
+                }
+                _ => self.parent_focus(direction),
+            }
         }
     }
     impl BoxImpl for FileView {}
@@ -229,14 +267,14 @@ impl FileView {
 
     /// Показує інші файли з їхнім виділенням.
     pub fn set_model(&self, model: &FileModel) {
-        self.imp().show_list(Some(model));
+        self.keep_keyboard(|| self.imp().show_list(Some(model)));
     }
 
     /// Показує файли рядками чи плитками.
     pub fn set_mode(&self, mode: DisplayMode) {
         let model = self.model();
         if self.imp().mode.replace(mode) != mode {
-            self.imp().show_list(model.as_ref());
+            self.keep_keyboard(|| self.imp().show_list(model.as_ref()));
         }
     }
 
@@ -324,12 +362,54 @@ impl FileView {
         }
     }
 
+    /// Міняє файли, лишаючи клавіатуру в списку: коли рядок, у якому вона була, зникає, GTK віддає
+    /// її сусідньому файлу або першій кнопці вікна.
+    pub(crate) fn keep_keyboard(&self, change: impl FnOnce()) {
+        let had_keyboard = has_keyboard(self);
+        // На невиділений файл її перевели навмисно, з Ctrl.
+        let is_moved_apart = self
+            .model()
+            .zip(self.focused_position())
+            .is_some_and(|(model, position)| !model.is_selected(position));
+        change();
+        if had_keyboard && !(is_moved_apart && has_keyboard(self)) {
+            self.grab_focus();
+        }
+    }
+
+    /// Знімає виділення разом із рамкою клавіатури: вона переходить до самого списку.
+    pub(crate) fn unselect(&self) {
+        if let Some(model) = self.model() {
+            model.unselect_all();
+        }
+        self.grab_focus();
+    }
+
     /// Рядок, у якого зараз клавіатура.
     #[must_use]
     pub fn focused_position(&self) -> Option<u32> {
         let focus = self.root()?.focus()?;
         let cell = focus.first_child().unwrap_or(focus);
         self.position_of_cell(&cell)
+    }
+
+    /// Перший файл на екрані, якщо можна — видний цілком: щоб дати йому клавіатуру, GTK не
+    /// прокручує. Доки список не розкладено, такого немає.
+    fn first_on_screen(&self) -> Option<u32> {
+        let scroller = &self.imp().scroller;
+        let area = scroller.compute_bounds(scroller)?;
+        let shown = self.imp().shown.borrow();
+        shown
+            .keys()
+            // Рядок поза екраном GTK ховає, лишаючи йому старе місце.
+            .filter(|cell| cell.is_mapped())
+            .filter_map(|cell| {
+                let row = cell.parent()?.compute_bounds(scroller)?;
+                let is_cut = !area.contains_rect(&row);
+                Some((is_cut, self.position_of_cell(cell)?))
+            })
+            .min()
+            .map(|(_, position)| position)
     }
 
     /// Віджет файла під цією точкою списку.
@@ -354,13 +434,27 @@ impl FileView {
 
     /// Прокручує туди, де була прокрутка, коли список уже розкладеться з новим вмістом.
     pub fn restore_scroll(&self, offset: f64) {
+        self.after_layout(move |view| view.imp().scroller.vadjustment().set_value(offset));
+    }
+
+    /// Те саме, але виділене лишається на екрані, навіть якщо список відтоді змінився.
+    pub(crate) fn return_to_scroll(&self, offset: f64) {
+        self.after_layout(move |view| {
+            view.imp().scroller.vadjustment().set_value(offset);
+            if let Some(selected) = view.main_selected(gtk::Bitset::minimum) {
+                view.reveal(selected, false);
+            }
+        });
+    }
+
+    fn after_layout(&self, action: impl Fn(&Self) + 'static) {
         // У цьому кадрі список ще тільки розкладеться.
         let is_laid_out = Cell::new(false);
-        self.imp().scroller.add_tick_callback(move |scroller, _| {
+        self.add_tick_callback(move |view, _| {
             if !is_laid_out.replace(true) {
                 return glib::ControlFlow::Continue;
             }
-            scroller.vadjustment().set_value(offset);
+            action(view);
             glib::ControlFlow::Break
         });
     }
@@ -438,7 +532,6 @@ impl FileView {
         } else if let Some(tile) = cell.downcast_ref::<FileTile>() {
             tile.set_name(&name);
         }
-        cell.set_tooltip_text(Some(entry.name()));
         set_hidden_item(cell, entry.is_hidden());
         if let (Some(picture), Some(pictures)) = (picture_of(cell), self.imp().pictures.get()) {
             picture.set_link(entry.is_link());
@@ -680,8 +773,7 @@ impl FileView {
         let position = cell.as_ref().and_then(|cell| self.position_of_cell(cell));
         let Some(position) = position else {
             self.imp().last_press.set(None);
-            model.unselect_all();
-            self.list().grab_focus();
+            self.unselect();
             return;
         };
         let is_double = self.is_double_press(click, position);
@@ -733,16 +825,20 @@ impl FileView {
         );
     }
 
-    /// Де меню, викликане з клавіатури: біля рядка з клавіатурою або на початку списку.
+    /// Де меню, викликане з клавіатури: біля виділеного файла або на початку списку.
     #[must_use]
     pub fn keyboard_menu_place(&self) -> gdk::Rectangle {
-        let row = self
-            .root()
-            .and_then(|root| root.focus())
-            .filter(|focus| focus.is_ancestor(&self.list()));
+        let shown = self.imp().shown.borrow();
+        let cell = self
+            .main_selected(gtk::Bitset::maximum)
+            .and_then(|position| {
+                shown
+                    .keys()
+                    .find(|cell| self.position_of_cell(cell) == Some(position))
+            });
         let inside = f64::from(SIZE_ICON);
-        match row {
-            Some(row) => self.menu_place(&row, inside, inside),
+        match cell {
+            Some(cell) => self.menu_place(cell, inside, inside),
             None => self.menu_place(&self.area(), 0.0, 0.0),
         }
     }

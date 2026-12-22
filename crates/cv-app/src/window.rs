@@ -44,6 +44,7 @@ pub struct Startup {
 
 mod imp {
     use std::cell::{Cell, OnceCell, RefCell};
+    use std::collections::HashMap;
     use std::path::PathBuf;
     use std::rc::Rc;
     use std::sync::{Arc, Mutex};
@@ -81,6 +82,8 @@ mod imp {
         /// Тека, яку показано (або яка лишилася під результатами пошуку).
         pub(super) directory: RefCell<String>,
         pub(super) history: RefCell<History<String>>,
+        /// Де була прокрутка в теках, з яких пішли.
+        pub(super) left_scrolls: RefCell<HashMap<String, f64>>,
         pub(super) folder: FileModel,
         /// У якому порядку файли теки стоять зараз.
         pub(super) order: Cell<Option<Order>>,

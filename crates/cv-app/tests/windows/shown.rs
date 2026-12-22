@@ -8,14 +8,14 @@ use std::time::Duration;
 
 use cv_app::files::FileView;
 use cv_app::widgets::entry::{FileRow, FileTile};
-use cv_app::widgets::{StatusBar, TextField};
+use cv_app::widgets::{StatusBar, TextField, has_keyboard};
 use cv_app::window::{MainWindow, Startup};
 use cv_core::settings::{PlatformDefaults, Settings};
 use gtk::gio::prelude::*;
 use gtk::prelude::*;
 
 use crate::screen::{
-    Screen, all, button, descendants, dialog_of, find, key, pause, settle, wait_until,
+    Screen, all, button, descendants, dialog_of, find, key, pause, settle, text_of, wait_until,
 };
 
 /// Вікно, відкрите в тимчасовій теці.
@@ -49,6 +49,21 @@ pub(crate) fn settings() -> Settings {
         show_special_folders: false,
         ..Settings::defaults(&platform)
     }
+}
+
+/// Рядки чи плитки файлів, які зараз має список.
+pub(crate) fn file_cells(view: &FileView) -> Vec<gtk::Widget> {
+    let mut cells = descendants(view.upcast_ref());
+    cells.retain(|widget| widget.is::<FileRow>() || widget.is::<FileTile>());
+    cells
+}
+
+/// Рядок чи плитка файла, назву якого показано саме так.
+pub(crate) fn file_cell(view: &FileView, name: &str) -> gtk::Widget {
+    file_cells(view)
+        .into_iter()
+        .find(|cell| text_of(cell, "name") == name)
+        .unwrap()
 }
 
 impl Shown {
@@ -147,13 +162,15 @@ impl Shown {
         find(&self.window)
     }
 
+    /// Чи клавіатура в списку файлів.
+    pub(crate) fn has_keyboard_in_files(&self) -> bool {
+        settle(&self.window);
+        has_keyboard(&self.view())
+    }
+
     pub(crate) fn cell(&self, name: &str) -> gtk::Widget {
         settle(&self.window);
-        descendants(self.view().upcast_ref())
-            .into_iter()
-            .filter(|widget| widget.is::<FileRow>() || widget.is::<FileTile>())
-            .find(|cell| cell.tooltip_text().is_some_and(|tip| tip == name))
-            .unwrap()
+        file_cell(&self.view(), name)
     }
 
     pub(crate) fn click(&self, held: &[u32], name: &str) {

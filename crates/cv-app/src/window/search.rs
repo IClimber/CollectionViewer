@@ -22,6 +22,7 @@ use crate::dialogs;
 use crate::dialogs::search::{CollectionSamples, Known, Samples, SearchOptions, SearchWindow};
 use crate::files::search::{self, Finding, Person, Query, Request};
 use crate::files::{Entry, FileModel};
+use crate::widgets::has_keyboard;
 
 const NOTHING_FOUND: &str = "No items match your query";
 
@@ -190,6 +191,10 @@ impl MainWindow {
             self,
             move |_| {
                 window.imp().search_window.take();
+                // Крім поля, у якому тим часом щось набирають.
+                if !window.is_typing_in_field() {
+                    window.layout().files.grab_focus();
+                }
             }
         ));
         self.bind_to_collection(opened.window());
@@ -270,7 +275,7 @@ impl MainWindow {
 
     fn set_search_status(&self, results: &Rc<Results>, status: &str) {
         results.status.replace(status.to_owned());
-        if self.is_on_screen(results) && !self.is_focus_in(&self.layout().path) {
+        if self.is_on_screen(results) && !has_keyboard(&self.layout().path) {
             self.layout().path.set_text(status);
         }
     }
@@ -287,12 +292,12 @@ impl MainWindow {
             return;
         };
         self.cancel_loading();
+        self.remember_scroll();
         imp.is_searching.set(true);
-        let layout = self.layout();
-        layout.files.set_model(&results.files);
-        if results.offset.get() > 0.0 {
-            layout.files.restore_scroll(results.offset.get());
-        }
+        let files = &self.layout().files;
+        files.set_model(&results.files);
+        files.restore_scroll(results.offset.get());
+        files.grab_focus();
         self.show_state();
     }
 
@@ -316,6 +321,8 @@ impl MainWindow {
         }
         let directory = self.directory();
         self.leave_search();
+        self.return_to_scroll(&directory);
+        self.layout().files.grab_focus();
         self.show_state();
         // За час пошуку тека могла змінитися чи зникнути.
         self.reload_now().await;
@@ -333,6 +340,7 @@ impl MainWindow {
         self.layout().search.set_text("");
         self.show_state();
         if was_on_screen {
+            self.return_to_scroll(&self.directory());
             self.reload();
         }
     }
@@ -375,9 +383,11 @@ impl MainWindow {
             .iter()
             .map(|entry| (entry.directory(), entry.name()))
             .collect();
-        results
-            .files
-            .remove(|entry| gone.contains(&(entry.directory(), entry.name())));
+        self.layout().files.keep_keyboard(|| {
+            results
+                .files
+                .remove(|entry| gone.contains(&(entry.directory(), entry.name())));
+        });
         self.show_chip();
         self.show_message();
     }
@@ -390,15 +400,17 @@ impl MainWindow {
             return;
         };
         let mut follower = Follower::new(moves);
-        results
-            .files
-            .remove(|entry| follower.place_of(entry) == Place::Gone);
-        results
-            .files
-            .replace_where(|entry| match follower.place_of(entry) {
-                Place::At(path) => Some(entry.moved_to(&path)),
-                Place::Same | Place::Gone => None,
-            });
+        self.layout().files.keep_keyboard(|| {
+            results
+                .files
+                .remove(|entry| follower.place_of(entry) == Place::Gone);
+            results
+                .files
+                .replace_where(|entry| match follower.place_of(entry) {
+                    Place::At(path) => Some(entry.moved_to(&path)),
+                    Place::Same | Place::Gone => None,
+                });
+        });
         self.show_chip();
         self.show_message();
     }
@@ -406,7 +418,7 @@ impl MainWindow {
     /// Ctrl+F: у поле пошуку, а з нього — у вікно пошуку в колекції.
     pub(super) fn focus_search(&self) {
         let search = self.layout().search.input();
-        if self.is_focus_in(search) && self.collection().is_some() {
+        if has_keyboard(search) && self.collection().is_some() {
             self.layout().files.grab_focus();
             self.spawn(async |window| window.open_search(None).await);
         } else {
@@ -419,6 +431,6 @@ impl MainWindow {
         if self.is_searching() {
             self.spawn(async |window| window.close_search().await);
         }
-        self.shown_files().unselect_all();
+        self.layout().files.unselect();
     }
 }

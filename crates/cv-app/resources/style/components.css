@@ -786,8 +786,9 @@ gridview.tiles > child box {
   padding: var(--space-4) var(--space-4) 0;
 }
 
+/* Праворуч більше: там смуга прокрутки. */
 .type-ahead {
-  margin: var(--space-3);
+  margin: 0 var(--space-6) var(--space-3) 0;
 }
 
 .tile,

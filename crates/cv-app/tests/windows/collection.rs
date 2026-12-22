@@ -10,7 +10,7 @@ use gtk::gdk;
 use gtk::glib;
 use gtk::prelude::*;
 
-use crate::screen::{all, button, find, has_tooltip, key, pause, settle, wait_until};
+use crate::screen::{all, button, find, has_tooltip, key, pause, settle, wait_until, with_tooltip};
 use crate::shown::{Field, Shown, create, settings};
 
 /// Зображення, на якому кожен стовпчик має свою яскравість: різні візерунки — різні хеші.
@@ -233,7 +233,7 @@ fn what_goes_on_while_a_collection_closes_does_not_outlive_it() {
 fn tags_are_written_into_names() {
     let shown = Shown::new(&["photos/a {#sea #sun}.txt", "photos/b.txt", "photos/c.txt"]);
     shown.open_collection("photos");
-    shown.click(&[], "a {#sea #sun}.txt");
+    shown.click(&[], "a.txt");
     shown.click(&[key::CTRL], "b.txt");
     shown.screen.press_with(&[key::CTRL], u32::from('t'));
     let tags: TagField = find(&dialog(&shown, "Select tags"));
@@ -413,6 +413,7 @@ fn the_search_window_opens_from_the_search_field_and_follows_the_folder() {
     shown.screen.press(key::ENTER);
     shown.wait_found("Searching finished");
     assert_eq!(shown.names(), "cat.txt cat 2.txt");
+    assert!(shown.has_keyboard_in_files());
     shown.screen.focus(shown.window.upcast_ref());
     shown.command("close-search");
     shown.wait_folder("photos");
@@ -431,8 +432,11 @@ fn the_search_window_opens_from_the_search_field_and_follows_the_folder() {
     // Повзунки й перемикачі наступного вікна — як у цьому.
     shown.screen.click(&scope.buttons()[1]);
     assert!(wait_until(|| scope.selected() == 1));
+    with_tooltip(&shown.window, "Sort by").grab_focus();
+    assert!(!shown.has_keyboard_in_files());
     shown.screen.press(key::ESCAPE);
     assert!(wait_until(|| shown.find_dialog().is_none()));
+    assert!(shown.has_keyboard_in_files());
     shown.command("close-search");
     shown.wait_folder("photos/sub");
     shown.command("focus-search");

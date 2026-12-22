@@ -20,6 +20,7 @@ use gtk::{gio, glib};
 use super::{FAILED_UNEXPECTEDLY, MainWindow};
 use crate::dialogs::{self, InputRequest};
 use crate::files::Entry;
+use crate::widgets::has_keyboard;
 
 /// Назва архіву з кількох файлів.
 const ARCHIVE_NAME: &str = "Archive";
@@ -71,8 +72,18 @@ impl MainWindow {
             }
             return;
         }
-        let launcher = gtk::FileLauncher::new(Some(&gio::File::for_path(path)));
-        if let Err(error) = launcher.launch_future(Some(self)).await
+        let file_to_open = gio::File::for_path(path);
+        // Сам `gtk::FileLauncher` віддає файл порталу системи, а той щоразу питає, чим відкрити,
+        // навіть коли типова програма є.
+        let context = WidgetExt::display(self).app_launch_context();
+        let uri = file_to_open.uri();
+        let mut opened = gio::AppInfo::launch_default_for_uri_future(&uri, Some(&context)).await;
+        if matches!(&opened, Err(error) if error.matches(gio::IOErrorEnum::NotSupported)) {
+            // Для таких файлів програми немає: хай людина вибере.
+            let launcher = gtk::FileLauncher::new(Some(&file_to_open));
+            opened = launcher.launch_future(Some(self)).await;
+        }
+        if let Err(error) = opened
             && !error.matches(gtk::DialogError::Dismissed)
         {
             let text = format!("Could not open \"{}\": {error}", path::file_name(file));
@@ -415,7 +426,7 @@ impl MainWindow {
                 if gtk::prelude::GtkWindowExt::focus(window).is_none() {
                     return;
                 }
-                let is_inside = window.is_focus_in(&input);
+                let is_inside = has_keyboard(&input);
                 if was_inside.replace(is_inside) && !is_inside {
                     leave(window);
                 }

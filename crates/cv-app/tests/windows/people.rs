@@ -19,8 +19,8 @@ use gtk::{gdk, glib};
 use rusqlite::Connection;
 
 use crate::screen::{
-    all, button, choose, descendants, dialog_of, find, key, menu_items, open_menu, pause, popovers,
-    settle, wait_until, with_class, with_tooltip,
+    all, button, choose, descendants, dialog_of, find, key, menu_item, menu_items, open_menu,
+    pause, popovers, settle, text_of, wait_until, with_class, with_tooltip,
 };
 use crate::shown::{Shown, create};
 
@@ -209,11 +209,6 @@ fn people_window() -> Option<gtk::Window> {
     let windows = gtk::Window::list_toplevels().into_iter();
     let mut windows = windows.filter_map(|window| window.downcast::<gtk::Window>().ok());
     windows.find(|window| window.title().is_some_and(|title| title == "People"))
-}
-
-fn text_of(widget: &gtk::Widget, class: &str) -> String {
-    let text = with_class(widget, class).downcast::<gtk::Inscription>();
-    text.unwrap().text().unwrap_or_default().into()
 }
 
 impl Opened<'_> {
@@ -845,6 +840,36 @@ fn faces_are_removed_moved_to_a_new_person_and_become_the_cover() {
     opened.choose("Not Ann");
     opened.wait_persons(&["Ann 2 photos", "Cid 1 photo", "Not in any group 1 photo"]);
     assert_eq!(ann.len(), 4);
+}
+
+#[gtk::test]
+fn a_press_outside_closes_the_menu_even_after_its_submenu() {
+    let people = People::new();
+    people.photos_of("ann", 1, 3);
+    people.group();
+    people.name_first("Ann");
+    let opened = people.open();
+    opened.wait_persons(&["Ann 3 photos"]);
+    opened.click(&[], 0);
+    opened.wait_face_count(3);
+    let screen = &people.0.screen;
+    for button in [1, 3] {
+        let face = opened.faces()[0].clone();
+        opened.menu(&face);
+        screen.point_at(&menu_item(&opened.window, "Move to"));
+        assert!(wait_until(|| popovers(&opened.window).len() == 2));
+        screen.point_at(&menu_item(&opened.window, "Show in folder"));
+        assert!(wait_until(|| popovers(&opened.window).len() == 1));
+
+        screen.click_with(&[], button, &opened.name_field());
+        assert!(wait_until(|| popovers(&opened.window).is_empty()));
+        // Вікно знову слухає миші.
+        let photos = opened.face_photos();
+        let last = photos.split(' ').next_back().unwrap();
+        settle(&opened.window);
+        screen.click(&opened.faces()[2]);
+        assert!(wait_until(|| opened.selected_faces() == [last]));
+    }
 }
 
 #[gtk::test]

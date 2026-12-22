@@ -123,7 +123,7 @@ impl Layout {
             column.append(part);
         }
         root.set_child(Some(&column));
-        let drop_hint = floating_hint("");
+        let drop_hint = floating_hint("", gtk::Align::Center);
         drop_hint.set_visible(false);
         root.add_overlay(&drop_hint);
 

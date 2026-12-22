@@ -37,14 +37,10 @@ impl MainWindow {
                 let text = search.text();
                 if !text.trim().is_empty() {
                     window.search_name(text.trim());
-                    window.layout().files.grab_focus();
                 }
             }
         ));
-        self.connect_escape(search, |window| {
-            window.layout().files.grab_focus();
-            window.escape();
-        });
+        self.connect_escape(search, Self::escape);
 
         layout.chip.connect_closure(
             "show-results",
@@ -52,10 +48,7 @@ impl MainWindow {
             glib::closure_local!(
                 #[weak(rename_to = window)]
                 self,
-                move |_: SearchChip| {
-                    window.show_search();
-                    window.layout().files.grab_focus();
-                }
+                move |_: SearchChip| window.show_search()
             ),
         );
         layout.chip.connect_closure(
@@ -64,7 +57,10 @@ impl MainWindow {
             glib::closure_local!(
                 #[weak(rename_to = window)]
                 self,
-                move |_: SearchChip| window.forget_search()
+                move |_: SearchChip| {
+                    window.forget_search();
+                    window.layout().files.grab_focus();
+                }
             ),
         );
     }

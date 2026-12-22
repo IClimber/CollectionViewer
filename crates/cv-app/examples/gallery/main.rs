@@ -499,9 +499,12 @@ fn hints() -> gtk::Box {
     let hints = row();
     hints.append(&captioned(
         "Drop hint",
-        &floating_hint("Move to “Pictures”"),
+        &floating_hint("Move to “Pictures”", gtk::Align::Start),
     ));
-    hints.append(&captioned("Type-ahead", &floating_hint("img_20")));
+    hints.append(&captioned(
+        "Type-ahead",
+        &floating_hint("img_20", gtk::Align::Start),
+    ));
     page.append(&hints);
     page
 }

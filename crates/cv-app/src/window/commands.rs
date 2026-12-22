@@ -343,9 +343,7 @@ const COMMANDS: &[Command] = &[
         keys: &["<Control><Shift>l"],
         scope: Scope::Files,
         needs: &[],
-        run: |window| {
-            window.shown_files().unselect_all();
-        },
+        run: |window| window.layout().files.unselect(),
     },
     Command {
         name: "invert-selection",
