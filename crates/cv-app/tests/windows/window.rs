@@ -122,7 +122,7 @@ fn a_path_being_typed_stays_until_the_keyboard_leaves_it() {
 
 #[gtk::test]
 fn a_new_name_stays_while_its_menu_is_open() {
-    let shown = Shown::new(&["a.txt"]);
+    let shown = Shown::new(&["a.txt", "b.txt"]);
     shown.click(&[], "a.txt");
     shown.screen.press(key::F2);
     let name = shown.field(Field::NewName);
@@ -131,7 +131,8 @@ fn a_new_name_stays_while_its_menu_is_open() {
     assert!(name.is_mapped());
     shown.screen.press(key::ESCAPE);
     assert!(wait_until(|| shown.find_popover().is_none()));
-    shown.click(&[], "a.txt");
+    // Не на той самий файл: два швидкі натискання відкрили б його.
+    shown.click(&[], "b.txt");
     assert!(!name.is_mapped());
 }
 
