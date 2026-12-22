@@ -66,9 +66,12 @@ struct Command {
 impl Command {
     /// Чи команда має зміст не завжди: тоді й у меню її немає.
     fn is_only_sometimes(&self) -> bool {
-        self.needs
-            .iter()
-            .any(|need| matches!(need, Need::File | Need::Archive | Need::Collection))
+        self.needs.iter().any(|need| {
+            matches!(
+                need,
+                Need::File | Need::Archive | Need::Collection | Need::NoCollection
+            )
+        })
     }
 }
 
@@ -464,7 +467,7 @@ const COMMANDS: &[Command] = &[
     Command {
         name: "settings",
         tip: "Settings",
-        keys: &[],
+        keys: &["<Control><Alt>s"],
         scope: Scope::Window,
         needs: &[],
         run: |window| window.spawn(async |window| window.edit_settings().await),

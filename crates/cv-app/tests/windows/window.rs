@@ -15,8 +15,8 @@ use gtk::prelude::*;
 use gtk::{gio, glib};
 
 use crate::screen::{
-    all, choose, descendants, drawn, find, has_tooltip, key, menu_item, menu_items, open_menu,
-    pause, popovers, says, settle, wait_until, with_class, with_tooltip,
+    all, choose, descendants, dialog_of, drawn, find, has_tooltip, key, menu_item, menu_items,
+    open_menu, pause, popovers, says, settle, wait_until, with_class, with_tooltip,
 };
 use crate::shown::{Field, Shown, create, settings};
 
@@ -1707,6 +1707,37 @@ fn a_switch_that_would_change_nothing_on_the_screen_is_disabled() {
     assert_eq!(enabled(), [false, true]);
     shown.search("a");
     assert_eq!(enabled(), [false, false]);
+}
+
+#[gtk::test]
+fn special_folders_are_not_in_the_menu_of_an_open_collection() {
+    let shown = Shown::new(&["root/a.txt"]);
+    let more = || {
+        shown.screen.click(&with_tooltip(&shown.window, "More"));
+        let items = menu_items(&open_menu(&shown.window));
+        shown.screen.press(key::ESCAPE);
+        settle(&shown.window);
+        items
+    };
+    let outside = more();
+    assert!(outside.iter().any(|item| item == "Show special folders"));
+    shown.open_collection("root");
+    let inside = more();
+    let others = outside
+        .iter()
+        .filter(|item| *item != "Show special folders");
+    assert!(inside.iter().eq(others), "{inside:?}");
+}
+
+#[gtk::test]
+fn ctrl_alt_s_opens_the_settings() {
+    let shown = Shown::new(&["a.txt"]);
+    let held = [key::CTRL, key::ALT];
+    shown.screen.press_with(&held, u32::from('s'));
+    assert!(wait_until(|| dialog_of(&shown.window).is_some()));
+    let dialog = dialog_of(&shown.window).unwrap();
+    assert_eq!(dialog.title().as_deref(), Some("Settings"));
+    dialog.close();
 }
 
 #[gtk::test]
