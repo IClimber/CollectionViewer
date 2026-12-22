@@ -21,6 +21,7 @@ fn platform() -> PlatformDefaults {
 /// програма бере типове значення, тож цей файл перевіряється окремо.
 const UNNAMED_NUMBER: &str = "35-enum-out-of-range.input";
 
+/// Значення одного налаштування з очікуваних, щоб порівнювати поле за полем.
 fn expected(current: &Value, key: &str) -> Value {
     current.get(key).cloned().expect(key)
 }
