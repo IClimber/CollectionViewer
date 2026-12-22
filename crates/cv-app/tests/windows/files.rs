@@ -305,9 +305,12 @@ fn details_are_read_only_for_what_is_shown() {
             .filter(|entry| entry.known_details().is_some())
             .count()
     };
-    assert!(wait_until(|| known() > 10));
+    // Читаються паралельно, тож перший не конче приходить першим.
+    assert!(wait_until(|| {
+        let first = shown.model.entry(0).unwrap();
+        known() > 10 && first.known_details().is_some()
+    }));
     assert!(known() < 250, "{}", known());
-    assert!(shown.model.entry(0).unwrap().known_details().is_some());
 }
 
 #[gtk::test]
