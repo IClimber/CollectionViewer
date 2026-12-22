@@ -302,6 +302,14 @@ mod imp {
             true
         }
 
+        /// Набране стає вибраним, якщо щось набрано.
+        pub(super) fn accept_typed(&self) {
+            let typed = self.text.text();
+            if !typed.trim().is_empty() {
+                self.add(&typed);
+            }
+        }
+
         fn add(&self, tag: &str) {
             let added = self.tags.borrow_mut().add(tag);
             if added {
@@ -399,6 +407,11 @@ impl TagField {
     pub fn chosen(&self) -> Vec<String> {
         let tags = self.imp().tags.borrow();
         tags.chosen().map(ToOwned::to_owned).collect()
+    }
+
+    /// Набране, але ще не підтверджене, теж стає вибраним: кнопку діалогу натискають і одразу.
+    pub fn accept_typed(&self) {
+        self.imp().accept_typed();
     }
 
     /// Вибирає рівно ці теги. Сигналу немає: змінив не користувач.

@@ -84,7 +84,11 @@ mod imp {
         }
     }
 
-    impl WidgetImpl for SliderField {}
+    impl WidgetImpl for SliderField {
+        fn grab_focus(&self) -> bool {
+            self.scale.grab_focus()
+        }
+    }
     impl BoxImpl for SliderField {}
 
     impl SliderField {

@@ -17,7 +17,7 @@ use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 
 use super::{FAILED_UNEXPECTEDLY, MainWindow};
-use crate::dialogs;
+use crate::dialogs::{self, Meanwhile};
 use crate::files::Entry;
 
 /// Те, що має робота у своєму потоці.
@@ -31,9 +31,21 @@ pub(super) struct Job {
     size_unit_limit: u64,
 }
 
+/// Яка це робота для вікна.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Kind {
+    /// Поруч із нею працюють далі.
+    Ordinary,
+    /// Те саме, але мініатюри й обличчя рахує щонайбільше одна: друга лише заважала б.
+    Scan,
+    /// На неї чекають, і другої такої не буває.
+    Exclusive,
+}
+
 /// Робота, яка зараз іде.
 #[derive(Debug)]
 pub(super) struct Working {
+    kind: Kind,
     cancel: Arc<Cancel>,
     /// Закривається, коли робота скінчилася.
     finished: mpsc::Receiver<()>,
@@ -169,7 +181,7 @@ impl MainWindow {
             host: Arc::clone(self.host()),
             cancel: Arc::new(Cancel::new()),
             progress: Arc::new(Progress::new()),
-            undo: Arc::clone(&self.imp().undo),
+            undo: Arc::clone(&self.imp().undo.borrow()),
             moves: Arc::default(),
             size_unit_limit: self.size_unit_limit(),
         }
@@ -183,17 +195,38 @@ impl MainWindow {
         title: &str,
         work: impl FnOnce(&Job) -> T + Send + 'static,
     ) -> Option<T> {
+        self.run_as(Kind::Ordinary, title, work).await
+    }
+
+    /// Те саме для роботи не зовсім звичайної. `None` — ще й тоді, коли така вже йде.
+    pub(super) async fn run_as<T: Send + 'static>(
+        &self,
+        kind: Kind,
+        title: &str,
+        work: impl FnOnce(&Job) -> T + Send + 'static,
+    ) -> Option<T> {
+        if kind != Kind::Ordinary && self.is_running(kind) {
+            return None;
+        }
         let job = self.job();
         let (progress, cancel) = (Arc::clone(&job.progress), Arc::clone(&job.cancel));
         let moves = Arc::clone(&job.moves);
         let (is_working, finished) = mpsc::channel::<()>();
         self.imp().working.borrow_mut().push(Working {
+            kind,
             cancel: Arc::clone(&cancel),
             finished,
         });
+        self.update_commands();
+        let meanwhile = if kind == Kind::Exclusive {
+            Meanwhile::Wait
+        } else {
+            Meanwhile::Work
+        };
         let result = dialogs::with_progress(
             self.upcast_ref(),
             title,
+            meanwhile,
             &progress,
             &cancel,
             gio::spawn_blocking(move || {
@@ -206,11 +239,34 @@ impl MainWindow {
             .working
             .borrow_mut()
             .retain(|other| !Arc::ptr_eq(&other.cancel, &cancel));
+        self.update_commands();
         self.follow_moves(&lock(&moves));
+        self.check_journal().await;
         if result.is_err() {
             self.show_error(FAILED_UNEXPECTEDLY).await;
         }
         result.ok()
+    }
+
+    /// Чи йде зараз така робота.
+    pub(super) fn is_running(&self, kind: Kind) -> bool {
+        let working = self.imp().working.borrow();
+        working.iter().any(|work| work.kind == kind)
+    }
+
+    /// Скасовує таку роботу, якщо вона йде.
+    pub(super) fn cancel_running(&self, kind: Kind) {
+        for work in &*self.imp().working.borrow() {
+            if work.kind == kind {
+                work.cancel.cancel();
+            }
+        }
+    }
+
+    /// Забуває зроблене: Undo його вже не скасує. Робота, що ще йде, теж допише себе лише в
+    /// забуту історію.
+    pub(super) fn forget_operations(&self) {
+        self.imp().undo.take();
     }
 
     /// Скасовує всю роботу й чекає, доки вона прибере за собою, але не довше, ніж до `deadline`.

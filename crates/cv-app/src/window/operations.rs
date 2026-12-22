@@ -243,7 +243,7 @@ impl MainWindow {
         }
     }
 
-    /// Дає файлам нові назви й лишає їх виділеними, у теці чи серед знайденого.
+    /// Дає файлам нові назви й лишає їх виділеними. Дехто міг лишитися зі своєю.
     pub(super) async fn rename(&self, title: &str, names: Vec<(String, String)>) -> bool {
         let renamed: HashSet<String> = names.iter().map(|(_, name)| name.clone()).collect();
         let directory = self.directory();

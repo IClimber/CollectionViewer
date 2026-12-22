@@ -2,12 +2,15 @@
 //!
 //! Усе в одній таблиці: з неї беруться і дії для кнопок та меню, і клавіші, і підказки.
 
+use cv_collection::media::FindFaces;
 use cv_core::settings::SortBy;
 use cv_fileops::archive;
 use gtk::prelude::*;
 use gtk::{gio, glib};
 
 use super::MainWindow;
+use super::work::Kind;
+use crate::files::Pictures;
 
 /// Де діють клавіші команди.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,6 +40,14 @@ enum Need {
     WayForward,
     /// У буфері обміну скопійовані файли.
     CopiedFiles,
+    /// Відкрита колекція.
+    Collection,
+    /// Колекції не відкрито.
+    NoCollection,
+    /// У колекції виділено зображення чи відео.
+    Media,
+    /// Такої роботи зараз немає.
+    Not(Kind),
 }
 
 struct Command {
@@ -50,11 +61,11 @@ struct Command {
 }
 
 impl Command {
-    /// Чи команда має зміст лише для деяких файлів: для решти її в меню немає.
-    fn is_only_for_some_files(&self) -> bool {
+    /// Чи команда має зміст не завжди: тоді й у меню її немає.
+    fn is_only_sometimes(&self) -> bool {
         self.needs
             .iter()
-            .any(|need| matches!(need, Need::File | Need::Archive))
+            .any(|need| matches!(need, Need::File | Need::Archive | Need::Collection))
     }
 }
 
@@ -106,6 +117,89 @@ const COMMANDS: &[Command] = &[
         scope: Scope::Window,
         needs: &[Need::Folder],
         run: |window| window.spawn(async |window| window.open_terminal().await),
+    },
+    Command {
+        name: "open-collection",
+        tip: "Open collection",
+        keys: &["<Control>o"],
+        scope: Scope::Window,
+        needs: &[Need::NoCollection, Need::Not(Kind::Exclusive)],
+        run: |window| window.spawn(async |window| window.choose_collection().await),
+    },
+    Command {
+        name: "close-collection",
+        tip: "Close collection",
+        keys: &["<Alt>q"],
+        scope: Scope::Window,
+        needs: &[Need::Collection],
+        run: |window| window.spawn(async |window| window.close_collection().await),
+    },
+    Command {
+        name: "sync",
+        tip: "Synchronize with the disk",
+        keys: &["<Control>r"],
+        scope: Scope::Window,
+        needs: &[Need::Collection, Need::Folder, Need::Not(Kind::Exclusive)],
+        run: |window| window.spawn(async |window| window.sync().await),
+    },
+    Command {
+        name: "generate",
+        tip: "Generate thumbnails and hashes (current folder and subfolders)",
+        keys: &[],
+        scope: Scope::Window,
+        needs: &[Need::Collection, Need::Folder, Need::Not(Kind::Scan)],
+        run: |window| window.spawn(async |window| window.scan(FindFaces::Nowhere).await),
+    },
+    Command {
+        name: "generate-with-faces",
+        tip: "",
+        keys: &[],
+        scope: Scope::Window,
+        needs: &[Need::Collection, Need::Folder, Need::Not(Kind::Scan)],
+        run: |window| window.spawn(async |window| window.scan(FindFaces::WhereMissing).await),
+    },
+    Command {
+        name: "find-faces-again",
+        tip: "",
+        keys: &[],
+        scope: Scope::Window,
+        needs: &[Need::Collection, Need::Folder, Need::Not(Kind::Scan)],
+        run: |window| window.spawn(async |window| window.scan(FindFaces::Everywhere).await),
+    },
+    Command {
+        name: "find-duplicates",
+        tip: "Find duplicates in the collection",
+        keys: &[],
+        scope: Scope::Window,
+        needs: &[Need::Collection],
+        run: |window| window.spawn(async |window| window.find_duplicates().await),
+    },
+    Command {
+        name: "show-tags",
+        tip: "Show tags in names",
+        keys: &[],
+        scope: Scope::Window,
+        needs: &[Need::Collection],
+        run: MainWindow::toggle_tags,
+    },
+    Command {
+        name: "edit-tags",
+        tip: "Add tags",
+        keys: &["<Control>t"],
+        scope: Scope::Files,
+        needs: &[Need::Collection, Need::Selection],
+        run: |window| window.spawn(async |window| window.edit_tags().await),
+    },
+    Command {
+        name: "find-similar",
+        tip: "Find duplicates",
+        keys: &[],
+        scope: Scope::Files,
+        needs: &[Need::Collection, Need::Media],
+        run: |window| {
+            let sample = window.main_path();
+            window.spawn(async move |window| window.open_search(Some(sample)).await);
+        },
     },
     Command {
         name: "new-file",
@@ -371,7 +465,7 @@ pub(super) fn menu_item(name: &str) -> gio::MenuItem {
     if let Some(keys) = command.and_then(|command| command.keys.first()) {
         item.set_attribute_value("accel", Some(&keys.to_variant()));
     }
-    if command.is_some_and(Command::is_only_for_some_files) {
+    if command.is_some_and(Command::is_only_sometimes) {
         item.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
     }
     item
@@ -451,6 +545,12 @@ impl MainWindow {
             Need::WayBack => self.can_go_back(),
             Need::WayForward => self.can_go_forward(),
             Need::CopiedFiles => self.can_paste_link(),
+            Need::Collection => self.collection().is_some(),
+            Need::NoCollection => self.collection().is_none(),
+            Need::Media => self
+                .main_selected()
+                .is_some_and(|entry| Pictures::has_thumbnail(&entry)),
+            Need::Not(kind) => !self.is_running(kind),
         }
     }
 

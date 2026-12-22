@@ -2,10 +2,13 @@
 
 #![allow(clippy::unwrap_used, missing_docs)]
 
+mod collection;
 mod dialogs;
 mod files;
 mod model;
 mod screen;
+mod search;
+mod shown;
 mod style;
 mod widgets;
 mod window;

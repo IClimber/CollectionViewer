@@ -31,6 +31,7 @@ impl MainWindow {
             &["select-all", "select-none", "invert-selection"],
             &["settings"],
         ])));
+        layout.more_scans().connect_clicked(show_scans);
         for (button, direction) in [
             (&layout.back_history, Direction::Back),
             (&layout.forward_history, Direction::Forward),
@@ -90,6 +91,7 @@ impl MainWindow {
                 &["archive", "extract"],
                 &["copy-path", "cut", "copy", "create-shortcut"],
                 &["trash", "delete", "rename"],
+                &["edit-tags", "find-similar"],
                 &["properties"],
             ])
         } else {
@@ -174,4 +176,23 @@ fn show_popover(popover: &gtk::Popover, parent: &gtk::Widget) {
         ));
     });
     popover.popup();
+}
+
+/// Решта способів створити мініатюри: короткі назви, бо де саме, каже кнопка.
+fn show_scans(button: &gtk::Button) {
+    let menu = gio::Menu::new();
+    for group in [
+        &[
+            ("generate", "Thumbnails and hashes"),
+            ("generate-with-faces", "Thumbnails, hashes and faces"),
+        ][..],
+        &[("find-faces-again", "Find faces again")],
+    ] {
+        let section = gio::Menu::new();
+        for (command, name) in group {
+            section.append(Some(name), Some(&format!("win.{command}")));
+        }
+        menu.append_section(None, &section);
+    }
+    popup(&menu, button, None);
 }

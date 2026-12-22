@@ -2,5 +2,6 @@
 
 pub mod check;
 pub mod generate;
+pub mod retag;
 pub mod sort;
 pub mod tags;

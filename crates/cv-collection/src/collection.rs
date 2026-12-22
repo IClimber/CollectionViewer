@@ -182,7 +182,11 @@ impl Collection {
 
     /// Шлях теки в індексі; тека-посилання — це тека, до якої воно веде. Посилання за межі
     /// колекції лишається собою: в індексі під ним нічого немає.
-    pub(crate) fn folder(&self, directory: &str) -> Result<String> {
+    ///
+    /// # Errors
+    ///
+    /// Тека не в колекції.
+    pub fn folder(&self, directory: &str) -> Result<String> {
         self.place
             .relative(&self.place.real_path(directory))
             .ok_or_else(|| Error::Outside(directory.to_owned()))

@@ -65,9 +65,10 @@ fn content_type(path: &str) -> Option<glib::GString> {
         .content_type()
 }
 
-fn decode(thumbnail: Vec<u8>) -> Option<gdk::Texture> {
-    gdk::Texture::from_bytes(&glib::Bytes::from_owned(thumbnail))
-        .inspect_err(|error| log::warn!("Failed to decode a thumbnail: {error}"))
+/// Розкодовує файл зображення; довге, тож не для головного потоку.
+pub(crate) fn decode(image: Vec<u8>) -> Option<gdk::Texture> {
+    gdk::Texture::from_bytes(&glib::Bytes::from_owned(image))
+        .inspect_err(|error| log::warn!("Failed to decode an image: {error}"))
         .ok()
 }
 

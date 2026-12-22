@@ -18,6 +18,15 @@ pub const SHOW_DELAY: Duration = Duration::from_millis(750);
 /// Як часто діалог дивиться, що зроблено.
 const REFRESH: Duration = Duration::from_millis(50);
 
+/// Що можна робити у вікні, доки триває операція.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Meanwhile {
+    /// Працювати далі.
+    Work,
+    /// Лише чекати на неї.
+    Wait,
+}
+
 /// Чекає на операцію, а якщо вона триває довго, показує її поступ із кнопкою Cancel.
 ///
 /// Закрите вікно, це чи головне, теж скасовує операцію. Результат повертає сама операція:
@@ -25,6 +34,7 @@ const REFRESH: Duration = Duration::from_millis(50);
 pub async fn with_progress<T>(
     parent: &gtk::Window,
     title: &str,
+    meanwhile: Meanwhile,
     progress: &Arc<Progress>,
     cancel: &Arc<Cancel>,
     operation: impl Future<Output = T>,
@@ -34,7 +44,7 @@ pub async fn with_progress<T>(
         cancel,
         move |_| cancel.cancel()
     ));
-    let result = watch(parent, title, progress, cancel, operation).await;
+    let result = watch(parent, title, meanwhile, progress, cancel, operation).await;
     parent.disconnect(owner_closed);
     result
 }
@@ -42,6 +52,7 @@ pub async fn with_progress<T>(
 async fn watch<T>(
     parent: &gtk::Window,
     title: &str,
+    meanwhile: Meanwhile,
     progress: &Arc<Progress>,
     cancel: &Arc<Cancel>,
     operation: impl Future<Output = T>,
@@ -54,6 +65,7 @@ async fn watch<T>(
         return operation.await;
     }
     let window = window(parent, title, Arc::clone(progress), Arc::clone(cancel));
+    window.set_modal(meanwhile == Meanwhile::Wait);
     window.present();
     let result = operation.await;
     window.destroy();

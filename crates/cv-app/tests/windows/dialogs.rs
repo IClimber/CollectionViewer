@@ -4,7 +4,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use cv_app::dialogs::{self, InputRequest, SHOW_DELAY};
+use cv_app::dialogs::{self, InputRequest, Meanwhile, SHOW_DELAY};
 use cv_app::widgets::{Choice, label};
 use cv_core::cancel::Cancel;
 use cv_core::name::check::InputCheck;
@@ -269,10 +269,17 @@ fn long_message_is_scrolled() {
 fn quick_operation_shows_no_progress() {
     let asked = Asked::ask(|owner| async move {
         let (progress, cancel) = (Arc::new(Progress::default()), Arc::new(Cancel::default()));
-        dialogs::with_progress(&owner, "Pasting…", &progress, &cancel, async {
-            glib::timeout_future(SHOW_DELAY / 5).await;
-            7
-        })
+        dialogs::with_progress(
+            &owner,
+            "Pasting…",
+            Meanwhile::Work,
+            &progress,
+            &cancel,
+            async {
+                glib::timeout_future(SHOW_DELAY / 5).await;
+                7
+            },
+        )
         .await
     });
 
@@ -296,7 +303,15 @@ fn long_operation_shows_progress_and_is_cancelled() {
                 }
                 "stopped"
             };
-            dialogs::with_progress(&owner, "Pasting…", &progress, &cancel, stopped).await
+            dialogs::with_progress(
+                &owner,
+                "Pasting…",
+                Meanwhile::Work,
+                &progress,
+                &cancel,
+                stopped,
+            )
+            .await
         }
     });
     progress.report(Some(0.25), "/photos/1.jpg");
@@ -322,7 +337,15 @@ fn endless_operation() -> Asked<&'static str> {
             }
             "stopped"
         };
-        dialogs::with_progress(&owner, "Pasting…", &progress, &cancel, stopped).await
+        dialogs::with_progress(
+            &owner,
+            "Pasting…",
+            Meanwhile::Work,
+            &progress,
+            &cancel,
+            stopped,
+        )
+        .await
     })
 }
 

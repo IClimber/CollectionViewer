@@ -119,12 +119,6 @@ impl<T> History<T> {
         self.position = Position::At(self.items.len() - 1);
     }
 
-    /// Прибирає всі записи.
-    pub fn clear(&mut self) {
-        self.items.clear();
-        self.position = Position::Start;
-    }
-
     /// Прибирає запис під вказівником і віддає його.
     ///
     /// Вказівник стає на попередній запис. Якщо вказівник не на записі, не робить нічого.
@@ -233,14 +227,5 @@ mod tests {
         history.move_forward();
         assert_eq!(history.remove_current(), None);
         assert!(history.is_at_end());
-    }
-
-    #[test]
-    fn clearing_leaves_an_empty_chain() {
-        let mut history = filled();
-        history.clear();
-        assert!(history.is_at_start());
-        assert_eq!(history.next(), None);
-        assert_eq!(history.back().count(), 0);
     }
 }

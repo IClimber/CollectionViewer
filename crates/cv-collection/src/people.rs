@@ -243,6 +243,14 @@ impl Collection {
         self.read_current(read::persons)
     }
 
+    /// Id та імена всіх, хто має ім'я, за абеткою. Набагато швидше за [`Collection::persons`]:
+    /// облич для цього не читають.
+    pub fn named_persons(&self) -> Result<Vec<(i64, String)>> {
+        let mut persons = self.read_current(read::named_persons)?;
+        persons.sort_by_cached_key(|(id, name)| (name.to_lowercase(), *id));
+        Ok(persons)
+    }
+
     /// Обличчя, які нічиї; `None` — таких немає.
     pub fn ungrouped(&self) -> Result<Option<Ungrouped>> {
         self.read_current(read::ungrouped)

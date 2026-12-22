@@ -9,7 +9,7 @@ use gtk::{gdk, gio, glib};
 
 use super::MainWindow;
 use crate::dialogs;
-use crate::files::file_list;
+use crate::files::{copied_files, file_list, has_files, has_image};
 
 /// Так файлові менеджери GNOME й Cinnamon кажуть, чи файли вирізано, чи скопійовано: у першому
 /// рядку `cut` або `copy`, далі — адреси файлів.
@@ -20,34 +20,6 @@ enum Content {
     Files { paths: Vec<String>, is_cut: bool },
     Image(gdk::Texture),
     Text(String),
-}
-
-/// Чи є серед запропонованого файли.
-fn has_files(formats: &gdk::ContentFormats) -> bool {
-    formats.contains_type(gdk::FileList::static_type())
-        || formats.contain_mime_type("text/uri-list")
-}
-
-/// Чи є серед запропонованого зображення.
-pub(super) fn has_image(formats: &gdk::ContentFormats) -> bool {
-    formats.contains_type(gdk::Texture::static_type())
-        || formats
-            .mime_types()
-            .iter()
-            .any(|mime| mime.starts_with("image/"))
-}
-
-/// Шляхи прочитаних файлів; лише тих, які є на цьому комп'ютері.
-pub(super) fn paths_in(files: Result<glib::Value, glib::Error>) -> Vec<String> {
-    let files = files
-        .ok()
-        .and_then(|files| files.get::<gdk::FileList>().ok());
-    files
-        .map_or_default(|files| files.files())
-        .iter()
-        .filter_map(gio::prelude::FileExt::path)
-        .map(|path| path.to_string_lossy().into_owned())
-        .collect()
 }
 
 impl MainWindow {
@@ -81,10 +53,7 @@ impl MainWindow {
         let clipboard = self.clipboard();
         let formats = clipboard.formats();
         if has_files(&formats) {
-            let files = clipboard
-                .read_value_future(gdk::FileList::static_type(), glib::Priority::DEFAULT)
-                .await;
-            let paths = paths_in(files);
+            let paths = copied_files(&clipboard).await;
             if !paths.is_empty() {
                 let is_cut = self.is_clipboard_cut().await;
                 return Some(Content::Files { paths, is_cut });

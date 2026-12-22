@@ -307,9 +307,24 @@ impl FileModel {
                 .filter_map(|(position, entry)| Some((position, replace(entry)?)))
                 .collect()
         };
-        for (position, entry) in replaced {
-            Arc::make_mut(&mut self.imp().entries.borrow_mut())[position as usize] = entry;
-            self.items_changed(position, 1, 1);
+        let (Some((first, _)), Some((last, _))) = (replaced.first(), replaced.last()) else {
+            return;
+        };
+        let (first, last, count) = (*first, *last, replaced.len());
+        let positions: Vec<_> = replaced.iter().map(|(position, _)| *position).collect();
+        {
+            let mut entries = self.imp().entries.borrow_mut();
+            let entries = Arc::make_mut(&mut entries);
+            for (position, entry) in replaced {
+                entries[position as usize] = entry;
+            }
+        }
+        if count > MANY_PLACES {
+            self.items_changed(first, last - first + 1, last - first + 1);
+        } else {
+            for position in positions {
+                self.items_changed(position, 1, 1);
+            }
         }
     }
 

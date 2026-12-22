@@ -173,6 +173,10 @@ impl LinkView {
     /// Шлях так, як його видно з теки; поза справжньою текою — як є.
     #[must_use]
     pub fn show(&self, path: &str) -> String {
+        // Здебільшого тека — не посилання.
+        if self.path == self.real_path {
+            return path.to_owned();
+        }
         match path::relative_to(&self.real_path, path, WORKING_DIRECTORY).as_deref() {
             None => path.to_owned(),
             Some(".") => self.path.clone(),

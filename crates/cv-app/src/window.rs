@@ -2,6 +2,7 @@
 
 mod bars;
 mod clipboard;
+mod collection;
 mod commands;
 mod drag;
 mod layout;
@@ -65,6 +66,8 @@ mod imp {
     use super::search::Results;
     use super::sidebar::Places;
     use super::work::Working;
+    use crate::dialogs::DuplicateSearch;
+    use crate::dialogs::search::{SearchOptions, SearchWindow};
     use crate::files::listing::Order;
     use crate::files::{FileModel, Pictures};
 
@@ -76,7 +79,7 @@ mod imp {
         pub(super) settings: RefCell<Option<Settings>>,
         pub(super) settings_file: RefCell<Option<PathBuf>>,
         pub(super) host: Arc<Host>,
-        pub(super) undo: Arc<Mutex<UndoHistory>>,
+        pub(super) undo: RefCell<Arc<Mutex<UndoHistory>>>,
 
         /// Тека, яку показано (або яка лишилася під результатами пошуку).
         pub(super) directory: RefCell<String>,
@@ -99,6 +102,13 @@ mod imp {
         pub(super) results: RefCell<Option<Rc<Results>>>,
         /// Чи на екрані знайдене, а не тека.
         pub(super) is_searching: Cell<bool>,
+        /// Відкриті вікна, яким без колекції робити нічого.
+        pub(super) collection_windows: RefCell<Vec<gtk::Window>>,
+        /// Відкрите вікно пошуку.
+        pub(super) search_window: RefCell<Option<Rc<SearchWindow>>>,
+        /// З чим вікна пошуку й дублікатів були востаннє.
+        pub(super) search_options: Cell<Option<SearchOptions>>,
+        pub(super) duplicate_search: Cell<DuplicateSearch>,
 
         pub(super) can_paste_link: Cell<bool>,
         /// Скільки разів мінявся буфер обміну.
@@ -222,14 +232,19 @@ impl MainWindow {
         files.set_mode(settings.display_mode);
         files.set_sorting(settings.sorting_mode, settings.sort_reversed);
         files.set_look(Look {
-            with_tags: settings.show_tags_in_names || self.imp().host.collection().is_none(),
+            with_tags: settings.show_tags_in_names || self.collection().is_none(),
             size_unit_limit: self.size_unit_limit(),
         });
         self.layout().show_display_mode(settings.display_mode);
         self.layout().show_sorting(settings.sort_reversed);
         // Відкрита колекція займає все вікно.
-        let has_places = self.host().collection().is_none();
-        self.layout().sidebar_place.set_visible(has_places);
+        let collection = self.collection();
+        let layout = self.layout();
+        layout.sidebar_place.set_visible(collection.is_none());
+        layout.show_collection(collection.is_some(), settings.show_tags_in_names);
+        if let Some(collection) = collection {
+            collection.set_with_hidden(settings.sync_hidden_files);
+        }
         self.show_sort_menu();
         self.update_commands();
     }
@@ -265,25 +280,25 @@ impl MainWindow {
         dialogs::info(self.upcast_ref(), "Unexpected error", text).await;
     }
 
-    /// Показує помилки одним вікном: злиття великих тек може дати їх багато.
-    /// Про скасування користувач знає й сам.
+    /// Показує помилки операції. Про скасування користувач знає й сам.
     async fn show_errors(&self, errors: &[Error]) {
-        const MAX_SHOWN: usize = 10;
         let errors: Vec<_> = errors
             .iter()
             .filter(|error| !error.is_cancelled())
             .collect();
-        if errors.is_empty() {
-            return;
+        if !errors.is_empty() {
+            self.show_lines(errors.iter().map(ToString::to_string))
+                .await;
         }
-        let mut text = errors
-            .iter()
-            .take(MAX_SHOWN)
-            .map(ToString::to_string)
-            .collect::<Vec<_>>()
-            .join("\n");
-        if errors.len() > MAX_SHOWN {
-            let _ = write!(text, "\n…and {} more", errors.len() - MAX_SHOWN);
+    }
+
+    /// Показує помилки одним вікном: злиття великих тек може дати їх багато.
+    async fn show_lines(&self, lines: impl ExactSizeIterator<Item = String>) {
+        const MAX_SHOWN: usize = 10;
+        let count = lines.len();
+        let mut text = lines.take(MAX_SHOWN).collect::<Vec<_>>().join("\n");
+        if count > MAX_SHOWN {
+            let _ = write!(text, "\n…and {} more", count - MAX_SHOWN);
         }
         self.show_error(&text).await;
     }

@@ -508,6 +508,11 @@ fn a_taken_name_offers_a_merge_and_a_merge_keeps_its_target() {
         suggestions: 0,
     };
     assert_eq!(collection.persons().unwrap(), std::slice::from_ref(&merged));
+    // Групи без імені й людина, чиї обличчя забрала інша, сюди не потрапляють.
+    assert_eq!(
+        collection.named_persons().unwrap(),
+        [(first, "Олена".to_owned())]
+    );
     let automatic = "SELECT COUNT(*) FROM faces WHERE assigned_by = 0";
     assert_eq!(app.number(automatic, []), 0);
     app.group();

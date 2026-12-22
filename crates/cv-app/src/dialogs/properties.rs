@@ -17,6 +17,7 @@ use gtk::{gio, glib};
 use super::Dialog;
 use crate::files::entry::common_directory;
 use crate::files::{Entry, Pictures};
+use crate::text::{counted, grouped};
 use crate::widgets::form::{Form, card};
 use crate::widgets::{Picture, message, primary_button, stack};
 
@@ -241,15 +242,15 @@ fn count(
 
 /// `more` — позначка, що це ще не все.
 fn show_count(
-    counted: DirectorySize,
+    contents: DirectorySize,
     more: &str,
     unit_limit: u64,
     size: &gtk::Label,
     inside: &gtk::Label,
 ) {
-    size.set_label(&format!("{}{more}", size_text(counted.bytes, unit_limit)));
-    let files = counted_text(counted.files, "file");
-    let directories = counted_text(counted.directories, "folder");
+    size.set_label(&format!("{}{more}", size_text(contents.bytes, unit_limit)));
+    let files = counted(contents.files, "file");
+    let directories = counted(contents.directories, "folder");
     inside.set_label(&format!("{files}, {directories}{more}"));
 }
 
@@ -263,24 +264,6 @@ fn size_text(bytes: u64, unit_limit: u64) -> String {
     }
 }
 
-fn counted_text(count: u64, noun: &str) -> String {
-    let ending = if count == 1 { "" } else { "s" };
-    format!("{} {noun}{ending}", grouped(count))
-}
-
-/// Число з комами між тисячами.
-fn grouped(number: u64) -> String {
-    let digits = number.to_string();
-    let mut text = String::new();
-    for (index, digit) in digits.chars().enumerate() {
-        if index > 0 && (digits.len() - index).is_multiple_of(3) {
-            text.push(',');
-        }
-        text.push(digit);
-    }
-    text
-}
-
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
@@ -291,13 +274,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn thousands_are_separated() {
-        assert_eq!(grouped(0), "0");
-        assert_eq!(grouped(999), "999");
-        assert_eq!(grouped(4_509_715_660), "4,509,715,660");
+    fn a_size_is_shown_shortly_and_exactly() {
         assert_eq!(size_text(100, 4096), "100 B");
         assert_eq!(size_text(4_000_512, 4096), "3907 KiB (4,000,512 B)");
-        assert_eq!(counted_text(1, "file"), "1 file");
     }
 
     #[test]

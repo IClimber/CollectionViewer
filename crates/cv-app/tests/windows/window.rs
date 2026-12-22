@@ -3,280 +3,19 @@
 use std::cell::Cell;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
 use std::rc::Rc;
 use std::time::Duration;
 
-use cv_app::files::FileView;
 use cv_app::widgets::entry::{FileRow, FileTile};
-use cv_app::widgets::{Choice, Picture, SearchChip, StatusBar, TextField};
-use cv_app::window::{MainWindow, Startup};
-use cv_core::settings::{DisplayMode, PlatformDefaults, Settings, SortBy};
+use cv_app::widgets::{Choice, Picture, SearchChip, StatusBar};
+use cv_core::settings::{DisplayMode, Settings, SortBy};
 use gtk::gio::prelude::*;
 use gtk::prelude::*;
 
 use crate::screen::{
-    Screen, button, descendants, dialog_of, find, has_tooltip, key, pause, settle, wait_until,
-    with_class, with_tooltip,
+    all, descendants, find, has_tooltip, key, pause, settle, wait_until, with_class, with_tooltip,
 };
-
-/// Вікно, відкрите в тимчасовій теці.
-struct Shown {
-    screen: Rc<Screen>,
-    window: MainWindow,
-    folder: tempfile::TempDir,
-    /// Тека з файлом налаштувань.
-    own: tempfile::TempDir,
-}
-
-/// Поле вводу вікна за порядком згори вниз.
-#[derive(Clone, Copy)]
-enum Field {
-    Path = 0,
-    Search = 1,
-    NewName = 2,
-}
-
-fn settings() -> Settings {
-    let platform = PlatformDefaults {
-        new_directory_name: "New Folder".to_owned(),
-        notepad_app: String::new(),
-        notepad_app_args: String::new(),
-        terminal: String::new(),
-        terminal_args: String::new(),
-    };
-    Settings {
-        // Оновлює лише те, про що каже тест.
-        automatic_refresh: false,
-        show_special_folders: false,
-        ..Settings::defaults(&platform)
-    }
-}
-
-impl Shown {
-    /// Назви з `/` у кінці — теки.
-    fn new(names: &[&str]) -> Self {
-        Self::with(names, settings())
-    }
-
-    fn with(names: &[&str], settings: Settings) -> Self {
-        let (folder, own) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-        for name in names {
-            create(folder.path(), name);
-        }
-        let screen = Screen::get();
-        let window = MainWindow::new(Startup {
-            settings,
-            settings_file: Some(own.path().join("settings.json")),
-        })
-        .unwrap();
-        let shown = Self {
-            screen,
-            window,
-            folder,
-            own,
-        };
-        shown.window.start(&shown.path(""));
-        shown.screen.present(shown.window.upcast_ref());
-        shown.wait_folder("");
-        shown
-    }
-
-    /// Шлях у теці тесту; порожня назва — сама тека.
-    fn path(&self, name: &str) -> String {
-        let root = self.folder.path().to_str().unwrap();
-        if name.is_empty() {
-            root.to_owned()
-        } else {
-            format!("{root}/{name}")
-        }
-    }
-
-    fn exists(&self, name: &str) -> bool {
-        Path::new(&self.path(name)).exists()
-    }
-
-    /// Чекає, доки вікно покаже цю теку.
-    fn wait_folder(&self, name: &str) {
-        let path = self.path(name);
-        assert!(
-            wait_until(|| self.window.directory() == path && !self.window.is_searching()),
-            "тека не відкрилася: {path}, а відкрито {}",
-            self.window.directory()
-        );
-        settle(&self.window);
-    }
-
-    /// Назви на екрані через пробіл.
-    fn names(&self) -> String {
-        let files = self.window.shown_files();
-        (0..files.n_items())
-            .filter_map(|position| files.entry(position))
-            .map(|entry| entry.name().to_owned())
-            .collect::<Vec<_>>()
-            .join(" ")
-    }
-
-    fn wait_names(&self, names: &str) {
-        assert!(
-            wait_until(|| self.names() == names),
-            "очікувалося «{names}», а є «{}»",
-            self.names()
-        );
-        settle(&self.window);
-    }
-
-    fn selected(&self) -> String {
-        self.window
-            .shown_files()
-            .selected_entries()
-            .iter()
-            .map(|entry| entry.name().to_owned())
-            .collect::<Vec<_>>()
-            .join(" ")
-    }
-
-    fn wait_selected(&self, names: &str) {
-        assert!(
-            wait_until(|| self.selected() == names),
-            "очікувалося виділеним «{names}», а є «{}»",
-            self.selected()
-        );
-        settle(&self.window);
-    }
-
-    fn view(&self) -> FileView {
-        find(&self.window)
-    }
-
-    fn cell(&self, name: &str) -> gtk::Widget {
-        settle(&self.window);
-        descendants(self.view().upcast_ref())
-            .into_iter()
-            .filter(|widget| widget.is::<FileRow>() || widget.is::<FileTile>())
-            .find(|cell| cell.tooltip_text().is_some_and(|tip| tip == name))
-            .unwrap()
-    }
-
-    fn click(&self, held: &[u32], name: &str) {
-        self.screen.click_with(held, 1, &self.cell(name));
-    }
-
-    fn open(&self, name: &str) {
-        self.screen.click_times(&self.cell(name), 2);
-    }
-
-    fn field(&self, field: Field) -> TextField {
-        descendants(self.window.upcast_ref())
-            .into_iter()
-            .filter_map(|widget| widget.downcast().ok())
-            .nth(field as usize)
-            .unwrap()
-    }
-
-    fn type_into(&self, field: Field, text: &str) {
-        let field = self.field(field);
-        self.screen.click(&field);
-        field.set_text(text);
-        self.screen.press(key::ENTER);
-    }
-
-    fn search(&self, text: &str) {
-        self.type_into(Field::Search, text);
-        assert!(wait_until(
-            || self.field(Field::Path).text() == "Searching finished"
-        ));
-        settle(&self.window);
-    }
-
-    /// Написи рядка стану: скільки, що виділено, де.
-    fn status(&self) -> String {
-        settle(&self.window);
-        let bar: StatusBar = find(&self.window);
-        descendants(bar.upcast_ref())
-            .into_iter()
-            .filter(|widget| widget.parent().as_ref() == Some(bar.upcast_ref()))
-            .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
-            .filter(gtk::Label::is_visible)
-            .map(|label| label.label().to_string())
-            .collect::<Vec<_>>()
-            .join(" | ")
-    }
-
-    fn wait_status(&self, text: &str) {
-        assert!(
-            wait_until(|| self.status() == text),
-            "очікувалося «{text}», а є «{}»",
-            self.status()
-        );
-    }
-
-    fn command(&self, name: &str) {
-        settle(&self.window);
-        let action = self.window.lookup_action(name).unwrap();
-        assert!(action.is_enabled(), "команда {name} недоступна");
-        action.activate(None);
-    }
-
-    fn is_enabled(&self, name: &str) -> bool {
-        settle(&self.window);
-        self.window.lookup_action(name).unwrap().is_enabled()
-    }
-
-    /// Відкритий діалог.
-    fn dialog(&self) -> gtk::Window {
-        assert!(wait_until(|| self.find_dialog().is_some()), "діалогу немає");
-        let dialog = self.find_dialog().unwrap();
-        self.screen.focus(&dialog);
-        dialog
-    }
-
-    fn find_dialog(&self) -> Option<gtk::Window> {
-        dialog_of(&self.window)
-    }
-
-    /// Натискає кнопку діалогу й чекає, доки він закриється.
-    fn answer(&self, text: &str) {
-        self.screen.click(&button(&self.dialog(), text));
-        assert!(wait_until(|| self.find_dialog().is_none()));
-        self.screen.focus(self.window.upcast_ref());
-    }
-
-    fn dialog_text(&self) -> String {
-        let label: gtk::Label = find(&self.dialog());
-        label.label().into()
-    }
-
-    /// Скільки разів змінюються рядки списку, доки йде `action` і ще трохи після.
-    fn changes_during(&self, action: impl FnOnce()) -> u32 {
-        let changes = Rc::new(Cell::new(0));
-        let files = self.window.shown_files();
-        let handler = files.connect_items_changed({
-            let changes = Rc::clone(&changes);
-            move |_, _, _, _| changes.set(changes.get() + 1)
-        });
-        action();
-        pause(Duration::from_millis(200));
-        files.disconnect(handler);
-        changes.get()
-    }
-}
-
-impl Drop for Shown {
-    fn drop(&mut self) {
-        self.window.close();
-    }
-}
-
-fn create(root: &Path, name: &str) {
-    let path = root.join(name);
-    if name.ends_with('/') {
-        fs::create_dir_all(path).unwrap();
-    } else {
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(path, name).unwrap();
-    }
-}
+use crate::shown::{Field, Shown, create, settings};
 
 #[gtk::test]
 fn folders_open_by_double_click_and_history_goes_both_ways() {
@@ -372,10 +111,10 @@ fn a_path_being_typed_stays_until_the_keyboard_leaves_it() {
     other.destroy();
 
     shown.screen.click_with(&[], 3, &path);
-    assert!(wait_until(|| find_popover(&shown.window).is_some()));
+    assert!(wait_until(|| shown.find_popover().is_some()));
     assert_eq!(path.text(), "typed", "меню поля");
     shown.screen.press(key::ESCAPE);
-    assert!(wait_until(|| find_popover(&shown.window).is_none()));
+    assert!(wait_until(|| shown.find_popover().is_none()));
 
     shown.click(&[], "a.txt");
     assert_eq!(path.text(), shown.path(""));
@@ -388,10 +127,10 @@ fn a_new_name_stays_while_its_menu_is_open() {
     shown.screen.press(key::F2);
     let name = shown.field(Field::NewName);
     shown.screen.click_with(&[], 3, &name);
-    assert!(wait_until(|| find_popover(&shown.window).is_some()));
+    assert!(wait_until(|| shown.find_popover().is_some()));
     assert!(name.is_mapped());
     shown.screen.press(key::ESCAPE);
-    assert!(wait_until(|| find_popover(&shown.window).is_none()));
+    assert!(wait_until(|| shown.find_popover().is_none()));
     shown.click(&[], "a.txt");
     assert!(!name.is_mapped());
 }
@@ -449,11 +188,7 @@ fn selecting_everything_updates_the_status_bar_once() {
     let shown = Shown::new(&["a.txt", "b.txt", "c.txt", "dir/"]);
     shown.wait_status("4 items");
     let bar: StatusBar = find(&shown.window);
-    let selection: gtk::Label = descendants(bar.upcast_ref())
-        .into_iter()
-        .filter_map(|widget| widget.downcast().ok())
-        .nth(1)
-        .unwrap();
+    let selection: gtk::Label = all(&bar).swap_remove(1);
     let updates = Rc::new(Cell::new(0));
     selection.connect_label_notify({
         let updates = Rc::clone(&updates);
@@ -941,26 +676,8 @@ fn commands_follow_the_selection() {
 #[gtk::test]
 fn a_context_menu_offers_what_suits_the_place() {
     let shown = Shown::new(&["a.txt", "photos.zip"]);
-    let menu = || {
-        assert!(wait_until(|| find_popover(&shown.window).is_some()));
-        let popover = find_popover(&shown.window).unwrap();
-        settle(&shown.window);
-        let texts: Vec<_> = descendants(popover.upcast_ref())
-            .into_iter()
-            .filter(|widget| widget.css_name() == "modelbutton")
-            .filter_map(|button| {
-                descendants(&button)
-                    .into_iter()
-                    .find_map(|widget| widget.downcast::<gtk::Label>().ok())
-            })
-            .map(|label| label.label().to_string())
-            .collect();
-        popover.popdown();
-        assert!(wait_until(|| find_popover(&shown.window).is_none()));
-        texts.join(", ")
-    };
     shown.screen.click_with(&[], 3, &shown.cell("photos.zip"));
-    let texts = menu();
+    let texts = shown.menu();
     assert!(
         texts.starts_with("Open, Open in Notepad, Add to quick access, Archive, Extract archive")
     );
@@ -973,53 +690,19 @@ fn a_context_menu_offers_what_suits_the_place() {
     shown.screen.button_down(3);
     shown.screen.button_up(3);
     assert_eq!(
-        menu(),
+        shown.menu(),
         "Add to quick access, Copy path, Paste here, Paste as link"
     );
-}
-
-fn find_popover(window: &MainWindow) -> Option<gtk::Popover> {
-    descendants(window.upcast_ref())
-        .into_iter()
-        .filter_map(|widget| widget.downcast::<gtk::Popover>().ok())
-        .find(gtk::Popover::is_visible)
-}
-
-/// Тягне лівою кнопкою файл на віджет.
-fn drag(shown: &Shown, held: &[u32], from: &gtk::Widget, to: &gtk::Widget) {
-    drag_with(shown, 1, held, from, || shown.screen.point_at(to));
-}
-
-/// Тягне файл цією кнопкою туди, куди веде `point`.
-fn drag_with(shown: &Shown, button: u8, held: &[u32], from: &gtk::Widget, point: impl Fn()) {
-    shown.screen.point_at(from);
-    shown.screen.button_down(button);
-    shown.screen.key_down(held);
-    // Перетягування починається, коли вказівник відійшов.
-    shown
-        .screen
-        .point_into(from, from.width() / 2 + 30, from.height() / 2 + 5);
-    for _ in 0..4 {
-        point();
-        pause(Duration::from_millis(50));
-    }
-    shown.screen.button_up(button);
-    shown.screen.key_up(held);
 }
 
 #[gtk::test]
 fn dragged_files_move_and_with_ctrl_are_copied() {
     let shown = Shown::new(&["a.txt", "b.txt", "dir/"]);
-    drag(&shown, &[], &shown.cell("a.txt"), &shown.cell("dir"));
+    shown.drag(&[], &shown.cell("a.txt"), &shown.cell("dir"));
     shown.wait_names("dir b.txt");
     assert!(shown.exists("dir/a.txt"));
 
-    drag(
-        &shown,
-        &[key::CTRL],
-        &shown.cell("b.txt"),
-        &shown.cell("dir"),
-    );
+    shown.drag(&[key::CTRL], &shown.cell("b.txt"), &shown.cell("dir"));
     assert!(wait_until(|| shown.exists("dir/b.txt")));
     assert!(shown.exists("b.txt"));
 }
@@ -1028,13 +711,13 @@ fn dragged_files_move_and_with_ctrl_are_copied() {
 fn the_right_button_offers_a_copy_even_in_the_same_folder() {
     let shown = Shown::new(&["a.txt"]);
     let view = shown.view();
-    drag_with(&shown, 3, &[], &shown.cell("a.txt"), || {
+    shown.drag_with(3, &[], &shown.cell("a.txt"), || {
         shown
             .screen
             .point_into(&view, view.width() / 2, view.height() - 20);
     });
-    assert!(wait_until(|| find_popover(&shown.window).is_some()));
-    let copy = descendants(find_popover(&shown.window).unwrap().upcast_ref())
+    assert!(wait_until(|| shown.find_popover().is_some()));
+    let copy = descendants(shown.find_popover().unwrap().upcast_ref())
         .into_iter()
         .find(|widget| widget.css_name() == "modelbutton")
         .unwrap();
@@ -1057,14 +740,14 @@ fn quick_access(shown: &Shown) -> gtk::Widget {
 #[gtk::test]
 fn a_file_dropped_on_the_heading_is_pinned() {
     let shown = Shown::new(&["dir/", "other/found/"]);
-    drag(&shown, &[], &shown.cell("dir"), &quick_access(&shown));
+    shown.drag(&[], &shown.cell("dir"), &quick_access(&shown));
     assert!(wait_until(|| {
         shown.window.settings().quick_access == [shown.path("dir")]
     }));
 
     // Те, що знайшли, закріплюється так само.
     shown.search("found");
-    drag(&shown, &[], &shown.cell("found"), &quick_access(&shown));
+    shown.drag(&[], &shown.cell("found"), &quick_access(&shown));
     assert!(wait_until(|| {
         shown.window.settings().quick_access == [shown.path("dir"), shown.path("other/found")]
     }));
@@ -1088,10 +771,7 @@ fn folders_keep_their_icon_when_their_details_are_read() {
 #[gtk::test]
 fn sorting_and_more_stand_at_the_right_edge() {
     let shown = Shown::new(&["a.txt"]);
-    let buttons: Vec<gtk::MenuButton> = descendants(shown.window.upcast_ref())
-        .into_iter()
-        .filter_map(|widget| widget.downcast().ok())
-        .collect();
+    let buttons: Vec<gtk::MenuButton> = all(&shown.window);
     let more = buttons.last().unwrap();
     let bounds = more.compute_bounds(&shown.window).unwrap();
     #[allow(clippy::cast_precision_loss)]

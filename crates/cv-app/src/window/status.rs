@@ -13,6 +13,7 @@ use gtk::{gio, glib};
 use super::MainWindow;
 use crate::files::entry::common_directory;
 use crate::files::{Entry, FileModel, model};
+use crate::text::counted;
 
 impl MainWindow {
     pub(super) fn connect_status(&self) {
@@ -85,7 +86,7 @@ impl MainWindow {
     }
 
     fn show_count(&self) {
-        let count = count_text(u64::from(self.shown_files().n_items()));
+        let count = counted(u64::from(self.shown_files().n_items()), "item");
         self.layout().status.set_items(&count);
     }
 
@@ -102,7 +103,7 @@ impl MainWindow {
             status.set_selection("", "");
             return;
         }
-        let selection = format!("{} selected", count_text(selected.size()));
+        let selection = format!("{} selected", counted(selected.size(), "item"));
 
         // Розміри мільйона файлів — справа іншого потоку; до того видно лише кількість.
         let cancel = Arc::new(Cancel::new());
@@ -140,14 +141,6 @@ impl MainWindow {
             };
             window.layout().status.set_selection(&selection, &place);
         });
-    }
-}
-
-fn count_text(count: u64) -> String {
-    if count == 1 {
-        "1 item".to_owned()
-    } else {
-        format!("{count} items")
     }
 }
 

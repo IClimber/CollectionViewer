@@ -11,9 +11,9 @@ use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 
 use super::MainWindow;
-use super::clipboard::{has_image, paths_in};
 use super::menus::popup;
 use crate::dialogs::Reply;
+use crate::files::{has_image, paths_in};
 use crate::widgets::entry::set_drop_target;
 use crate::widgets::{point, show_text, spot};
 

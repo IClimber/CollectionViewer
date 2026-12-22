@@ -1,12 +1,15 @@
 //! Пошук: знайдене показується на місці теки й лишається під кнопкою, доки його не забудуть.
 
 use std::cell::{Cell, RefCell};
+use std::fmt::Write;
 use std::rc::Rc;
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
+use cv_collection::duplicates::Options;
 use cv_core::cancel::Cancel;
 use cv_core::path;
+use cv_core::progress::Progress;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use gtk::{gio, glib};
@@ -14,10 +17,15 @@ use gtk::{gio, glib};
 use super::MainWindow;
 use super::navigation::Direction;
 use super::work::{Follower, Moves, Place};
+use crate::dialogs;
+use crate::dialogs::search::{CollectionSamples, Known, Samples, SearchOptions, SearchWindow};
 use crate::files::FileModel;
-use crate::files::search::{self, Finding};
+use crate::files::search::{self, Finding, Person, Query, Request};
 
 const NOTHING_FOUND: &str = "No items match your query";
+
+/// Більше рядків дублікатів не показується: решту варто шукати з меншою відстанню.
+const MAX_DUPLICATE_ROWS: usize = 100_000;
 
 /// Як часто знайдене додається у список.
 const PORTION: Duration = Duration::from_millis(50);
@@ -27,10 +35,7 @@ const DOTS: Duration = Duration::from_millis(500);
 /// Пошук і те, що він знайшов.
 #[derive(Debug)]
 pub(super) struct Results {
-    /// Запит словами — для кнопки результатів.
-    title: String,
-    /// Тека, у якій шукають.
-    directory: String,
+    request: Arc<Request>,
     pub(super) files: FileModel,
     /// Що написано в полі шляху.
     pub(super) status: RefCell<String>,
@@ -56,27 +61,139 @@ impl MainWindow {
 
     /// Шукає за назвою в поточній теці та її підтеках.
     pub fn search_name(&self, name: &str) {
-        let directory = self.directory();
-        let (collection, filter) = (self.host().collection(), self.filter());
-        let name = name.to_owned();
-        self.start_search(format!("\"{name}\""), directory.clone(), move |finding| {
-            search::by_name(collection.as_deref(), &directory, &name, &filter, finding)
+        self.search(Request::Query(Query {
+            directory: self.directory(),
+            name: name.to_owned(),
+            ..Query::default()
+        }));
+    }
+
+    /// Корінь колекції або показана тека.
+    fn search_directory(&self, whole_collection: bool) -> String {
+        match self.collection() {
+            Some(collection) if whole_collection => collection.place().root().to_owned(),
+            _ => self.directory(),
+        }
+    }
+
+    /// Питає, що вважати дублікатами, і шукає їх у колекції.
+    pub(super) async fn find_duplicates(&self) {
+        let remembered = &self.imp().duplicate_search;
+        let is_wanted = dialogs::duplicates(self.upcast_ref(), remembered).await;
+        if !is_wanted {
+            return;
+        }
+        let search = remembered.get();
+        self.search(Request::Duplicates {
+            directory: self.search_directory(search.whole_collection),
+            options: Options {
+                max_distance: search.max_distance,
+                grouping: search.grouping,
+                max_rows: MAX_DUPLICATE_ROWS,
+            },
         });
     }
 
-    /// Новий пошук замінює попередній разом із його результатами. Шукає `find` у своєму потоці;
-    /// `title` — запит словами.
-    pub(super) fn start_search(
+    /// Відкриває вікно пошуку в колекції; `sample` стає зразком, на який шукати схожі в усій
+    /// колекції. Відкрите вікно лишається з усім, що в ньому введено, хіба що зразок новий.
+    pub(super) async fn open_search(&self, sample: Option<String>) {
+        let Some(collection) = self.collection() else {
+            return;
+        };
+        let read = gio::spawn_blocking({
+            let collection = Arc::clone(&collection);
+            move || {
+                Ok((
+                    collection.used_tags()?,
+                    collection.named_persons()?,
+                    collection.grouping_settings()?,
+                ))
+            }
+        });
+        let Some((tags, persons, grouping)) = self.accept(read.await.ok()).await else {
+            return;
+        };
+        let persons = persons.into_iter().map(|(id, name)| Person {
+            id,
+            name: Some(name),
+        });
+        let known = Known {
+            tags,
+            persons: persons.collect(),
+        };
+
+        let opened = self.imp().search_window.borrow().clone();
+        let samples = match opened {
+            Some(opened) if sample.is_none() => {
+                opened.update(known);
+                opened.window().present();
+                return;
+            }
+            Some(opened) => {
+                opened.window().destroy();
+                opened.samples()
+            }
+            None => Arc::new(CollectionSamples::new(collection)),
+        };
+        let mut options = self.imp().search_options.get().unwrap_or(SearchOptions {
+            by_face: false,
+            max_distance: 0,
+            strictness: grouping.strictness,
+            whole_collection: false,
+        });
+        if sample.is_some() {
+            options.by_face = false;
+            options.whole_collection = true;
+        }
+        self.show_search_window(known, options, samples, sample);
+    }
+
+    fn show_search_window(
         &self,
-        title: String,
-        directory: String,
-        find: impl FnOnce(&Finding) -> Result<(), String> + Send + 'static,
+        known: Known,
+        options: SearchOptions,
+        samples: Arc<dyn Samples>,
+        sample: Option<String>,
     ) {
+        let opened = SearchWindow::open(
+            self.upcast_ref(),
+            known,
+            options,
+            samples,
+            glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |options| window.imp().search_options.set(Some(options))
+            ),
+            glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |mut query, whole_collection| {
+                    query.directory = window.search_directory(whole_collection);
+                    window.search(Request::Query(query));
+                }
+            ),
+        );
+        opened.window().connect_unmap(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_| {
+                window.imp().search_window.take();
+            }
+        ));
+        self.bind_to_collection(opened.window());
+        if let Some(sample) = sample {
+            opened.set_sample(&sample);
+        }
+        self.imp().search_window.replace(Some(opened));
+    }
+
+    /// Новий пошук замінює попередній разом із його результатами.
+    pub fn search(&self, request: Request) {
         self.cancel_loading();
         self.stop_search();
         let results = Rc::new(Results {
-            title,
-            directory,
+            request: Arc::new(request),
             files: FileModel::default(),
             status: RefCell::default(),
             is_finished: Cell::new(false),
@@ -86,21 +203,23 @@ impl MainWindow {
         self.watch_model(&results.files);
         self.imp().results.replace(Some(Rc::clone(&results)));
         self.show_search();
-        self.spawn(async move |window| window.collect(&results, find).await);
+        self.spawn(async move |window| window.collect(&results).await);
     }
 
     /// Показує знайдене в міру того, як воно знаходиться.
-    async fn collect(
-        &self,
-        results: &Rc<Results>,
-        find: impl FnOnce(&Finding) -> Result<(), String> + Send + 'static,
-    ) {
+    async fn collect(&self, results: &Rc<Results>) {
         let (sender, found) = mpsc::channel();
+        let progress = Arc::new(Progress::new());
         let finding = Finding {
             found: sender,
+            progress: Arc::clone(&progress),
             cancel: Arc::clone(&results.cancel),
         };
-        let mut searching = std::pin::pin!(gio::spawn_blocking(move || find(&finding)));
+        let request = Arc::clone(&results.request);
+        let (collection, filter) = (self.collection(), self.filter());
+        let mut searching = std::pin::pin!(gio::spawn_blocking(move || {
+            request.run(collection.as_deref(), &filter, &finding)
+        }));
         let started = Instant::now();
         let outcome = loop {
             let outcome = glib::future_with_timeout(PORTION, searching.as_mut()).await;
@@ -117,14 +236,22 @@ impl MainWindow {
                 break outcome;
             }
             let dots = started.elapsed().as_millis() / DOTS.as_millis() % 4;
-            self.set_search_status(results, &format!("Searching{}", &"..."[..dots as usize]));
+            let mut status = format!("Searching{}", &"..."[..dots as usize]);
+            if let Some(done) = progress.latest().fraction {
+                let _ = write!(status, " {:.0}%", (done * 100.0).floor());
+            }
+            self.set_search_status(results, &status);
         };
 
         results.is_finished.set(true);
-        self.set_search_status(results, "Searching finished");
+        let summary = match &outcome {
+            Ok(Ok(summary)) => summary,
+            _ => search::FINISHED,
+        };
+        self.set_search_status(results, summary);
         self.show_message();
         match outcome {
-            Ok(Ok(())) => {}
+            Ok(Ok(_)) => {}
             Ok(Err(error)) => self.show_error(&error).await,
             Err(_) => self.show_error("The search failed unexpectedly.").await,
         }
@@ -221,10 +348,10 @@ impl MainWindow {
         chip.set_visible(results.is_some());
         if let Some(results) = &*results {
             let found = results.files.n_items() as usize;
-            let title = &results.title;
-            chip.set_search(title, found, self.is_searching());
+            let title = results.request.title();
+            chip.set_search(&title, found, self.is_searching());
             // Довгий запит у самій кнопці обрізано.
-            let place = path::file_name(&results.directory);
+            let place = path::file_name(results.request.directory());
             chip.set_tooltip_text(Some(&format!(
                 "{title}\nReturn to search results in \"{place}\""
             )));
@@ -252,9 +379,15 @@ impl MainWindow {
         self.show_message();
     }
 
-    /// Ctrl+F: у поле пошуку.
+    /// Ctrl+F: у поле пошуку, а з нього — у вікно пошуку в колекції.
     pub(super) fn focus_search(&self) {
-        self.layout().search.input().grab_focus();
+        let search = self.layout().search.input();
+        if self.is_focus_in(search) && self.collection().is_some() {
+            self.layout().files.grab_focus();
+            self.spawn(async |window| window.open_search(None).await);
+        } else {
+            search.grab_focus();
+        }
     }
 
     /// Escape у списку: результати пошуку закриваються, виділення знімається.

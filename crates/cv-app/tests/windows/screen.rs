@@ -19,6 +19,7 @@ use x11rb::rust_connection::RustConnection;
 /// Клавіші, яких не набрати символом.
 pub(crate) mod key {
     pub(crate) const BACKSPACE: u32 = 0xff08;
+    pub(crate) const TAB: u32 = 0xff09;
     pub(crate) const ENTER: u32 = 0xff0d;
     pub(crate) const ESCAPE: u32 = 0xff1b;
     pub(crate) const LEFT: u32 = 0xff51;
@@ -305,6 +306,14 @@ pub(crate) fn descendants(widget: &gtk::Widget) -> Vec<gtk::Widget> {
         found.extend(descendants(&child));
     }
     found
+}
+
+/// Усі віджети такого типу.
+pub(crate) fn all<T: IsA<gtk::Widget>>(root: &impl IsA<gtk::Widget>) -> Vec<T> {
+    descendants(root.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast().ok())
+        .collect()
 }
 
 /// Перший віджет такого типу.

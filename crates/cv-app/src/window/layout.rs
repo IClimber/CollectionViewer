@@ -11,7 +11,7 @@ use crate::tokens::SIZE_SIDEBAR;
 use crate::widgets::choice::index_in;
 use crate::widgets::{
     Glyph, SearchChip, Size, StatusBar, TextField, bar_separator, floating_hint, icon, icon_button,
-    label, stack,
+    label, set_class, stack,
 };
 
 /// Найменші розміри вікна й списку.
@@ -32,6 +32,7 @@ pub(super) struct Layout {
     pub(super) sort: gtk::MenuButton,
     sort_arrow: Glyph,
     pub(super) more: gtk::MenuButton,
+    collection: CollectionTools,
     pub(super) sidebar: gtk::Box,
     pub(super) sidebar_place: gtk::ScrolledWindow,
     pub(super) files: FileView,
@@ -48,8 +49,8 @@ impl Layout {
         let column = stack(gtk::Orientation::Vertical, &[]);
         column.set_size_request(MIN_WIDTH, MIN_HEIGHT);
 
-        let back_history = history_button();
-        let forward_history = history_button();
+        let back_history = arrow_button(Size::Normal, "Recent locations");
+        let forward_history = arrow_button(Size::Normal, "Recent locations");
         let path = TextField::default();
         path.set_hexpand(true);
         path.set_valign(gtk::Align::Center);
@@ -80,7 +81,8 @@ impl Layout {
         right.append(&chip_end);
         right.append(&sort);
         right.append(&more);
-        let tools = tools();
+        let collection = CollectionTools::new();
+        let tools = tools(&collection);
         tools.append(&right);
 
         let sidebar = stack(gtk::Orientation::Vertical, &["sidebar"]);
@@ -136,6 +138,7 @@ impl Layout {
             sort,
             sort_arrow,
             more,
+            collection,
             sidebar,
             sidebar_place,
             files,
@@ -144,6 +147,20 @@ impl Layout {
             status,
             drop_hint,
         }
+    }
+
+    /// Кнопки колекції: без неї — лише та, що відкриває.
+    pub(super) fn show_collection(&self, is_open: bool, with_tags: bool) {
+        self.collection.open.set_visible(!is_open);
+        for tool in &self.collection.opened {
+            tool.set_visible(is_open);
+        }
+        set_class(&self.collection.tags, "on", with_tags);
+    }
+
+    /// Стрілка, під якою решта способів створити мініатюри.
+    pub(super) fn more_scans(&self) -> &gtk::Button {
+        &self.collection.more_scans
     }
 
     /// Стрілка на кнопці Sort.
@@ -163,6 +180,45 @@ impl Layout {
     }
 }
 
+/// Кнопки панелі інструментів для роботи з колекцією.
+#[derive(Debug)]
+struct CollectionTools {
+    open: gtk::Button,
+    /// Видно, доки колекція відкрита.
+    opened: Vec<gtk::Widget>,
+    more_scans: gtk::Button,
+    tags: gtk::Button,
+}
+
+impl CollectionTools {
+    fn new() -> Self {
+        // Та сама кнопка, тільки ввімкнена: клік по ній колекцію закриває.
+        let close = command_button(icon::COLLECTION, Size::Large, "close-collection");
+        close.add_css_class("on");
+        let more_scans = arrow_button(
+            Size::Large,
+            "More ways to generate (current folder and subfolders)",
+        );
+        let scan = split(
+            &command_button(icon::THUMBNAILS, Size::Large, "generate"),
+            &more_scans,
+        );
+        let duplicates = command_button(icon::DUPLICATES, Size::Large, "find-duplicates");
+        let tags = command_button(icon::TAGS, Size::Large, "show-tags");
+        Self {
+            open: command_button(icon::COLLECTION, Size::Large, "open-collection"),
+            opened: vec![
+                close.upcast(),
+                scan.upcast(),
+                duplicates.upcast(),
+                tags.clone().upcast(),
+            ],
+            more_scans,
+            tags,
+        }
+    }
+}
+
 /// Панель переходів.
 fn navigation(
     back_history: &gtk::Button,
@@ -171,8 +227,13 @@ fn navigation(
     search: &TextField,
 ) -> gtk::Box {
     let navigation = stack(gtk::Orientation::Horizontal, &["bar"]);
-    navigation.append(&split(icon::BACK, "go-back", back_history));
-    navigation.append(&split(icon::FORWARD, "go-forward", forward_history));
+    for (glyph, command, history) in [
+        (icon::BACK, "go-back", back_history),
+        (icon::FORWARD, "go-forward", forward_history),
+    ] {
+        let button = command_button(glyph, Size::Normal, command);
+        navigation.append(&split(&button, history));
+    }
     navigation.append(&command_button(icon::RELOAD, Size::Normal, "reload"));
     navigation.append(&command_button(
         icon::TERMINAL,
@@ -186,8 +247,12 @@ fn navigation(
 }
 
 /// Панель інструментів: її лівий край, з командами над файлами.
-fn tools() -> gtk::Box {
+fn tools(collection: &CollectionTools) -> gtk::Box {
     let tools = stack(gtk::Orientation::Horizontal, &["bar"]);
+    tools.append(&collection.open);
+    for tool in &collection.opened {
+        tools.append(tool);
+    }
     for group in [
         &[
             (icon::NEW_FILE, "new-file"),
@@ -201,9 +266,7 @@ fn tools() -> gtk::Box {
             (icon::TRASH, "trash"),
         ],
     ] {
-        if tools.first_child().is_some() {
-            tools.append(&bar_separator());
-        }
+        tools.append(&bar_separator());
         for (glyph, command) in group {
             tools.append(&command_button(glyph, Size::Large, command));
         }
@@ -218,19 +281,18 @@ fn command_button(glyph: &str, size: Size, command: &str) -> gtk::Button {
     button
 }
 
-/// Кнопка переходу з історією збоку.
-fn split(glyph: &str, command: &str, history: &gtk::Button) -> gtk::Box {
+/// Кнопка зі стрілкою збоку, під якою меню.
+fn split(main: &gtk::Button, arrow: &gtk::Button) -> gtk::Box {
     let split = stack(gtk::Orientation::Horizontal, &["split"]);
-    let main = command_button(glyph, Size::Normal, command);
     main.add_css_class("main");
-    split.append(&main);
-    split.append(history);
+    split.append(main);
+    split.append(arrow);
     split
 }
 
-fn history_button() -> gtk::Button {
-    let button = icon_button(icon::DROP_DOWN, Size::Normal, "Recent locations");
-    button.add_css_class("history");
+fn arrow_button(size: Size, tip: &str) -> gtk::Button {
+    let button = icon_button(icon::DROP_DOWN, size, tip);
+    button.add_css_class("arrow");
     button
 }
 

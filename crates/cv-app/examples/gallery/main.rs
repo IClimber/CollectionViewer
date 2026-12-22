@@ -210,7 +210,7 @@ fn navigation() -> gtk::Box {
         let main = icon_button(glyph, Size::Normal, tip);
         main.add_css_class("main");
         let history = icon_button(icon::DROP_DOWN, Size::Normal, "Recent locations");
-        history.add_css_class("history");
+        history.add_css_class("arrow");
         split.append(&main);
         split.append(&history);
         group.append(&split);

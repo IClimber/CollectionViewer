@@ -13,7 +13,7 @@ use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 
 use super::MainWindow;
-use crate::dialogs;
+use crate::dialogs::{self, Meanwhile};
 use crate::files::FileModel;
 use crate::files::listing::{self, Filter, Order, Update};
 
@@ -151,8 +151,15 @@ impl MainWindow {
         });
         let progress = Arc::new(Progress::new());
         progress.report(None, directory);
-        let result =
-            dialogs::with_progress(self.upcast_ref(), &title, &progress, &cancel, reading).await;
+        let result = dialogs::with_progress(
+            self.upcast_ref(),
+            &title,
+            Meanwhile::Work,
+            &progress,
+            &cancel,
+            reading,
+        )
+        .await;
 
         let is_latest = imp
             .loading

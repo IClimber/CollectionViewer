@@ -198,7 +198,7 @@ glyph {
 
 glyph.sm,
 .icon-btn.sm glyph,
-.split > .history glyph {
+.split > .arrow glyph {
   font-size: var(--icon-sm-size);
 }
 
@@ -233,7 +233,7 @@ glyph.sm,
   border-bottom-right-radius: 0;
 }
 
-.split > .history {
+.split > .arrow {
   min-width: var(--space-4);
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;

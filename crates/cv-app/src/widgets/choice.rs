@@ -118,6 +118,16 @@ impl Choice {
         )
     }
 
+    /// Варіанти з підказками: напис і його підказка.
+    #[must_use]
+    pub fn with_tips(options: &[(&str, &str)]) -> Self {
+        Self::of(options.iter().map(|(text, tip)| {
+            let button = gtk::ToggleButton::with_label(text);
+            button.set_tooltip_text(Some(tip));
+            button
+        }))
+    }
+
     /// Малі варіанти-значки: значок і його підказка.
     #[must_use]
     pub fn small(options: &[(&str, &str)]) -> Self {

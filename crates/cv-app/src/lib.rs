@@ -5,6 +5,7 @@ pub mod config;
 pub mod dialogs;
 pub mod files;
 pub mod style;
+pub mod text;
 pub mod time;
 pub mod tokens;
 pub mod widgets;

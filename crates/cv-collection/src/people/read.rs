@@ -114,6 +114,17 @@ pub(super) fn persons(connection: &Connection) -> Result<Vec<Person>> {
     Ok(persons)
 }
 
+/// Ті з [`persons`], хто має ім'я.
+pub(super) fn named_persons(connection: &Connection) -> Result<Vec<(i64, String)>> {
+    connection
+        .prepare(
+            "SELECT id, name FROM persons WHERE name IS NOT NULL
+             AND EXISTS (SELECT 1 FROM faces WHERE person_id = persons.id)",
+        )?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect()
+}
+
 /// Обличчя людини, найменш схожі на неї першими; шляхи — від кореня колекції.
 pub(super) fn faces_of(connection: &Connection, person: i64) -> Result<Vec<PersonFace>> {
     let mut faces: Vec<(PersonFace, Option<Vector>)> = connection
