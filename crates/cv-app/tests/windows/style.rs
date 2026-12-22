@@ -8,14 +8,14 @@ use cv_app::tokens::{
 };
 use cv_app::widgets::entry::{FileRow, FileTile, PersonTile};
 use cv_app::widgets::{
-    Choice, Picture, Size, StatusBar, TagField, TextField, button, icon, icon_button, label,
-    primary_button, select, stack,
+    Choice, Picture, SearchChip, Size, StatusBar, TagField, TextField, button, icon, icon_button,
+    label, primary_button, select, stack,
 };
 use cv_core::settings::Theme;
 use gtk::prelude::*;
 use gtk::{gdk, graphene};
 
-use crate::screen::{Screen, settle};
+use crate::screen::{Screen, drawn, settle, with_class};
 
 fn size_of(widget: &impl IsA<gtk::Widget>) -> (i32, i32) {
     let page = stack(gtk::Orientation::Vertical, &[]);
@@ -103,6 +103,66 @@ fn size_of_an_entry_does_not_depend_on_its_text() {
         [size_of(&tile), size_of(&row), size_of(&person)]
     });
     assert_eq!(sizes[0], sizes[1]);
+}
+
+/// Чи малює віджет щось кольором `name` із теми `styles`.
+fn draws(widget: &impl IsA<gtk::Widget>, styles: &str, name: &str) -> bool {
+    let (_, rest) = styles.split_once(&format!("--{name}: ")).unwrap();
+    let (value, _) = rest.split_once(';').unwrap();
+    let colour = gdk::RGBA::parse(value).unwrap().to_string();
+    let drawn = drawn(widget.upcast_ref());
+    str::from_utf8(&drawn).unwrap().contains(&colour)
+}
+
+/// Під курсором усе: вибране лишається кольором вибору, решта сіріє.
+#[gtk::test]
+fn chosen_has_the_colour_of_the_selection_and_hovered_is_grey() {
+    let choice = Choice::new(&["List", "Icons"]);
+    let segments = choice.buttons();
+    let on = icon_button(icon::TAGS, Size::Large, "Tags");
+    on.add_css_class("on");
+    let off = icon_button(icon::TAGS, Size::Large, "Tags");
+    let search = SearchChip::default();
+    search.set_search("#sea", 3, true);
+    let tags = TagField::new("Select tags…");
+    tags.set_chosen(["sea".to_owned()]);
+
+    let page = stack(gtk::Orientation::Vertical, &[]);
+    page.append(&choice);
+    page.append(&on);
+    page.append(&off);
+    page.append(&search);
+    page.append(&tags);
+    let window = Screen::get().show(&page);
+    let looks: [(gtk::Widget, &str); 6] = [
+        (segments[0].clone().upcast(), "selection"),
+        (on.upcast(), "selection"),
+        (search.upcast(), "selection"),
+        (with_class(&tags, "tag"), "selection"),
+        (segments[1].clone().upcast(), "bg-hover"),
+        (off.upcast(), "bg-hover"),
+    ];
+    for (widget, _) in &looks {
+        widget.set_state_flags(gtk::StateFlags::PRELIGHT, false);
+    }
+
+    for (theme, styles) in [
+        (
+            Theme::Light,
+            include_str!("../../resources/style/light.css"),
+        ),
+        (Theme::Dark, include_str!("../../resources/style/dark.css")),
+    ] {
+        style::set_theme(theme);
+        settle(&window);
+        for (widget, colour) in &looks {
+            assert!(
+                draws(widget, styles, colour),
+                "{theme:?} {colour} {widget:?}"
+            );
+        }
+    }
+    window.destroy();
 }
 
 #[gtk::test]

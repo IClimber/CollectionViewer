@@ -4,9 +4,9 @@ A text field that holds a list of tags (or people) as chips, with suggestions wh
 
 ## Anatomy
 - The field box is a `TextField`: `bg-raised`, `border-1` `line-strong`, `radius-sm`, at least `size-control` high. Its padding is `space-1`, so chips sit `space-1` from every edge.
-- Chips: `size-control-sm` high, `bg-active` fill, `radius-sm`, `text-small`, a remove button (`close` glyph, `IconButton` small) at the right.
+- Chips: `size-control-sm` high, `selection` fill (what is entered is chosen), `radius-sm`, `text-small`, a remove button (`close` glyph, `IconButton` small) at the right.
 - The input follows the last chip and wraps to the next line when the row is full.
-- Suggestions: a popup (`bg-raised`, `border-1` `line`, `radius-md`, `shadow-popup`, `space-1` padding) right under the field, `space-1` away. Rows are `size-control` high, `radius-sm`; the highlighted one is `selection`.
+- Suggestions: a popup (`bg-raised`, `border-1` `line`, `radius-md`, `shadow-popup`, `space-1` padding) right under the field, `space-1` away. Rows are `size-control` high, `radius-sm`; the one highlighted with the arrow keys is `selection`, the one under the pointer `bg-hover`.
 
 ## Behaviour
 - Enter or a click adds the highlighted suggestion; Backspace in an empty input removes the last chip.

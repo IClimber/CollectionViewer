@@ -25,14 +25,14 @@ Here:
 Both themes, dark (default) and light, define every colour token; a screen switches theme without any other change.
 
 - Surfaces stack in two steps: `bg` for the window, lists, sidebar and dialog bodies; `bg-raised` for what sits on top of it: fields, buttons, cards, popups and menus.
-- Interaction adds a layer: `bg-hover` under the pointer, `bg-active` for pressed, checked or switched on (the chosen segment, a mode that is on, the current search, tag chips, tracks).
-- `selection` fills the selected item in any list: files, sidebar, people, suggestions. Text on it is always `text`: `text-muted` is not readable enough there.
+- Interaction adds a layer: `bg-hover` under the pointer, `bg-active` while a button is pressed or its menu is open. `bg-active` is also the track of a slider and of progress, and the placeholder of an avatar.
+- `selection`, the dark orange, fills everything the user has chosen or switched on: the selected item in any list (files, sidebar, people, suggestions), the chosen segment, a mode that is on, the current search, the tags and people entered in a field. What is only under the pointer is not chosen yet and stays grey, a menu item included. Text on `selection` is always `text`: `text-muted` is not readable enough there.
 - Lines: `line` divides areas and outlines cards; it is decoration only. `line-strong` outlines every control the user has to find by eye (fields, buttons, choice buttons, checkboxes, chips); it keeps at least 3:1 on both surfaces.
 - Text: `text` for names, labels and glyphs; `text-muted` for everything secondary (list columns, status line, form labels, counts, placeholders), only on `bg`, `bg-raised` and `bg-hover`.
 - The one accent, orange:
   - `accent` marks: focus ring, checked checkbox, slider and progress fill. Never text.
   - `accent-fill` fills the primary button, with `on-accent` text; `accent-fill-hover` under the pointer.
-  - Nothing else is orange. A confirming action is the primary button, not a green one; a risky action is not red.
+  - Apart from `selection`, nothing else is orange. A confirming action is the primary button, not a green one; a risky action is not red.
 - `drop` appears only while dragging: a `border-2` outline inside the target.
 - Faces: the `face-*` colours are drawn over photos and are the same in both themes. Use them only for face boxes and face avatars.
 - Contrast: `text` keeps 4.5:1 on every surface and on `selection`; `text-muted` 4.5:1 on `bg`, `bg-raised` and `bg-hover`; `on-accent` 4.5:1 on `accent-fill`.
@@ -89,8 +89,8 @@ Six steps: `space-1` 4, `space-2` 8, `space-3` 12, `space-4` 16, `space-6` 24, `
 Every component uses the same layers:
 
 - Hover: `bg-hover`. Fields: outline `text-muted`.
-- Pressed, checked, on: `bg-active` (checkbox: `accent`).
-- Selected item in a list: `selection`.
+- Pressed, menu open: `bg-active`.
+- Selected, chosen, switched on, entered as a tag: `selection` (checkbox: `accent`; faces: `face-selected`).
 - Keyboard focus: a `border-2` `accent` ring; fields turn their outline `accent`. In a file list the ring goes with the selection: while nothing is selected (a folder was just opened), the list itself has the keyboard and no file has a ring. Only Ctrl with an arrow puts the ring on a file that is not selected.
 - Drop target: `border-2` `drop` outline inside the item.
 - Hidden entry or person: `opacity-hidden` on the whole item.

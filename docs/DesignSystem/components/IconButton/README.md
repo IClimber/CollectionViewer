@@ -9,7 +9,7 @@ A button that shows only a glyph from the `icon` family. Used in the toolbar, th
 
 ## Looks and states
 - At rest: no fill and no outline, glyph in `text`, corners `radius-sm`.
-- Hover: `bg-hover`. Pressed or a mode that is on (thumbnails shown, collection open): `bg-active`.
+- Hover: `bg-hover`. Pressed: `bg-active`. A mode that is on (thumbnails shown, collection open): `selection`.
 - Keyboard focus: `border-2` `accent` ring. Disabled: `opacity-disabled`.
 
 ## Split button

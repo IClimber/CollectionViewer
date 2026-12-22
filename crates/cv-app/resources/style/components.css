@@ -222,7 +222,10 @@ glyph.sm,
   background: var(--bg-hover);
 }
 
-.icon-btn.on,
+.icon-btn.on {
+  background: var(--selection);
+}
+
 .icon-btn:active,
 .icon-btn:checked {
   background: var(--bg-active);
@@ -337,7 +340,7 @@ tag-field.field > text {
   padding-left: var(--space-2);
   border-spacing: var(--space-1);
   border-radius: var(--radius-sm);
-  background: var(--bg-active);
+  background: var(--selection);
   font-size: var(--text-small-size);
   line-height: var(--text-small-line);
 }
@@ -492,7 +495,7 @@ choice > button:hover {
 }
 
 choice > button:checked {
-  background: var(--bg-active);
+  background: var(--selection);
   font-weight: var(--text-body-strong-weight);
 }
 
@@ -661,8 +664,8 @@ search-chip {
 }
 
 search-chip.on {
-  border-color: var(--bg-active);
-  background: var(--bg-active);
+  border-color: var(--selection);
+  background: var(--selection);
 }
 
 search-chip > .show {

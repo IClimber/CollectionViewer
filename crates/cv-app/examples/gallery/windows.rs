@@ -26,6 +26,7 @@ pub(crate) fn record(directory: &Path, shown: &str) {
         let window = MainWindow::new(Startup {
             settings: Settings {
                 display_mode,
+                theme,
                 quick_access: vec![shown.to_owned()],
                 ..typical.clone()
             },
@@ -64,6 +65,8 @@ pub(crate) fn record(directory: &Path, shown: &str) {
                 );
                 dialog.close();
             }
+            // Закриті налаштування повертають тему свого вікна.
+            wait_for_frames(&window);
         }
         window.close();
     }
