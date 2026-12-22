@@ -14,6 +14,7 @@ use super::MainWindow;
 use crate::files::entry::common_directory;
 use crate::files::{Entry, FileModel, model};
 use crate::text::counted;
+use crate::widgets::choice::chosen_in;
 
 impl MainWindow {
     pub(super) fn connect_status(&self) {
@@ -25,8 +26,7 @@ impl MainWindow {
                 #[weak(rename_to = window)]
                 self,
                 move |view| {
-                    let mode = DisplayMode::ALL.get(view.selected() as usize);
-                    let mode = mode.copied().unwrap_or_default();
+                    let mode = chosen_in(&DisplayMode::ALL, view.selected()).unwrap_or_default();
                     // Перемикач міг змінитися услід за налаштуванням.
                     if window.settings().display_mode == mode {
                         return;

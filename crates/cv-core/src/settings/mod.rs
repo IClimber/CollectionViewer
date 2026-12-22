@@ -8,8 +8,61 @@ mod json;
 use std::path::{Path, PathBuf};
 
 use json::{Fields, Invalid};
+use serde::ser::SerializeMap;
 
 use crate::path::{INVALID_NAME_CHARS, INVALID_PATH_CHARS};
+
+/// Тема програми.
+///
+/// У файлі це два ключі: `useDarkMode` і, лише коли тема системна, `followSystemTheme`. Програма,
+/// яка другого не знає, бере перший.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Theme {
+    /// Та, що в системі.
+    System,
+    /// Темна.
+    Dark,
+    /// Світла.
+    Light,
+}
+
+impl Theme {
+    /// Усі теми; порядок той самий, що в перемикачі.
+    pub const ALL: [Self; 3] = [Self::System, Self::Dark, Self::Light];
+
+    /// Назва в перемикачі.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::System => "System",
+            Self::Dark => "Dark",
+            Self::Light => "Light",
+        }
+    }
+
+    fn read(fields: &Fields) -> Result<Option<Self>, Invalid> {
+        let use_dark = fields.bool("useDarkMode")?;
+        if fields.bool("followSystemTheme")? == Some(true) {
+            return Ok(Some(Self::System));
+        }
+        Ok(use_dark.map(|use_dark| if use_dark { Self::Dark } else { Self::Light }))
+    }
+}
+
+impl serde::Serialize for Theme {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut keys = serializer.serialize_map(None)?;
+        match self {
+            Self::System => {
+                keys.serialize_entry("useDarkMode", &true)?;
+                keys.serialize_entry("followSystemTheme", &true)?;
+            }
+            Self::Dark => keys.serialize_entry("useDarkMode", &true)?,
+            Self::Light => keys.serialize_entry("useDarkMode", &false)?,
+        }
+        keys.end()
+    }
+}
 
 /// Як показувати вміст теки.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -116,8 +169,9 @@ pub struct Settings {
     pub terminal: String,
     /// Аргументи термінала.
     pub terminal_args: String,
-    /// Темне оформлення.
-    pub use_dark_mode: bool,
+    /// Тема.
+    #[serde(flatten)]
+    pub theme: Theme,
     /// Як показувати вміст теки.
     pub display_mode: DisplayMode,
     /// За чим упорядковувати вміст теки.
@@ -169,7 +223,7 @@ impl Settings {
             notepad_app_args: platform.notepad_app_args.clone(),
             terminal: platform.terminal.clone(),
             terminal_args: platform.terminal_args.clone(),
-            use_dark_mode: true,
+            theme: Theme::Dark,
             display_mode: DisplayMode::ListView,
             sorting_mode: SortBy::Name,
             file_size_unit_limit: 4096,
@@ -222,9 +276,7 @@ impl Settings {
             terminal_args: fields
                 .trimmed_string("terminalArgs")?
                 .map_or(defaults.terminal_args, ToOwned::to_owned),
-            use_dark_mode: fields
-                .bool("useDarkMode")?
-                .unwrap_or(defaults.use_dark_mode),
+            theme: Theme::read(&fields)?.unwrap_or(defaults.theme),
             display_mode: fields
                 .string("displayMode")?
                 .map_or_else(DisplayMode::default, |value| {

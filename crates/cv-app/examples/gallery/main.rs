@@ -11,7 +11,7 @@ mod windows;
 
 use std::path::{Path, PathBuf};
 
-use cv_app::style::{self, Theme};
+use cv_app::style;
 use cv_app::tokens::SIZE_AVATAR_SM;
 use cv_app::widgets::entry::{
     FileHeader, FileRow, FileTile, PersonTile, Place, place_heading, set_drop_target,
@@ -24,7 +24,7 @@ use cv_app::widgets::{
     bar_separator, button, check_button, floating_hint, ghost_button, icon, icon_button, label,
     labelled, line, message, number_field, primary_button, select, stack,
 };
-use cv_core::settings::{Settings, SortBy};
+use cv_core::settings::{Settings, SortBy, Theme};
 use gtk::prelude::*;
 use gtk::{Orientation, StateFlags, gdk, gio, glib, graphene, pango};
 
@@ -53,11 +53,12 @@ fn main() {
 
 /// Усі компоненти один під одним.
 fn show(window: &gtk::Window) {
-    let dark = check_button("Use dark mode");
-    dark.set_active(true);
-    dark.connect_toggled(|dark| style::set_theme(Theme::of(dark.is_active())));
+    let theme = Choice::new(&["Dark", "Light"]);
+    theme.connect_selected_notify(|theme| {
+        style::set_theme([Theme::Dark, Theme::Light][theme.selected() as usize]);
+    });
     let all = stack(Orientation::Vertical, &["pad-4", "gap-4"]);
-    all.append(&dark);
+    all.append(&theme);
     for (name, page) in pages() {
         all.append(&label(name, &["text-heading"]));
         all.append(&page());

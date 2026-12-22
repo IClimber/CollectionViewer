@@ -15,7 +15,7 @@ use gtk::glib;
 use gtk::prelude::*;
 
 use crate::screen::{
-    Screen, button, descendants, dialog_of, find, key, pause, settle, wait_until, with_class,
+    Screen, all, button, descendants, dialog_of, find, key, pause, settle, wait_until, with_class,
 };
 
 /// Відкритий діалог і те, що він відповів.
@@ -392,9 +392,14 @@ fn some_settings() -> Settings {
     }
 }
 
+/// Перемикач вигляду; перед ним — теми.
+fn display_mode(dialog: &gtk::Window) -> Choice {
+    all(dialog).remove(1)
+}
+
 fn settings_window(settings: &Settings) -> Asked<Option<Settings>> {
     let settings = settings.clone();
-    Asked::ask(|owner| async move { dialogs::settings::edit(&owner, &settings).await })
+    Asked::ask(|owner| async move { dialogs::settings::edit(&owner, &settings, |_| {}).await })
 }
 
 #[gtk::test]
@@ -420,7 +425,7 @@ fn chosen_settings_are_the_answer() {
     find::<gtk::Text>(&dialog).grab_focus();
     asked.screen.press_with(&[key::CTRL], u32::from('a'));
     asked.screen.type_text("a/b");
-    let mode: Choice = find(&dialog);
+    let mode = display_mode(&dialog);
     assert_eq!(mode.selected(), 1);
     asked.screen.click(&mode.first_child().unwrap());
     let interval: gtk::SpinButton = find(&dialog);
@@ -448,7 +453,7 @@ fn reset_settings_are_shown_and_saved_only_by_the_button() {
     let asked = settings_window(&settings);
     let dialog = asked.dialog();
     asked.screen.click(&button(&dialog, "Reset to defaults"));
-    assert_eq!(find::<Choice>(&dialog).selected(), 0);
+    assert_eq!(display_mode(&dialog).selected(), 0);
     asked.screen.click(&button(&dialog, "Save"));
     let expected = Settings {
         // Цього у вікні немає.

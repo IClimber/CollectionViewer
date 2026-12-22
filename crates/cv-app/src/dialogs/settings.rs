@@ -3,13 +3,13 @@
 use std::rc::Rc;
 
 use cv_core::path::{INVALID_NAME_CHARS, INVALID_PATH_CHARS};
-use cv_core::settings::{DisplayMode, Settings, SortBy};
+use cv_core::settings::{DisplayMode, Settings, SortBy, Theme};
 use cv_desktop::programs::platform_defaults;
 use gtk::glib;
 use gtk::prelude::*;
 
 use super::{Dialog, Reply};
-use crate::widgets::choice::index_in;
+use crate::widgets::choice::{chosen_in, index_in};
 use crate::widgets::form::{Form, card};
 use crate::widgets::{
     Choice, TextField, button, check_button, label, message, number_field, primary_button, select,
@@ -35,7 +35,7 @@ struct Fields {
     new_text_file_name: TextField,
     new_file_name: TextField,
     new_directory_name: TextField,
-    use_dark_mode: gtk::CheckButton,
+    theme: Choice,
     display_mode: Choice,
     sorting_mode: gtk::DropDown,
     sort_reversed: gtk::CheckButton,
@@ -86,7 +86,7 @@ impl Fields {
             new_text_file_name: text_field(INVALID_NAME_CHARS),
             new_file_name: text_field(INVALID_NAME_CHARS),
             new_directory_name: text_field(INVALID_NAME_CHARS),
-            use_dark_mode: check_button("Use dark mode"),
+            theme: Choice::new(&Theme::ALL.map(Theme::name)),
             display_mode: Choice::new(&["List", "Icons"]),
             sorting_mode: select(&sorts),
             sort_reversed: check_button("Reversed"),
@@ -114,7 +114,7 @@ impl Fields {
         add_card(&page, "General", &general);
 
         let appearance = Form::new();
-        appearance.add("", &self.use_dark_mode);
+        appearance.add("Theme", &self.theme);
         appearance.add("Display mode", &self.display_mode);
         let sort = stack(gtk::Orientation::Horizontal, &["gap-2"]);
         self.sorting_mode.set_size_request(SHORT_WIDTH, -1);
@@ -183,7 +183,8 @@ impl Fields {
         self.new_file_name.set_text(&settings.new_file_name);
         self.new_directory_name
             .set_text(&settings.new_directory_name);
-        self.use_dark_mode.set_active(settings.use_dark_mode);
+        self.theme
+            .set_selected(index_in(&Theme::ALL, &settings.theme));
         self.display_mode
             .set_selected(index_in(&DisplayMode::ALL, &settings.display_mode));
         self.sorting_mode
@@ -216,15 +217,10 @@ impl Fields {
             new_text_file_name: text(&self.new_text_file_name),
             new_file_name: text(&self.new_file_name),
             new_directory_name: text(&self.new_directory_name),
-            use_dark_mode: self.use_dark_mode.is_active(),
-            display_mode: DisplayMode::ALL
-                .get(self.display_mode.selected() as usize)
-                .copied()
+            theme: chosen_in(&Theme::ALL, self.theme.selected()).unwrap_or(current.theme),
+            display_mode: chosen_in(&DisplayMode::ALL, self.display_mode.selected())
                 .unwrap_or_default(),
-            sorting_mode: SortBy::ALL
-                .get(self.sorting_mode.selected() as usize)
-                .copied()
-                .unwrap_or_default(),
+            sorting_mode: chosen_in(&SortBy::ALL, self.sorting_mode.selected()).unwrap_or_default(),
             sort_reversed: self.sort_reversed.is_active(),
             show_special_folders: self.show_special_folders.is_active(),
             show_hidden_files: self.show_hidden_files.is_active(),
@@ -242,13 +238,22 @@ impl Fields {
     }
 }
 
-/// Дає змінити налаштування. `None` — передумали.
-pub async fn edit(parent: &gtk::Window, current: &Settings) -> Option<Settings> {
+/// Дає змінити налаштування. `None` — передумали. Вибрану тему одразу показує `show_theme`.
+pub async fn edit(
+    parent: &gtk::Window,
+    current: &Settings,
+    show_theme: impl Fn(Theme) + 'static,
+) -> Option<Settings> {
     let dialog = Dialog::new(parent, "Settings");
     dialog.window().set_default_size(WIDTH, HEIGHT);
     dialog.body().add_css_class("whole");
     let fields = Rc::new(Fields::new());
     fields.show(current);
+    fields.theme.connect_selected_notify(move |choice| {
+        if let Some(theme) = chosen_in(&Theme::ALL, choice.selected()) {
+            show_theme(theme);
+        }
+    });
     let page = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
         .width_request(MIN_WIDTH)

@@ -9,13 +9,13 @@ use std::time::Duration;
 
 use cv_app::widgets::entry::{FileRow, FileTile};
 use cv_app::widgets::{Choice, Picture, RenameField, SearchChip, StatusBar};
-use cv_core::settings::{DisplayMode, Settings, SortBy};
+use cv_core::settings::{DisplayMode, Settings, SortBy, Theme};
 use gtk::gio::prelude::*;
 use gtk::prelude::*;
 use gtk::{gio, glib};
 
 use crate::screen::{
-    all, choose, descendants, dialog_of, drawn, find, has_tooltip, key, menu_item, menu_items,
+    all, button, choose, descendants, drawn, find, has_tooltip, key, menu_item, menu_items,
     open_menu, pause, popovers, says, settle, wait_until, with_class, with_tooltip,
 };
 use crate::shown::{Field, Shown, create, settings};
@@ -1734,10 +1734,38 @@ fn ctrl_alt_s_opens_the_settings() {
     let shown = Shown::new(&["a.txt"]);
     let held = [key::CTRL, key::ALT];
     shown.screen.press_with(&held, u32::from('s'));
-    assert!(wait_until(|| dialog_of(&shown.window).is_some()));
-    let dialog = dialog_of(&shown.window).unwrap();
-    assert_eq!(dialog.title().as_deref(), Some("Settings"));
-    dialog.close();
+    assert_eq!(shown.dialog().title().as_deref(), Some("Settings"));
+    shown.answer("Cancel");
+}
+
+#[gtk::test]
+fn the_theme_changes_right_when_it_is_chosen_and_returns_if_the_choice_is_dropped() {
+    let shown = Shown::new(&["a.txt"]);
+    let is_dark = || {
+        settle(&shown.window);
+        shown.window.color().red() > 0.5
+    };
+    let choose = |name: &str| {
+        shown.command("settings");
+        shown.screen.click(&button(&shown.dialog(), name));
+    };
+    assert!(is_dark());
+
+    choose("Light");
+    assert!(!is_dark());
+    // Вікно тим часом живе далі: наприклад, у ньому довідкривається колекція.
+    shown.window.sort_by(SortBy::Size);
+    assert!(!is_dark());
+    shown.answer("Cancel");
+    assert!(is_dark());
+    // Шини сеансу в тестах немає, а без неї тема системи — світла.
+    for theme in [Theme::Light, Theme::System, Theme::Dark] {
+        choose(theme.name());
+        assert_eq!(is_dark(), theme == Theme::Dark, "{theme:?}");
+        shown.answer("Save");
+        assert_eq!(is_dark(), theme == Theme::Dark, "{theme:?}");
+        assert_eq!(shown.saved_settings().theme, theme);
+    }
 }
 
 #[gtk::test]

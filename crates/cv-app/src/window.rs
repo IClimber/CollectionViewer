@@ -31,7 +31,7 @@ use gtk::{gio, glib};
 
 use crate::dialogs::{self, FAILED_UNEXPECTEDLY};
 use crate::files::Pictures;
-use crate::style::{self, Theme};
+use crate::style;
 
 /// Чого вікно потребує від програми.
 #[derive(Debug, Clone)]
@@ -217,6 +217,7 @@ impl MainWindow {
     /// Замінює налаштування: з діалогу вони діють одразу.
     pub fn set_settings(&self, settings: Settings) {
         let show_special = settings.show_special_folders != self.settings().show_special_folders;
+        style::set_theme(settings.theme);
         self.change_settings(|own| *own = settings);
         self.apply_settings();
         self.start_refreshing();
@@ -226,12 +227,12 @@ impl MainWindow {
         self.reload_fully();
     }
 
-    /// Показує те, що в налаштуваннях стосується вигляду.
+    /// Показує те, що в налаштуваннях стосується вигляду вікна. Теми тут немає: доки відкрито діалог
+    /// налаштувань, на екрані та, яку вибрано в ньому.
     fn apply_settings(&self) {
         // Перемикачі, які тут міняються, самі пишуть у налаштування.
         let settings = self.settings().clone();
         let files = &self.layout().files;
-        style::set_theme(Theme::of(settings.use_dark_mode));
         files.set_mode(settings.display_mode);
         files.set_sorting(settings.sorting_mode, settings.sort_reversed);
         files.set_with_tags(settings.show_tags_in_names || self.collection().is_none());

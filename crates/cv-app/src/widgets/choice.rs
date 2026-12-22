@@ -14,6 +14,11 @@ pub(crate) fn index_in<T: PartialEq>(options: &[T], chosen: &T) -> u32 {
         .unwrap_or(0)
 }
 
+/// Навпаки: варіант із цим номером.
+pub(crate) fn chosen_in<T: Copy>(options: &[T], index: u32) -> Option<T> {
+    options.get(index as usize).copied()
+}
+
 mod imp {
     use std::cell::RefCell;
 

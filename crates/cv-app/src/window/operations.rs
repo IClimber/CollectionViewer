@@ -20,6 +20,7 @@ use gtk::{gio, glib};
 use super::{FAILED_UNEXPECTEDLY, MainWindow};
 use crate::dialogs::{self, InputRequest};
 use crate::files::Entry;
+use crate::style;
 use crate::widgets::has_keyboard;
 
 /// Назва архіву з кількох файлів.
@@ -375,8 +376,10 @@ impl MainWindow {
 
     pub(super) async fn edit_settings(&self) {
         let current = self.settings().clone();
-        if let Some(changed) = dialogs::settings::edit(self.upcast_ref(), &current).await {
-            self.set_settings(changed);
+        match dialogs::settings::edit(self.upcast_ref(), &current, style::set_theme).await {
+            Some(changed) => self.set_settings(changed),
+            // На екрані та, яку вибрали в діалозі.
+            None => style::set_theme(current.theme),
         }
     }
 

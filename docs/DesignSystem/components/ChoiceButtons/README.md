@@ -1,6 +1,6 @@
 # ChoiceButtons
 
-Two or three fixed options side by side, exactly one chosen. Used for Search by, Search in, Groups, Faces / Suggestions in People, Display mode in Settings, and as the view switch in the status bar.
+Two or three fixed options side by side, exactly one chosen. Used for Search by, Search in, Groups, Faces / Suggestions in People, Theme and Display mode in Settings, and as the view switch in the status bar.
 
 ## Anatomy
 - One frame: `border-1` `line-strong`, `radius-sm`, `bg-raised`, `size-control` high. Segments are split by a `border-1` `line-strong` line.

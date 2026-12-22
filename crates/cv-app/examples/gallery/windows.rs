@@ -5,8 +5,9 @@ use std::time::Duration;
 
 use cv_app::config;
 use cv_app::files::FileView;
+use cv_app::style;
 use cv_app::window::{MainWindow, Startup};
-use cv_core::settings::{DisplayMode, Settings};
+use cv_core::settings::{DisplayMode, Settings, Theme};
 use gtk::prelude::*;
 use gtk::{gio::prelude::ActionGroupExt, glib};
 
@@ -15,16 +16,16 @@ use crate::render::{save, wait_for_frames};
 /// Записує вікно, відкрите в теці `shown`, в обох виглядах і темах, і діалоги з нього.
 pub(crate) fn record(directory: &Path, shown: &str) {
     let typical = config::load(Path::new("/nonexistent"));
-    for (name, display_mode, use_dark_mode) in [
-        ("WindowIcons-dark", DisplayMode::IconView, true),
-        ("WindowIcons-light", DisplayMode::IconView, false),
-        ("WindowList-dark", DisplayMode::ListView, true),
-        ("WindowList-light", DisplayMode::ListView, false),
+    for (name, display_mode, theme) in [
+        ("WindowIcons-dark", DisplayMode::IconView, Theme::Dark),
+        ("WindowIcons-light", DisplayMode::IconView, Theme::Light),
+        ("WindowList-dark", DisplayMode::ListView, Theme::Dark),
+        ("WindowList-light", DisplayMode::ListView, Theme::Light),
     ] {
+        style::set_theme(theme);
         let window = MainWindow::new(Startup {
             settings: Settings {
                 display_mode,
-                use_dark_mode,
                 quick_access: vec![shown.to_owned()],
                 ..typical.clone()
             },
@@ -44,7 +45,11 @@ pub(crate) fn record(directory: &Path, shown: &str) {
         save(window.upcast_ref(), &directory.join(format!("{name}.png")));
 
         if display_mode == DisplayMode::ListView {
-            let theme = if use_dark_mode { "dark" } else { "light" };
+            let theme = if theme == Theme::Dark {
+                "dark"
+            } else {
+                "light"
+            };
             for (action, name) in [("properties", "Properties"), ("settings", "Settings")] {
                 ActionGroupExt::activate_action(&window, action, None);
                 wait(&window, Duration::from_millis(500));

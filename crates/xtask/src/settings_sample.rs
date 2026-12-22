@@ -3,7 +3,7 @@
 
 use std::fs;
 
-use cv_core::settings::{PlatformDefaults, Settings};
+use cv_core::settings::{PlatformDefaults, Settings, Theme};
 
 const TARGET: &str = "fixtures/corpora/settings/50-written-by-the-app.input";
 
@@ -25,7 +25,7 @@ pub(crate) fn write() -> Result<(), String> {
     settings.new_text_file_name.clear();
     settings.new_text_file_name.push_str("рядок\nдругий");
     settings.quick_access = vec!["/дом/фото".to_owned(), "/a b/c".to_owned()];
-    settings.use_dark_mode = false;
+    settings.theme = Theme::Light;
     settings.file_size_unit_limit = 1024;
 
     let file = crate::workspace_root().join(TARGET);

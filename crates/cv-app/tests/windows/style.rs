@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use cv_app::style::{self, Theme};
+use cv_app::style;
 use cv_app::tokens::{
     SIZE_AVATAR, SIZE_CONTROL, SIZE_CONTROL_LG, SIZE_CONTROL_SM, SIZE_ICON, SIZE_STATUS, SIZE_THUMB,
 };
@@ -11,6 +11,7 @@ use cv_app::widgets::{
     Choice, Picture, Size, StatusBar, TagField, TextField, button, icon, icon_button, label,
     primary_button, select, stack,
 };
+use cv_core::settings::Theme;
 use gtk::prelude::*;
 use gtk::{gdk, graphene};
 

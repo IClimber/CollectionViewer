@@ -4,7 +4,8 @@ use std::cell::{Cell, OnceCell};
 use std::rc::Rc;
 use std::time::Duration;
 
-use cv_app::style::{self, Theme};
+use cv_app::style;
+use cv_core::settings::Theme;
 use gdk_x11::X11Surface;
 use gtk::prelude::*;
 use gtk::{glib, graphene};

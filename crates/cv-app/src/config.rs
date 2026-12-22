@@ -50,6 +50,8 @@ pub fn save(file: &Path, settings: &Settings) -> io::Result<()> {
 mod tests {
     #![allow(clippy::unwrap_used)]
 
+    use cv_core::settings::Theme;
+
     use super::*;
 
     #[test]
@@ -57,7 +59,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let file = folder.path().join("CollectionViewer/settings.json");
         let mut settings = load(&file);
-        settings.use_dark_mode = !settings.use_dark_mode;
+        settings.theme = Theme::System;
         settings.quick_access = vec!["/tmp".to_owned()];
         save(&file, &settings).unwrap();
         assert_eq!(load(&file), settings);

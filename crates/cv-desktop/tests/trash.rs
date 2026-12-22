@@ -3,9 +3,10 @@
 
 #![allow(clippy::unwrap_used, missing_docs)]
 
+mod common;
+
 use std::fs;
 use std::path::Path;
-use std::process::Command;
 
 use cv_desktop::trash::SystemTrash;
 use cv_fileops::error::Error;
@@ -64,18 +65,12 @@ fn what_was_trashed_is_restored_the_newest_first() {
     let home = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
     let runtime = home.path().join("runtime");
     fs::create_dir(&runtime).unwrap();
-    let output = Command::new("dbus-run-session")
-        .arg("--")
-        .arg(std::env::current_exe().unwrap())
-        .args(["--exact", "child", "--test-threads=1", "--nocapture"])
-        .env(HOME, home.path())
-        .env("HOME", home.path())
-        .env("XDG_DATA_HOME", home.path().join("data"))
-        .env("XDG_RUNTIME_DIR", &runtime)
-        .env("GVFS_DISABLE_FUSE", "1")
-        .output()
-        .unwrap();
-    let text = String::from_utf8_lossy(&output.stdout);
-    let errors = String::from_utf8_lossy(&output.stderr);
-    assert!(output.status.success(), "{text}\n{errors}");
+    let home = home.path();
+    common::run_child(&[
+        (HOME, home),
+        ("HOME", home),
+        ("XDG_DATA_HOME", &home.join("data")),
+        ("XDG_RUNTIME_DIR", &runtime),
+        ("GVFS_DISABLE_FUSE", Path::new("1")),
+    ]);
 }

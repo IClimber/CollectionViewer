@@ -2,7 +2,7 @@
 
 #![allow(clippy::expect_used, clippy::unwrap_used, missing_docs)]
 
-use cv_core::settings::{DisplayMode, PlatformDefaults, Settings, SortBy};
+use cv_core::settings::{DisplayMode, PlatformDefaults, Settings, SortBy, Theme};
 use serde_json::Value;
 
 /// Типові значення, з якими записано очікувані відповіді: справжні залежать від того, який
@@ -45,7 +45,8 @@ fn check(current: &Value, got: &Settings, input: &str) {
     text("notepadAppArgs", &got.notepad_app_args);
     text("terminal", &got.terminal);
     text("terminalArgs", &got.terminal_args);
-    flag("useDarkMode", got.use_dark_mode);
+    flag("useDarkMode", got.theme == Theme::Dark);
+    assert_ne!(got.theme, Theme::System, "{input}");
     text("displayMode", got.display_mode.name());
     text("defaultSort", got.sorting_mode.name());
     number("fileSizeUnitLimit", got.file_size_unit_limit);
@@ -95,6 +96,25 @@ fn what_we_write_is_read_back_the_same() {
 
     assert_eq!(settings.to_json(), text.trim_end());
     assert_eq!(Settings::load(&settings.to_json(), &platform()), settings);
+}
+
+#[test]
+fn the_theme_of_the_system_is_kept_in_the_file() {
+    let text = cv_fixtures::text("corpora/settings/51-system-theme.input");
+    let settings = Settings::load(&text, &platform());
+    assert_eq!(settings.theme, Theme::System);
+    assert_eq!(settings.to_json(), text.trim_end());
+
+    for (text, theme) in [
+        (r#"{"followSystemTheme": true}"#, Theme::System),
+        (r#"{"followSystemTheme": false}"#, Theme::Dark),
+        (
+            r#"{"useDarkMode": false, "followSystemTheme": false}"#,
+            Theme::Light,
+        ),
+    ] {
+        assert_eq!(Settings::load(text, &platform()).theme, theme, "{text}");
+    }
 }
 
 #[test]

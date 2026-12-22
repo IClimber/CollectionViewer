@@ -10,7 +10,7 @@ use gtk::prelude::*;
 use gtk::{gio, glib};
 
 use crate::config;
-use crate::style::{self, Theme};
+use crate::style;
 use crate::window::{MainWindow, Startup};
 
 const LOG_FILE: &str = "CollectionViewer.log";
@@ -90,7 +90,7 @@ pub fn run(directory: Option<&str>) -> glib::ExitCode {
         gtk::Window::set_default_icon_name(crate::APP_ID);
         let settings_file = own.join(SETTINGS_FILE);
         let settings = config::load(&settings_file);
-        style::init(Theme::of(settings.use_dark_mode));
+        style::init(settings.theme);
         let window = MainWindow::new(Startup {
             settings,
             settings_file: Some(settings_file),
