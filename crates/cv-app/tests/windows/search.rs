@@ -15,7 +15,9 @@ use cv_media::faces::{Bounds, Face, VECTOR_LENGTH, Vector};
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib, graphene};
 
-use crate::screen::{Screen, all, button, find, key, settle, wait_until, with_class, with_tooltip};
+use crate::screen::{
+    Screen, all, button, drawn, find, key, settle, wait_until, with_class, with_tooltip,
+};
 
 const HASH: i64 = 0x0123_4567_89AB_CDEF;
 
@@ -420,6 +422,16 @@ fn a_file_becomes_a_sample_until_it_is_removed() {
     assert!(wait_until(|| opened.status().is_empty()));
     assert!(!opened.distance().is_sensitive());
     assert_eq!(opened.search().0.like, None);
+}
+
+#[gtk::test]
+fn the_window_shows_that_it_takes_a_dragged_photo() {
+    let opened = Opened::new(options(), &[], Ready::with_faces(0));
+    let window = opened.search.window();
+    let before = drawn(window.upcast_ref());
+    window.set_state_flags(gtk::StateFlags::DROP_ACTIVE, false);
+    settle(window);
+    assert!(drawn(window.upcast_ref()) != before);
 }
 
 #[gtk::test]

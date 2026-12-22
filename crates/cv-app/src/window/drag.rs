@@ -15,7 +15,7 @@ use super::menus::popup;
 use crate::dialogs::Reply;
 use crate::files::{has_image, paths_in};
 use crate::widgets::entry::set_drop_target;
-use crate::widgets::{point, show_text, spot};
+use crate::widgets::{point, show_text};
 
 /// Підказка — праворуч і нижче від вказівника, щоб він її не закривав.
 const HINT_X: f64 = 16.0;
@@ -247,7 +247,7 @@ impl<'a> Pointer<'a> {
 
 impl MainWindow {
     pub(super) fn connect_drag(&self) {
-        self.accept_drops(&self.layout().files.menu_parent(), Target::Files);
+        self.accept_drops(&self.layout().files.area(), Target::Files);
     }
 
     /// Приймає на віджеті файли й зображення.
@@ -312,15 +312,9 @@ impl MainWindow {
                 let load = hovering.load.take();
                 hovering.is_inside.set(false);
                 hovering.clear();
-                let Some(load) = load else {
-                    return false;
-                };
-                if outcome == Outcome::Nothing {
-                    return false;
-                }
                 let place = accept
                     .widget()
-                    .and_then(|widget| widget.compute_point(&window, &point(x, y)));
+                    .map(|widget| window.layout().files.menu_place(&widget, x, y));
                 let drop = drop.clone();
                 window.spawn(async move |window| {
                     window.finish_drop(&drop, load, outcome, place).await;
@@ -480,18 +474,19 @@ impl MainWindow {
         self.layout().files.dragged_with() == Some(gdk::BUTTON_SECONDARY)
     }
 
+    /// Завершує перетягування завжди, навіть коли кинуте нічого не робить: сам GTK цього не зробить.
     async fn finish_drop(
         &self,
         drop: &gdk::Drop,
-        load: Load,
+        load: Option<Load>,
         outcome: Outcome,
-        place: Option<gtk::graphene::Point>,
+        place: Option<gdk::Rectangle>,
     ) {
         // Після відповіді системі перетягування скінчиться.
         let is_right = self.is_right_drag();
         let outcome = match (&load, outcome) {
             // Кинули раніше, ніж з'ясувалося, що це зробить.
-            (Load::Files(paths), Outcome::Unknown(question)) => {
+            (Some(Load::Files(paths)), Outcome::Unknown(question)) => {
                 let directory = question.directory.clone();
                 let choices = Choices::read(Arc::clone(paths), question, is_right).await;
                 choices.outcome(&directory, gdk::DragAction::empty())
@@ -500,7 +495,7 @@ impl MainWindow {
         };
         let action = outcome.action();
         match (load, outcome) {
-            (Load::Files(paths), Outcome::Transfer { directory, moves }) => {
+            (Some(Load::Files(paths)), Outcome::Transfer { directory, moves }) => {
                 drop.finish(action);
                 let moves = if is_right {
                     self.ask_drop_action(moves, place).await
@@ -517,7 +512,7 @@ impl MainWindow {
                     self.transfer(transfer, title).await;
                 }
             }
-            (Load::Image, Outcome::SaveImage(directory)) => {
+            (Some(Load::Image), Outcome::SaveImage(directory)) => {
                 let image = drop
                     .read_value_future(gdk::Texture::static_type(), glib::Priority::DEFAULT)
                     .await
@@ -529,7 +524,7 @@ impl MainWindow {
                     None => self.show_error("Could not read the dropped image.").await,
                 }
             }
-            (Load::Files(paths), Outcome::Pin) => {
+            (Some(Load::Files(paths)), Outcome::Pin) => {
                 drop.finish(action);
                 self.pin(&paths);
             }
@@ -538,11 +533,7 @@ impl MainWindow {
     }
 
     /// Після перетягування правою кнопкою питає, що зробити; типове — жирним.
-    async fn ask_drop_action(
-        &self,
-        moves: bool,
-        place: Option<gtk::graphene::Point>,
-    ) -> Option<bool> {
+    async fn ask_drop_action(&self, moves: bool, place: Option<gdk::Rectangle>) -> Option<bool> {
         let (reply, answer) = Reply::channel();
         let (menu, choices) = (gio::Menu::new(), gio::Menu::new());
         let group = gio::SimpleActionGroup::new();
@@ -550,7 +541,7 @@ impl MainWindow {
             let item = gio::MenuItem::new(Some(text), Some(&format!("drop.{name}")));
             if answer == moves {
                 item.set_label(Some(&format!("<b>{text}</b>")));
-                item.set_attribute_value("use-markup", Some(&true.to_variant()));
+                item.set_attribute_value("use-markup", Some(&"yes".to_variant()));
             }
             choices.append_item(&item);
             let action = gio::SimpleAction::new(name, None);
@@ -564,8 +555,8 @@ impl MainWindow {
         menu.append_section(None, &cancel);
         group.add_action(&gio::SimpleAction::new("cancel", None));
 
-        let place = place.map(|place| spot(place.x().into(), place.y().into()));
-        let popover = popup(&menu, self, place.as_ref());
+        // Клавіатура повернеться туди, біля чого меню: у файли, звідки тягнули.
+        let popover = popup(&menu, &self.layout().files, place.as_ref());
         popover.insert_action_group("drop", Some(&group));
         // Закрите меню зникає разом зі своїми діями, і відповіді не буде.
         drop((group, popover, reply));

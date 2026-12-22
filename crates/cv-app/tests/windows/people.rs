@@ -19,8 +19,8 @@ use gtk::{gdk, glib};
 use rusqlite::Connection;
 
 use crate::screen::{
-    all, button, descendants, dialog_of, find, key, pause, settle, wait_until, with_class,
-    with_tooltip,
+    all, button, choose, descendants, dialog_of, find, key, menu_items, open_menu, pause, popovers,
+    settle, wait_until, with_class, with_tooltip,
 };
 use crate::shown::{Shown, create};
 
@@ -410,7 +410,7 @@ impl Opened<'_> {
     }
 
     fn choose(&self, item: &str) {
-        choose(self.people, &self.window, item);
+        choose(&self.people.0.screen, &self.window, item);
     }
 }
 
@@ -435,45 +435,6 @@ fn answer(people: &People, window: &gtk::Window, text: &str) {
     people.0.screen.click(&button(&dialog, text));
     assert!(wait_until(|| dialog_of(window).is_none()));
     people.0.screen.focus(window);
-}
-
-fn popovers(window: &gtk::Window) -> Vec<gtk::PopoverMenu> {
-    let mut popovers = all::<gtk::PopoverMenu>(window);
-    popovers.retain(gtk::PopoverMenu::is_mapped);
-    popovers
-}
-
-fn open_menu(window: &gtk::Window) -> gtk::PopoverMenu {
-    assert!(wait_until(|| !popovers(window).is_empty()), "меню немає");
-    settle(window);
-    popovers(window).remove(0)
-}
-
-fn buttons_of(menu: &gtk::PopoverMenu) -> Vec<gtk::Widget> {
-    let widgets = descendants(menu.upcast_ref());
-    let buttons = widgets
-        .into_iter()
-        .filter(|widget| widget.css_name() == "modelbutton" && widget.is_mapped());
-    buttons.collect()
-}
-
-fn menu_items(menu: &gtk::PopoverMenu) -> Vec<String> {
-    let buttons = buttons_of(menu);
-    let texts = buttons
-        .iter()
-        .map(|button| find::<gtk::Label>(button).text().to_string());
-    texts.collect()
-}
-
-/// Натискає пункт відкритого меню чи підменю.
-fn choose(people: &People, window: &gtk::Window, item: &str) {
-    let menus = popovers(window);
-    let item = menus
-        .iter()
-        .flat_map(buttons_of)
-        .find(|button| find::<gtk::Label>(button).text() == item);
-    people.0.screen.click(&item.unwrap());
-    settle(window);
 }
 
 #[gtk::test]
@@ -1340,10 +1301,10 @@ fn the_menu_of_a_face_on_a_photo_is_about_that_face() {
     screen.click(&more[1]);
     let menu = open_menu(&window);
     assert_eq!(menu_items(&menu), ["This is"]);
-    choose(&people, &window, "This is");
+    choose(&people.0.screen, &window, "This is");
     assert!(wait_until(|| popovers(&window).len() == 2));
     settle(&window);
-    choose(&people, &window, "New person…");
+    choose(&people.0.screen, &window, "New person…");
     question(&window);
     screen.focus(&dialog_of(&window).unwrap());
     screen.type_text("Bob");
@@ -1359,7 +1320,7 @@ fn the_menu_of_a_face_on_a_photo_is_about_that_face() {
     screen.press_with(&[key::SHIFT], key::F10);
     let menu = open_menu(&window);
     assert_eq!(menu_items(&menu), ["Open in People", "Not Bob", "Move to"]);
-    choose(&people, &window, "Not Bob");
+    choose(&people.0.screen, &window, "Not Bob");
     assert!(wait_until(|| people.stored() == ["Ann:4"]));
     settle(&window);
     screen.press(key::ESCAPE);

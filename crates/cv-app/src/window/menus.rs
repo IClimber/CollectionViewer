@@ -108,7 +108,7 @@ impl MainWindow {
             menu.append_section(None, &section);
             menu
         };
-        popup(&menu, &self.layout().files.menu_parent(), Some(place));
+        popup(&menu, &self.layout().files, Some(place));
     }
 
     /// Що можна зробити з виділеним у колекції.
@@ -179,7 +179,8 @@ pub(super) fn plain(text: &str) -> String {
 }
 
 /// Показує меню біля віджета чи місця в ньому; довгі вкладені меню прокручуються. Закрите меню
-/// зникає.
+/// зникає. Сама прокрутка (`ScrolledWindow`) за `parent` не годиться: стрілки вона віддала б своєму
+/// вмісту, а не меню.
 pub(super) fn popup(
     menu: &gio::Menu,
     parent: &impl IsA<gtk::Widget>,
@@ -223,7 +224,13 @@ fn show_popover(popover: &gtk::Popover, parent: &gtk::Widget) {
             move || popover.unparent()
         ));
     });
-    popover.popup();
+    // Лінії між групами GTK додає в меню наступним кроком циклу, з тим самим пріоритетом. Меню, яке
+    // відкрилося раніше за них, на Wayland уже не росте, і останні пункти лишилися б за краєм.
+    glib::spawn_future_local(glib::clone!(
+        #[weak]
+        popover,
+        async move { popover.popup() }
+    ));
 }
 
 /// Решта способів створити мініатюри: короткі назви, бо де саме, каже кнопка.

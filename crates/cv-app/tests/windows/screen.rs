@@ -352,6 +352,58 @@ pub(crate) fn dialog_of(owner: &impl IsA<gtk::Window>) -> Option<gtk::Window> {
         })
 }
 
+/// Те, що віджет малює.
+pub(crate) fn drawn(widget: &gtk::Widget) -> glib::Bytes {
+    let snapshot = gtk::Snapshot::new();
+    gtk::WidgetPaintable::new(Some(widget)).snapshot(
+        &snapshot,
+        widget.width().into(),
+        widget.height().into(),
+    );
+    snapshot.to_node().unwrap().serialize()
+}
+
+/// Відкриті меню вікна: основне, далі вкладені.
+pub(crate) fn popovers(window: &impl IsA<gtk::Widget>) -> Vec<gtk::PopoverMenu> {
+    let mut popovers = all::<gtk::PopoverMenu>(window);
+    popovers.retain(gtk::PopoverMenu::is_mapped);
+    popovers
+}
+
+/// Чекає, доки відкриється меню.
+pub(crate) fn open_menu(window: &impl IsA<gtk::Widget>) -> gtk::PopoverMenu {
+    assert!(wait_until(|| !popovers(window).is_empty()), "меню немає");
+    settle(window);
+    popovers(window).remove(0)
+}
+
+fn buttons_of(menu: &gtk::PopoverMenu) -> Vec<gtk::Widget> {
+    let widgets = descendants(menu.upcast_ref());
+    let buttons = widgets
+        .into_iter()
+        .filter(|widget| widget.css_name() == "modelbutton" && widget.is_mapped());
+    buttons.collect()
+}
+
+pub(crate) fn menu_items(menu: &gtk::PopoverMenu) -> Vec<String> {
+    let buttons = buttons_of(menu);
+    let texts = buttons
+        .iter()
+        .map(|button| find::<gtk::Label>(button).text().to_string());
+    texts.collect()
+}
+
+/// Натискає пункт відкритого меню чи підменю.
+pub(crate) fn choose(screen: &Screen, window: &impl IsA<gtk::Widget>, item: &str) {
+    let menus = popovers(window);
+    let item = menus
+        .iter()
+        .flat_map(buttons_of)
+        .find(|button| find::<gtk::Label>(button).text() == item);
+    screen.click(&item.unwrap());
+    settle(window);
+}
+
 /// Перший видимий віджет із такою підказкою.
 pub(crate) fn with_tooltip(root: &impl IsA<gtk::Widget>, text: &str) -> gtk::Widget {
     find_tooltip(root, text).unwrap()

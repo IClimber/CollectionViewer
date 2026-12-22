@@ -188,6 +188,8 @@ mod imp {
             } else {
                 self.grid.set_model(model);
             }
+            // GTK скаже це аж тоді, коли список розкладеться, а прокрутку питають і до того.
+            self.scroller.vadjustment().set_value(0.0);
             if let Some(place) = self.header.widget().parent() {
                 place.set_visible(is_list);
             }
@@ -565,6 +567,9 @@ impl FileView {
         source.set_button(0);
         source.set_actions(gdk::DragAction::COPY | gdk::DragAction::MOVE);
         source.set_propagation_phase(gtk::PropagationPhase::Capture);
+        // Картинка порожня: справжня закрила б теку під вказівником і підказку, що з файлами станеться.
+        // Якщо не задати жодної, GTK візьме свою.
+        source.set_icon(Some(&gdk::Paintable::new_empty(1, 1)), 0, 0);
         source.connect_prepare(glib::clone!(
             #[weak(rename_to = view)]
             self,
@@ -602,13 +607,12 @@ impl FileView {
         if button != gdk::BUTTON_PRIMARY && button != gdk::BUTTON_SECONDARY {
             return None;
         }
-        let (_, cell) = self.entry_under(x, y)?;
+        self.entry_under(x, y)?;
         let selected = self.model()?.selected_entries();
         if selected.is_empty() {
             return None;
         }
         self.imp().pressed_with.set(button);
-        source.set_icon(Some(&gtk::WidgetPaintable::new(Some(&cell))), 0, 0);
         Some(gdk::ContentProvider::for_value(
             &file_list(&selected).to_value(),
         ))
@@ -704,7 +708,7 @@ impl FileView {
 
     fn release(&self, click: &gtk::GestureClick, x: f64, y: f64) {
         if click.current_button() == gdk::BUTTON_SECONDARY {
-            self.emit_by_name::<()>("show-menu", &[&spot(x, y)]);
+            self.emit_by_name::<()>("show-menu", &[&self.menu_place(&self.area(), x, y)]);
         } else if let Some((position, modify)) = self.imp().deferred.take() {
             self.select_by_rules(position, modify, false);
         }
@@ -731,26 +735,28 @@ impl FileView {
     /// Де меню, викликане з клавіатури: біля рядка з клавіатурою або на початку списку.
     #[must_use]
     pub fn keyboard_menu_place(&self) -> gdk::Rectangle {
-        let scroller = &self.imp().scroller;
-        self.root()
+        let row = self
+            .root()
             .and_then(|root| root.focus())
-            .filter(|focus| focus.is_ancestor(&self.list()))
-            .and_then(|focus| focus.compute_bounds(scroller))
-            .map_or_else(
-                || spot(0.0, 0.0),
-                |bounds| {
-                    let inside = f64::from(SIZE_ICON);
-                    spot(
-                        f64::from(bounds.x()) + inside,
-                        f64::from(bounds.y()) + inside,
-                    )
-                },
-            )
+            .filter(|focus| focus.is_ancestor(&self.list()));
+        let inside = f64::from(SIZE_ICON);
+        match row {
+            Some(row) => self.menu_place(&row, inside, inside),
+            None => self.menu_place(&self.area(), 0.0, 0.0),
+        }
     }
 
-    /// Віджет, відносно якого рахується місце меню.
+    /// Точка віджета як місце меню.
+    pub(crate) fn menu_place(&self, widget: &gtk::Widget, x: f64, y: f64) -> gdk::Rectangle {
+        widget.compute_point(self, &point(x, y)).map_or_else(
+            || spot(0.0, 0.0),
+            |place| spot(place.x().into(), place.y().into()),
+        )
+    }
+
+    /// Те, над чим видно файли: на нього їх і кидають.
     #[must_use]
-    pub fn menu_parent(&self) -> gtk::Widget {
+    pub fn area(&self) -> gtk::Widget {
         self.imp().scroller.clone().upcast()
     }
 }

@@ -10,10 +10,12 @@ use cv_app::widgets::entry::{FileRow, FileTile};
 use cv_app::widgets::{Choice, Picture, SearchChip, StatusBar};
 use cv_core::settings::{DisplayMode, Settings, SortBy};
 use gtk::gio::prelude::*;
+use gtk::glib;
 use gtk::prelude::*;
 
 use crate::screen::{
-    all, descendants, find, has_tooltip, key, pause, settle, wait_until, with_class, with_tooltip,
+    all, choose, descendants, drawn, find, has_tooltip, key, menu_items, open_menu, pause,
+    popovers, settle, wait_until, with_class, with_tooltip,
 };
 use crate::shown::{Field, Shown, create, settings};
 
@@ -769,6 +771,147 @@ fn the_right_button_offers_a_copy_even_in_the_same_folder() {
         .unwrap();
     shown.screen.click(&copy);
     assert!(wait_until(|| shown.window.shown_files().n_items() == 2));
+}
+
+#[gtk::test]
+fn a_menu_opens_with_room_for_all_its_groups() {
+    let shown = Shown::new(&["a.txt"]);
+    shown.command("show-menu");
+    // Меню вже є, але ще не на екрані. Відкрите на Wayland не росте: повна висота потрібна йому вже
+    // тоді, коли воно з'являється.
+    let menu: gtk::Popover = shown.view().last_child().and_downcast().unwrap();
+    let height = Rc::new(Cell::new(0));
+    menu.connect_map(glib::clone!(
+        #[strong]
+        height,
+        move |menu| height.set(menu.preferred_size().1.height())
+    ));
+    open_menu(&shown.window);
+    assert_eq!(height.get(), menu.preferred_size().1.height());
+}
+
+#[gtk::test]
+fn arrows_walk_the_open_menu_and_not_the_files_behind_it() {
+    let shown = Shown::new(&["a.txt", "b.txt", "c.txt", "dir/"]);
+    shown.screen.click_with(&[], 3, &shown.cell("a.txt"));
+    let menu = open_menu(&shown.window);
+    shown.screen.press(key::DOWN);
+    assert_eq!(focused(&shown), "Open in Notepad");
+    menu.popdown();
+    assert!(wait_until(|| popovers(&shown.window).is_empty()));
+
+    drop_menu(&shown, "b.txt", "dir");
+    shown.screen.press(key::DOWN);
+    assert_eq!(focused(&shown), "Move here");
+}
+
+/// Напис віджета, у якого клавіатура.
+fn focused(shown: &Shown) -> String {
+    let focus = gtk::prelude::GtkWindowExt::focus(&shown.window).unwrap();
+    find::<gtk::Label>(&focus).text().into()
+}
+
+/// Тягне файл правою кнопкою на теку й чекає меню.
+fn drop_menu(shown: &Shown, name: &str, directory: &str) -> gtk::PopoverMenu {
+    let directory = shown.cell(directory);
+    shown.drag_with(3, &[], &shown.cell(name), || {
+        shown.screen.point_at(&directory);
+    });
+    open_menu(&shown.window)
+}
+
+#[gtk::test]
+fn the_usual_action_of_the_drop_menu_is_bold() {
+    let shown = Shown::new(&["a.txt", "dir/"]);
+    let menu = drop_menu(&shown, "a.txt", "dir");
+    assert_eq!(menu_items(&menu), ["Copy here", "Move here", "Cancel"]);
+    let mut bold: Vec<gtk::Label> = all(&menu);
+    bold.retain(gtk::Label::uses_markup);
+    assert_eq!(bold.len(), 1);
+    assert_eq!(bold[0].text(), "Move here");
+}
+
+#[gtk::test]
+fn the_keyboard_works_after_the_drop_menu() {
+    let shown = Shown::new(&["a.txt", "b.txt", "dir/"]);
+    drop_menu(&shown, "a.txt", "dir");
+    choose(&shown.screen, &shown.window, "Move here");
+    shown.wait_names("dir b.txt");
+
+    shown.screen.press_with(&[key::CTRL], u32::from('z'));
+    shown.wait_names("dir a.txt b.txt");
+}
+
+#[gtk::test]
+fn no_picture_covers_the_drop_hint() {
+    let shown = Shown::new(&["a.txt", "dir/"]);
+    let (source, directory) = (drag_source(&shown), shown.cell("dir"));
+    let width = Cell::new(0);
+    shown.drag_with(1, &[], &shown.cell("a.txt"), || {
+        shown.screen.point_at(&directory);
+        let icon = gtk::DragIcon::for_drag(&source.drag().unwrap());
+        width.set(icon.child().unwrap().preferred_size().1.width());
+    });
+    assert_eq!(width.get(), 1);
+}
+
+fn drag_source(shown: &Shown) -> gtk::DragSource {
+    let controllers = shown.view().area().observe_controllers();
+    (0..controllers.n_items())
+        .find_map(|position| controllers.item(position).and_downcast())
+        .unwrap()
+}
+
+#[gtk::test]
+fn a_drop_that_changes_nothing_ends_the_drag() {
+    let shown = Shown::new(&["a.txt", "b.txt"]);
+    let is_ended = Rc::new(Cell::new(false));
+    drag_source(&shown).connect_drag_end(glib::clone!(
+        #[strong]
+        is_ended,
+        move |_, _, _| is_ended.set(true)
+    ));
+    shown.drag(&[], &shown.cell("a.txt"), &shown.cell("b.txt"));
+    assert!(wait_until(|| is_ended.get()));
+    shown.wait_names("a.txt b.txt");
+}
+
+#[gtk::test]
+fn the_list_is_not_framed_while_files_are_dragged_over_it() {
+    let shown = Shown::new(&["a.txt"]);
+    let list = shown.view().area();
+    let before = drawn(&list);
+    list.set_state_flags(gtk::StateFlags::DROP_ACTIVE, false);
+    settle(&shown.window);
+    assert!(drawn(&list) == before);
+}
+
+#[gtk::test]
+fn a_file_that_came_back_does_not_scroll_the_list() {
+    let names: Vec<String> = (10..90).map(|number| format!("{number}.txt")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let shown = Shown::new(&names);
+    for name in ["10.txt", "12.txt"] {
+        shown.click(&[], name);
+        fs::remove_file(shown.path(name)).unwrap();
+        shown.command("reload");
+        assert!(wait_until(|| shown.window.shown_files().n_items() == 79));
+        create(shown.folder.path(), name);
+        shown.command("reload");
+        assert!(wait_until(|| shown.window.shown_files().n_items() == 80));
+        settle(&shown.window);
+        assert!(shown.view().scroll_offset() <= 0.0, "{name}");
+    }
+
+    // Прокручене знайдене на теку не впливає.
+    shown.search("txt");
+    shown.screen.press(key::END);
+    assert!(wait_until(|| shown.view().scroll_offset() > 0.0));
+    create(shown.folder.path(), "09.txt");
+    shown.type_into(Field::Path, &shown.path(""));
+    assert!(wait_until(|| shown.window.shown_files().n_items() == 81));
+    settle(&shown.window);
+    assert!(shown.view().scroll_offset() <= 0.0);
 }
 
 /// Заголовок закріплених: панель щоразу заповнюється наново.

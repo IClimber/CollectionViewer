@@ -192,7 +192,15 @@ impl MainWindow {
         self.leave_search();
 
         match loaded.update {
-            Update::Patches(patches) => imp.folder.update(patches),
+            Update::Patches(patches) => {
+                let is_at_start = !patches.is_empty() && files.scroll_offset() <= 0.0;
+                imp.folder.update(patches);
+                // GTK тримає на місці рядок із клавіатурою, і файл, що з'явився перед ним, сховав би
+                // початок списку.
+                if is_at_start {
+                    files.reveal(0, false);
+                }
+            }
             // Ті самі назви лишаються виділеними, а прокрутка — на місці.
             Update::Whole(entries) if is_same => {
                 let offset = files.scroll_offset();
