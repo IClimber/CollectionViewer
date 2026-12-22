@@ -69,7 +69,6 @@ pub fn show(parent: &gtk::Window, entries: &[Entry], pictures: &Rc<Pictures>) {
         entries => format!("{} items", grouped(entries.len() as u64)),
     };
     let dialog = Dialog::new(parent, &format!("Properties for: {title}"));
-    dialog.window().set_resizable(false);
 
     let same_kind = entries
         .iter()

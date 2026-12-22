@@ -757,6 +757,16 @@ fn a_failed_rename_keeps_the_selection() {
 }
 
 #[gtk::test]
+fn the_properties_window_is_resizable() {
+    let shown = Shown::new(&["a.txt"]);
+    shown.click(&[], "a.txt");
+    shown.screen.press_with(&[key::ALT], key::ENTER);
+    // Незмінний розмір GTK на X11 називає вже після показу: менеджер вікон міняє рамку, і
+    // щойно відкрите вікно зсувається.
+    assert!(shown.dialog().is_resizable());
+}
+
+#[gtk::test]
 fn deleting_asks_first_and_cleans_the_search_results() {
     let shown = Shown::new(&["one.txt", "dir/one.txt", "keep.txt"]);
     shown.search("one");
