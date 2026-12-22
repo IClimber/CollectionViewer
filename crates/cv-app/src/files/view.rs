@@ -16,7 +16,7 @@ use super::pictures::Pictures;
 use super::{Entry, FileItem, file_list};
 use crate::tokens::SIZE_ICON;
 use crate::widgets::entry::{FileRow, FileTile, set_hidden_item};
-use crate::widgets::{Picture, point, spot};
+use crate::widgets::{Picture, cancel_drag_with_escape, point, spot};
 
 mod imp {
     use std::cell::{Cell, OnceCell, RefCell};
@@ -593,6 +593,7 @@ impl FileView {
             self,
             move |_, _, _| view.imp().dragged_with.set(None)
         ));
+        cancel_drag_with_escape(source);
         imp.scroller.add_controller(source.clone());
         source.group_with(&imp.click);
     }

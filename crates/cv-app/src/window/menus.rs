@@ -9,7 +9,7 @@ use super::MainWindow;
 use super::commands::menu_item;
 use super::navigation::Direction;
 use crate::files::search::UNNAMED;
-use crate::widgets::{Glyph, icon, line, stack};
+use crate::widgets::{Glyph, hide_hints_behind, icon, line, stack};
 
 /// Меню з груп команд, поділених лініями.
 fn menu(groups: &[&[&str]]) -> gio::Menu {
@@ -224,6 +224,7 @@ fn show_popover(popover: &gtk::Popover, parent: &gtk::Widget) {
             move || popover.unparent()
         ));
     });
+    hide_hints_behind(popover);
     // Лінії між групами GTK додає в меню наступним кроком циклу, з тим самим пріоритетом. Меню, яке
     // відкрилося раніше за них, на Wayland уже не росте, і останні пункти лишилися б за краєм.
     glib::spawn_future_local(glib::clone!(

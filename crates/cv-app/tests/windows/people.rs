@@ -745,6 +745,11 @@ fn a_person_dragged_onto_another_joins_them() {
     opened.wait_persons(&["Unnamed 4 photos", "Unnamed 3 photos"]);
     let tiles = opened.tiles();
     let (from, to) = (tiles[1].upcast_ref(), tiles[0].upcast_ref());
+    // Escape лишає людей окремими.
+    people.0.drag_and_escape(from, to);
+    assert!(dialog_of(&opened.window).is_none());
+    assert!(opened.window.is_visible());
+
     people.0.drag(&[], from, to);
     assert_eq!(
         opened.question(),

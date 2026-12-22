@@ -270,6 +270,18 @@ impl Shown {
         self.drag_with(1, held, from, || self.screen.point_at(to));
     }
 
+    /// Тягне лівою кнопкою файл на віджет і вже там натискає Escape.
+    pub(crate) fn drag_and_escape(&self, from: &gtk::Widget, to: &gtk::Widget) {
+        self.drag_with(1, &[], from, || {
+            self.screen.point_at(to);
+            // Лише раз: наступний Escape дістався б уже вікну.
+            if to.has_css_class("drop-target") {
+                self.screen.press(key::ESCAPE);
+            }
+        });
+        pause(Duration::from_millis(100));
+    }
+
     /// Тягне файл цією кнопкою туди, куди веде `point`.
     pub(crate) fn drag_with(&self, button: u8, held: &[u32], from: &gtk::Widget, point: impl Fn()) {
         self.screen.point_at(from);

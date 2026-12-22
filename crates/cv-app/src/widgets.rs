@@ -34,6 +34,7 @@ pub use tag_field::TagField;
 pub use text_field::{TextField, number_field};
 
 use gtk::prelude::*;
+use gtk::{gdk, glib};
 
 /// Горизонтальний чи вертикальний ряд; проміжки й відступи дають класи стилів.
 #[must_use]
@@ -107,6 +108,57 @@ pub(crate) fn add_shortcut(widget: &impl IsA<gtk::Widget>, keys: &str, action: &
         Some(gtk::NamedAction::new(action)),
     ));
     widget.add_controller(shortcuts);
+}
+
+/// Escape скасовує перетягування, почате цим джерелом. На Wayland це робить система, а на X11 клавіш
+/// під час перетягування GTK не слухає: їх дістає вікно, з якого тягнуть.
+pub(crate) fn cancel_drag_with_escape(source: &gtk::DragSource) {
+    let keys = gtk::EventControllerKey::new();
+    // Раніше за інші дії Escape у вікні.
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    keys.connect_key_pressed(glib::clone!(
+        #[weak]
+        source,
+        #[upgrade_or]
+        glib::Propagation::Proceed,
+        move |_, key, _, _| match source.drag() {
+            Some(drag) if key == gdk::Key::Escape => {
+                // Не `source.drag_cancel()`: воно не відпускає миші, і відпущена кнопка однаково
+                // кинула б файли.
+                drag.emit_by_name::<()>("cancel", &[&gdk::DragCancelReason::UserCancelled]);
+                glib::Propagation::Stop
+            }
+            _ => glib::Propagation::Proceed,
+        }
+    ));
+    source.connect_drag_begin(glib::clone!(
+        #[strong]
+        keys,
+        move |source, _| {
+            if let Some(window) = source.widget().and_then(|widget| widget.root()) {
+                window.add_controller(keys.clone());
+            }
+        }
+    ));
+    source.connect_drag_end(move |_, _, _| {
+        if let Some(window) = keys.widget() {
+            window.remove_controller(&keys);
+        }
+    });
+}
+
+/// Доки це меню відкрите, вміст вікна під ним не бачить миші: на X11 GTK показував би підказки
+/// звідти поверх меню.
+pub(crate) fn hide_hints_behind(menu: &gtk::Popover) {
+    menu.connect_map(|menu| set_content_reachable(menu, false));
+    menu.connect_unmap(|menu| set_content_reachable(menu, true));
+}
+
+fn set_content_reachable(menu: &gtk::Popover, is_reachable: bool) {
+    let window = menu.root().and_downcast::<gtk::Window>();
+    if let Some(content) = window.and_then(|window| window.child()) {
+        content.set_can_target(is_reachable);
+    }
 }
 
 /// Лінія між групами кнопок на панелі.

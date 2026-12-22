@@ -15,7 +15,7 @@ use gtk::{gdk, gio, glib};
 use crate::files::Pictures;
 use crate::files::model;
 use crate::files::tiles::{TileArea, Tiles};
-use crate::widgets::{Picture, spot};
+use crate::widgets::{Picture, cancel_drag_with_escape, spot};
 
 /// Рядок чи плитка списку.
 pub(super) trait Row: Clone + PartialEq + Debug + 'static {
@@ -551,6 +551,7 @@ impl<T: Row> Avatars<T> {
                 Some(gdk::ContentProvider::for_value(&content.to_value()))
             }
         ));
+        cancel_drag_with_escape(&source);
         self.view().add_controller(source);
     }
 }

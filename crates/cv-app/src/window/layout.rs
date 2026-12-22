@@ -10,8 +10,8 @@ use crate::files::{FileView, Pictures};
 use crate::tokens::SIZE_SIDEBAR;
 use crate::widgets::choice::index_in;
 use crate::widgets::{
-    Glyph, SearchChip, Size, StatusBar, TextField, bar_separator, floating_hint, icon, icon_button,
-    label, set_class, stack,
+    Glyph, SearchChip, Size, StatusBar, TextField, bar_separator, floating_hint, hide_hints_behind,
+    icon, icon_button, label, set_class, stack,
 };
 
 /// Найменші розміри вікна й списку.
@@ -319,5 +319,11 @@ fn menu_button(tip: &str, glyph: &Glyph, text: Option<&str>) -> gtk::MenuButton 
         });
     }
     crate::widgets::button::describe(&button, tip);
+    // Меню тут створює GTK, щоразу нове, коли змінилися пункти.
+    button.connect_popover_notify(|button| {
+        if let Some(popover) = button.popover() {
+            hide_hints_behind(&popover);
+        }
+    });
     button
 }

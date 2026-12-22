@@ -863,6 +863,48 @@ fn drag_source(shown: &Shown) -> gtk::DragSource {
 }
 
 #[gtk::test]
+fn escape_cancels_the_drag() {
+    let shown = Shown::new(&["a.txt", "dir/"]);
+    let directory = shown.cell("dir");
+    shown.drag_and_escape(&shown.cell("a.txt"), &directory);
+    assert!(!directory.has_css_class("drop-target"));
+    assert!(shown.exists("a.txt") && !shown.exists("dir/a.txt"));
+    // Escape скасував лише перетягування.
+    assert_eq!(shown.selected(), "a.txt");
+
+    shown.drag(&[], &shown.cell("a.txt"), &directory);
+    shown.wait_names("dir");
+}
+
+#[gtk::test]
+fn files_behind_an_open_menu_show_no_hints() {
+    let shown = Shown::new(&["a.txt"]);
+    let is_asked = Rc::new(Cell::new(false));
+    let cell = shown.cell("a.txt");
+    cell.connect_query_tooltip(glib::clone!(
+        #[strong]
+        is_asked,
+        move |_, _, _, _, _| {
+            is_asked.set(true);
+            false
+        }
+    ));
+    let sort: gtk::Widget = with_tooltip(&shown.window, "Sort by");
+    for (button, opener) in [(3, &cell), (1, &sort)] {
+        shown.screen.click_with(&[], button, opener);
+        let menu = open_menu(&shown.window);
+        is_asked.set(false);
+        shown.screen.point_into(&cell, 20, 5);
+        settle(&shown.window);
+        assert!(!is_asked.get());
+
+        menu.popdown();
+        shown.screen.point_at(&cell);
+        assert!(wait_until(|| is_asked.get()));
+    }
+}
+
+#[gtk::test]
 fn a_drop_that_changes_nothing_ends_the_drag() {
     let shown = Shown::new(&["a.txt", "b.txt"]);
     let is_ended = Rc::new(Cell::new(false));
