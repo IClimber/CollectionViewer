@@ -30,6 +30,8 @@ pub(super) struct Loading {
 /// Прочитана тека.
 struct Loaded {
     update: Update,
+    /// З чим читалася: доки йшло читання, налаштування могли змінитися.
+    filter: Filter,
     order: Order,
     /// Коли її востаннє змінили перед читанням: пізніша зміна могла в нього й не потрапити.
     modified: Option<SystemTime>,
@@ -145,6 +147,7 @@ impl MainWindow {
                 };
                 Ok(Loaded {
                     update,
+                    filter,
                     order,
                     modified,
                 })
@@ -225,6 +228,9 @@ impl MainWindow {
         imp.modified.set(loaded.modified);
         imp.is_reload_due.set(false);
         self.show_state();
+        if loaded.filter != self.filter() || loaded.order != Order::of(&self.settings()) {
+            self.reload();
+        }
     }
 
     /// Запам'ятовує, де прокрутка в теці, яка зараз зникне з екрана.

@@ -4,6 +4,7 @@ use std::cell::Cell;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::rc::Rc;
+use std::task::{Context, Waker};
 use std::time::Duration;
 
 use cv_app::widgets::entry::{FileRow, FileTile};
@@ -14,8 +15,8 @@ use gtk::prelude::*;
 use gtk::{gio, glib};
 
 use crate::screen::{
-    all, choose, descendants, drawn, find, has_tooltip, key, menu_items, open_menu, pause,
-    popovers, settle, wait_until, with_class, with_tooltip,
+    all, choose, descendants, drawn, find, has_tooltip, key, menu_item, menu_items, open_menu,
+    pause, popovers, says, settle, wait_until, with_class, with_tooltip,
 };
 use crate::shown::{Field, Shown, create, settings};
 
@@ -198,7 +199,9 @@ fn selecting_everything_updates_the_status_bar_once() {
     shown.wait_status("4 items | 4 items selected");
     assert_eq!(updates.get(), 1);
 
-    shown.command("invert-selection");
+    shown
+        .screen
+        .press_with(&[key::CTRL, key::SHIFT], u32::from('i'));
     shown.wait_status("4 items");
     shown.click(&[], "a.txt");
     shown.click(&[key::CTRL], "b.txt");
@@ -1635,6 +1638,75 @@ fn sorting_and_more_stand_at_the_right_edge() {
     #[allow(clippy::cast_precision_loss)]
     let width = shown.window.width() as f32;
     assert_eq!(bounds.x() + bounds.width(), width - 12.0);
+}
+
+/// Відкриває меню More й каже, чи стоїть у ньому галочка біля цього пункту.
+fn is_checked_in_more(shown: &Shown, item: &str) -> bool {
+    shown.screen.click(&with_tooltip(&shown.window, "More"));
+    open_menu(&shown.window);
+    let item = menu_item(&shown.window, item);
+    let check = descendants(&item)
+        .into_iter()
+        .find(|widget| widget.css_name() == "check");
+    let state = check.unwrap().state_flags();
+    state.contains(gtk::StateFlags::CHECKED)
+}
+
+#[gtk::test]
+fn the_more_menu_switches_the_same_settings_as_the_dialog() {
+    let shown = Shown::new(&[".hidden", "a.txt"]);
+    let has_special = || says(&shown.window, "Special Folders");
+    for (is_on, names) in [(true, ".hidden a.txt"), (false, "a.txt")] {
+        shown.wait_names(names);
+        assert_eq!(is_checked_in_more(&shown, "Show hidden files"), is_on);
+        choose(&shown.screen, &shown.window, "Show hidden files");
+        assert_eq!(shown.saved_settings().show_hidden_files, !is_on);
+    }
+    shown.wait_names(".hidden a.txt");
+
+    for is_on in [false, true] {
+        assert!(wait_until(|| has_special() == is_on));
+        assert_eq!(is_checked_in_more(&shown, "Show special folders"), is_on);
+        choose(&shown.screen, &shown.window, "Show special folders");
+        assert_eq!(shown.saved_settings().show_special_folders, !is_on);
+    }
+    assert!(wait_until(|| !has_special()));
+
+    shown.window.set_settings(Settings {
+        show_hidden_files: false,
+        ..settings()
+    });
+    assert!(!is_checked_in_more(&shown, "Show hidden files"));
+}
+
+#[gtk::test]
+fn a_switch_flipped_while_a_folder_opens_works_in_it_too() {
+    let shown = Shown::new(&["dir/.hidden", "dir/a.txt"]);
+    let mut opening = std::pin::pin!({
+        let (window, folder) = (shown.window.clone(), shown.path("dir"));
+        async move { window.open_directory(&folder).await }
+    });
+    // Перший крок лише починає читання: показує прочитане вже наступний.
+    let first = opening
+        .as_mut()
+        .poll(&mut Context::from_waker(Waker::noop()));
+    assert!(first.is_pending());
+    let switch = shown.window.lookup_action("show-hidden-files").unwrap();
+    switch.activate(None);
+    assert!(glib::MainContext::default().block_on(opening));
+    shown.wait_names("a.txt");
+}
+
+#[gtk::test]
+fn a_switch_that_would_change_nothing_on_the_screen_is_disabled() {
+    let shown = Shown::new(&["root/a.txt"]);
+    let enabled =
+        || ["show-special-folders", "show-hidden-files"].map(|name| shown.is_enabled(name));
+    assert_eq!(enabled(), [true, true]);
+    shown.open_collection("root");
+    assert_eq!(enabled(), [false, true]);
+    shown.search("a");
+    assert_eq!(enabled(), [false, false]);
 }
 
 #[gtk::test]

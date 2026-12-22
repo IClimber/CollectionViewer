@@ -1,15 +1,16 @@
 //! Команди вікна: назва, клавіші, коли доступна й що робить.
 //!
-//! Усе в одній таблиці: з неї беруться і дії для кнопок та меню, і клавіші, і підказки.
+//! Усі описано тут: звідси беруться і дії для кнопок та меню, і клавіші, і підказки.
 
 use cv_collection::media::FindFaces;
-use cv_core::settings::SortBy;
+use cv_core::settings::{Settings, SortBy};
 use cv_fileops::archive;
 use gtk::prelude::*;
 use gtk::{gio, glib};
 
 use super::MainWindow;
 use super::work::Kind;
+use crate::dialogs::settings::{SHOW_HIDDEN_FILES, SHOW_SPECIAL_FOLDERS};
 use crate::files::Pictures;
 
 /// Де діють клавіші команди.
@@ -348,7 +349,7 @@ const COMMANDS: &[Command] = &[
     Command {
         name: "invert-selection",
         tip: "Invert selection",
-        keys: &["KP_Multiply"],
+        keys: &["<Control><Shift>i"],
         scope: Scope::Files,
         needs: &[],
         run: |window| window.shown_files().invert_selection(),
@@ -470,8 +471,54 @@ const COMMANDS: &[Command] = &[
     },
 ];
 
+/// Команда, що вмикає чи вимикає налаштування: у меню біля неї галочка.
+struct Switch {
+    command: Command,
+    is_on: fn(&Settings) -> bool,
+}
+
+const SWITCHES: &[Switch] = &[
+    Switch {
+        command: Command {
+            name: "show-special-folders",
+            tip: SHOW_SPECIAL_FOLDERS,
+            keys: &[],
+            scope: Scope::Window,
+            // Відкрита колекція займає все вікно: бічної панелі, де ці теки стоять, немає.
+            needs: &[Need::NoCollection],
+            run: |window| {
+                window.switch(|settings| settings.show_special_folders ^= true);
+                window.fill_sidebar();
+            },
+        },
+        is_on: |settings| settings.show_special_folders,
+    },
+    Switch {
+        command: Command {
+            name: "show-hidden-files",
+            tip: SHOW_HIDDEN_FILES,
+            keys: &[],
+            scope: Scope::Window,
+            // Знайдене вже відібрано: показане змінив би лише новий пошук.
+            needs: &[Need::Folder],
+            run: |window| {
+                window.switch(|settings| settings.show_hidden_files ^= true);
+                window.reload();
+            },
+        },
+        is_on: |settings| settings.show_hidden_files,
+    },
+];
+
+/// Усі команди, з галочками й без.
+fn commands() -> impl Iterator<Item = &'static Command> {
+    COMMANDS
+        .iter()
+        .chain(SWITCHES.iter().map(|switch| &switch.command))
+}
+
 fn command(name: &str) -> Option<&'static Command> {
-    COMMANDS.iter().find(|command| command.name == name)
+    commands().find(|command| command.name == name)
 }
 
 /// Підказка кнопки: що робить команда й, у дужках, її клавіші.
@@ -515,8 +562,15 @@ impl MainWindow {
         // Раніше за список: Enter чи Escape він узяв би собі.
         let in_files = gtk::ShortcutController::new();
         in_files.set_propagation_phase(gtk::PropagationPhase::Capture);
-        for command in COMMANDS {
-            let action = gio::SimpleAction::new(command.name, None);
+        let plain = COMMANDS
+            .iter()
+            .map(|command| (command, gio::SimpleAction::new(command.name, None)));
+        // Чи стоїть галочка, скаже `update_commands`.
+        let switches = SWITCHES.iter().map(|Switch { command, .. }| {
+            let action = gio::SimpleAction::new_stateful(command.name, None, &false.to_variant());
+            (command, action)
+        });
+        for (command, action) in plain.chain(switches) {
             action.connect_activate(glib::clone!(
                 #[weak(rename_to = window)]
                 self,
@@ -553,11 +607,15 @@ impl MainWindow {
         self.add_action(&sort);
     }
 
-    /// Вмикає доступні зараз команди й вимикає решту.
+    /// Вмикає доступні зараз команди, вимикає решту й ставить галочки за налаштуваннями.
     pub(super) fn update_commands(&self) {
-        for command in COMMANDS {
+        for command in commands() {
             let is_enabled = command.needs.iter().all(|need| self.has(*need));
             enable(self, command.name, is_enabled);
+        }
+        for Switch { command, is_on } in SWITCHES {
+            let state = is_on(&self.settings()).to_variant();
+            self.change_action_state(command.name, &state);
         }
         self.layout()
             .back_history
@@ -594,6 +652,12 @@ impl MainWindow {
         }
     }
 
+    /// Перемикає налаштування й галочку біля нього.
+    fn switch(&self, switch: fn(&mut Settings)) {
+        self.change_settings(switch);
+        self.update_commands();
+    }
+
     /// Упорядковує теку; те саме ще раз — навпаки.
     pub fn sort_by(&self, by: SortBy) {
         self.change_settings(|settings| {
@@ -623,9 +687,9 @@ mod tests {
 
     #[test]
     fn every_command_has_its_own_name_and_keys() {
-        let names: HashSet<_> = COMMANDS.iter().map(|command| command.name).collect();
-        assert_eq!(names.len(), COMMANDS.len());
-        let keys: Vec<_> = COMMANDS.iter().flat_map(|command| command.keys).collect();
+        let names: HashSet<_> = commands().map(|command| command.name).collect();
+        assert_eq!(names.len(), commands().count());
+        let keys: Vec<_> = commands().flat_map(|command| command.keys).collect();
         assert_eq!(keys.iter().collect::<HashSet<_>>().len(), keys.len());
     }
 }

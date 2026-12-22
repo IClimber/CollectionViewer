@@ -20,7 +20,7 @@ use rusqlite::Connection;
 
 use crate::screen::{
     all, button, choose, descendants, dialog_of, find, key, menu_item, menu_items, open_menu,
-    pause, popovers, settle, text_of, wait_until, with_class, with_tooltip,
+    pause, popovers, says, settle, text_of, wait_until, with_class, with_tooltip,
 };
 use crate::shown::{Shown, create};
 
@@ -182,14 +182,6 @@ fn messages(owner: &gtk::Window) -> Vec<gtk::Window> {
         .filter_map(|window| window.downcast::<gtk::Window>().ok())
         .filter(|window| window.is_mapped() && window.transient_for().as_ref() == Some(owner))
         .collect()
-}
-
-/// Чи видно у вікні такий напис.
-fn says(window: &gtk::Window, text: &str) -> bool {
-    let labels = all::<gtk::Label>(window);
-    labels
-        .iter()
-        .any(|label| label.is_mapped() && label.label() == text)
 }
 
 fn have_avatars(widgets: &[gtk::Widget]) -> bool {
@@ -1165,11 +1157,7 @@ fn photos_of_a_person_are_shown_in_the_main_window_and_removed_from_them() {
     shown.window.shown_files().select_all();
     shown.command("remove-from-person");
     shown.wait_names("");
-    assert!(
-        all::<gtk::Label>(&shown.view())
-            .iter()
-            .any(|label| { label.is_mapped() && label.label() == "No items match your query" })
-    );
+    assert!(says(&shown.view(), "No items match your query"));
 }
 
 #[gtk::test]

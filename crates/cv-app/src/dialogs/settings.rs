@@ -24,6 +24,11 @@ const MIN_HEIGHT: i32 = 400;
 const NUMBER_WIDTH: i32 = 160;
 const SHORT_WIDTH: i32 = 200;
 
+/// Написи галочок, які є ще й у меню вікна.
+pub const SHOW_SPECIAL_FOLDERS: &str = "Show special folders";
+/// Те саме.
+pub const SHOW_HIDDEN_FILES: &str = "Show hidden files";
+
 /// Поля вікна.
 struct Fields {
     new_image_name: TextField,
@@ -85,8 +90,8 @@ impl Fields {
             display_mode: Choice::new(&["List", "Icons"]),
             sorting_mode: select(&sorts),
             sort_reversed: check_button("Reversed"),
-            show_special_folders: check_button("Show special folders"),
-            show_hidden_files: check_button("Show hidden files"),
+            show_special_folders: check_button(SHOW_SPECIAL_FOLDERS),
+            show_hidden_files: check_button(SHOW_HIDDEN_FILES),
             show_undo_redo_errors: check_button("Show undo and redo errors"),
             sync_hidden_files: check_button("Index hidden files in collections"),
             automatic_refresh: check_button("Automatic refresh"),

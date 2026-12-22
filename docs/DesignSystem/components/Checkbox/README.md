@@ -1,6 +1,6 @@
 # Checkbox
 
-An on/off option. Used in Settings and in People (Show hidden).
+An on/off option. Used in Settings, in People (Show hidden) and in the More menu.
 
 ## Anatomy
 - Box: `space-4` square, `border-1` `line-strong`, `radius-sm`, `bg-raised`.

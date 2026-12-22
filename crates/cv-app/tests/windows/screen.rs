@@ -377,6 +377,14 @@ pub(crate) fn drawn(widget: &gtk::Widget) -> glib::Bytes {
     snapshot.to_node().unwrap().serialize()
 }
 
+/// Чи видно у вікні такий напис.
+pub(crate) fn says(window: &impl IsA<gtk::Widget>, text: &str) -> bool {
+    let labels = all::<gtk::Label>(window);
+    labels
+        .iter()
+        .any(|label| label.is_mapped() && label.label() == text)
+}
+
 /// Відкриті меню вікна: основне, далі вкладені.
 pub(crate) fn popovers(window: &impl IsA<gtk::Widget>) -> Vec<gtk::PopoverMenu> {
     let mut popovers = all::<gtk::PopoverMenu>(window);

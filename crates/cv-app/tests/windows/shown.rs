@@ -208,7 +208,12 @@ impl Shown {
 
     /// Закріплене, яким його вже записано у файл налаштувань.
     pub(crate) fn saved_places(&self) -> Vec<String> {
-        cv_app::config::load(&self.own.path().join("settings.json")).quick_access
+        self.saved_settings().quick_access
+    }
+
+    /// Налаштування, якими їх уже записано у файл.
+    pub(crate) fn saved_settings(&self) -> Settings {
+        cv_app::config::load(&self.own.path().join("settings.json"))
     }
 
     /// Написи рядка стану: скільки, що виділено, де.

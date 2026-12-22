@@ -30,6 +30,7 @@ impl MainWindow {
         layout.more.set_menu_model(Some(&menu(&[
             &["undo", "redo"],
             &["select-all", "select-none", "invert-selection"],
+            &["show-special-folders", "show-hidden-files"],
             &["settings"],
         ])));
         layout.more_scans().connect_clicked(show_scans);

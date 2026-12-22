@@ -87,12 +87,9 @@ impl MainWindow {
         let letter = key.to_unicode().filter(|letter| !letter.is_control());
         let files = &self.layout().files;
         match letter {
-            // `*` на цифровій клавіатурі обертає виділення, а пробіл лише продовжує слово.
+            // Пробіл лише продовжує слово.
             Some(letter)
-                if !(is_command
-                    || is_elsewhere
-                    || key == gdk::Key::KP_Multiply
-                    || letter == ' ' && !files.is_typing()) =>
+                if !(is_command || is_elsewhere || letter == ' ' && !files.is_typing()) =>
             {
                 files.type_letter(letter);
                 glib::Propagation::Stop

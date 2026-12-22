@@ -509,7 +509,8 @@ checkbutton {
   border-radius: var(--radius-sm);
 }
 
-checkbutton > check {
+checkbutton > check,
+popover.menu modelbutton check {
   min-width: calc(var(--space-4) - 2 * var(--border-1));
   min-height: calc(var(--space-4) - 2 * var(--border-1));
   margin: 0;
@@ -527,14 +528,22 @@ checkbutton > label {
   padding: 0;
 }
 
-checkbutton:hover > check {
+checkbutton:hover > check,
+popover.menu modelbutton:hover check {
   border-color: var(--text-muted);
 }
 
 checkbutton > check:checked,
-checkbutton > check:indeterminate {
+checkbutton > check:indeterminate,
+popover.menu modelbutton check:checked {
   border-color: var(--accent);
   background: var(--accent);
+}
+
+/* Своєї відстані до напису в пункті меню немає, а тема GTK галочку в меню ще й зменшує. */
+popover.menu modelbutton check {
+  margin-right: var(--space-2);
+  transform: none;
 }
 
 .check-description {

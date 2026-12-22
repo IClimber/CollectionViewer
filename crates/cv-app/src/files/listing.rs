@@ -70,7 +70,7 @@ impl Order {
 }
 
 /// Чого в списку не показувати.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Filter {
     /// Чи показувати приховані файли.
     pub with_hidden: bool,

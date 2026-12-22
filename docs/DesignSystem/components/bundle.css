@@ -74,6 +74,10 @@ button.fs-field .value { flex: 1; min-width: 0; overflow: hidden; text-overflow:
 .fs-option.is-selected { background: var(--selection); }
 .fs-menu { width: 260px; }
 .fs-menu .fs-option { height: var(--size-row-sm); }
+.fs-menu .keys { margin-left: auto; color: var(--text-muted); }
+/* A menu with options: the boxes stand in a column of their own, and every label starts after it. */
+.fs-menu .fs-check { min-height: 0; }
+.fs-menu.has-checks .fs-option:not(.fs-check) { padding-left: calc(var(--space-3) + var(--space-4) + var(--space-2)); }
 .fs-menu hr { width: 100%; height: var(--border-1); margin: var(--space-1) 0; border: 0; background: var(--line); }
 
 /* Choice buttons (segmented switch) */
