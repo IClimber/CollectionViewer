@@ -634,6 +634,21 @@ fn one_file_is_renamed_by_its_whole_name_and_several_by_a_pattern() {
 }
 
 #[gtk::test]
+fn the_old_name_is_selected_each_time_the_name_is_asked() {
+    let shown = Shown::new(&["a.txt"]);
+    let input = shown.field(Field::NewName).input().clone();
+    shown.click(&[], "a.txt");
+    // Виділення губиться, лише коли його зміни збіглися в одній мілісекунді, тож спроб кілька.
+    for _ in 0..10 {
+        shown.screen.press(key::F2);
+        // Звістка про втрату буфера виділеного приходить від X-сервера згодом.
+        pause(Duration::from_millis(50));
+        assert_eq!(input.selection_bounds(), Some((0, 1)));
+        shown.screen.press(key::ESCAPE);
+    }
+}
+
+#[gtk::test]
 fn a_renamed_file_stays_where_it_was_on_the_screen() {
     let names: Vec<String> = (100..400).map(|number| format!("{number}/")).collect();
     let names: Vec<&str> = names.iter().map(String::as_str).collect();

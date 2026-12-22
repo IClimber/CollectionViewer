@@ -194,20 +194,17 @@ impl MainWindow {
         let layout = self.layout();
         let input = layout.new_name.input();
         let stem = split_name(entry.name(), entry.is_directory()).stem;
+        // Кілька файлів дістають спільну назву, і розширення в кожного лишається своє.
+        let is_single = self.shown_files().selected_count() == 1;
+        input.set_text(if is_single { entry.name() } else { stem });
+        input.select_region(0, i32::try_from(stem.chars().count()).unwrap_or(-1));
         // Список стає нижчим, а прокрутка лишається: зрушити її може лише схований полем файл.
         layout.files.keep_scroll();
         layout.files.reveal_selected(false);
         layout.rename_bar.set_visible(true);
-        input.grab_focus();
-        let stem_length = i32::try_from(stem.chars().count()).unwrap_or(-1);
-        // Кілька файлів дістають спільну назву, і розширення в кожного лишається своє.
-        if self.shown_files().selected_count() == 1 {
-            input.set_text(entry.name());
-            input.select_region(0, stem_length);
-        } else {
-            input.set_text(stem);
-            input.select_region(0, -1);
-        }
+        // Клавіатура — останньою: з нею поле на X11 віддає чи забирає буфер виділеного на кожну
+        // зміну виділення, і запізніла звістка про відданий скинула б нове виділення.
+        input.grab_focus_without_selecting();
     }
 
     /// Ховає поле, лишаючи список на місці.
