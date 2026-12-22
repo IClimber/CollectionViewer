@@ -201,15 +201,14 @@ mod tests {
         let (script, result) = (folder.path().join("editor"), folder.path().join("result"));
         fs::write(
             &script,
-            format!(
-                "#!/bin/sh\nprintf '%s\\n' \"$@\" > '{}'\n",
-                result.display()
-            ),
+            format!("printf '%s\\n' \"$@\" > '{}'\n", result.display()),
         )
         .unwrap();
-        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
 
-        open_in_editor(script.to_str().unwrap(), "-e  vim", "/a b/c$HOME.txt").unwrap();
+        // Щойно записаний файл сам не запускається: якщо сусідній тест саме створює процес,
+        // система каже, що файл іще відкрито на запис.
+        let arguments = format!("{}  -e  vim", script.display());
+        open_in_editor("sh", &arguments, "/a b/c$HOME.txt").unwrap();
 
         let started = Instant::now();
         let mut written = String::new();
