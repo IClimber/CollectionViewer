@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gresources>
+  <gresource prefix="/io/github/iclimber/CollectionViewer">
+    <file>style/tokens.css</file>
+    <file>style/dark.css</file>
+    <file>style/light.css</file>
+    <file>style/components.css</file>
+    <file>icons/drop-down-symbolic.svg</file>
+  </gresource>
+</gresources>

@@ -7,12 +7,12 @@ use std::fs;
 use std::io;
 use std::sync::OnceLock;
 
+use cv_core::beside;
 use ort::environment::Environment;
 use ort::logging::LogLevel;
 use ort::session::Session;
 use ort::session::builder::GraphOptimizationLevel;
 
-use crate::beside;
 use crate::error::{Error, Result};
 
 const FILE_NAME: &str = "libonnxruntime.so";

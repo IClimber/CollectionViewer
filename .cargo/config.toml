@@ -1,10 +1,15 @@
 [alias]
 xtask = "run --quiet --package xtask --"
 
-# У готовій програмі `lib/` з нативними бібліотеками й `models/` з моделями лежать поруч із нею.
+# У готовій програмі `lib/` з нативними бібліотеками, `models/` з моделями й `fonts/` лежать поруч.
 # Тут бібліотеки кладе `cargo xtask libs`. Телеметрію ONNX Runtime програма вимикає в `main`, а в
 # тестів `main` чужий.
 [env]
+CV_FONTS_DIR = { value = "crates/cv-app/fonts", relative = true }
 CV_LIB_DIR = { value = "lib", relative = true }
 CV_MODELS_DIR = { value = "models", relative = true }
 ORT_DISABLE_TELEMETRY = "1"
+
+# Тести вікон ідуть на окремому екрані, а не на екрані того, хто їх запустив.
+[target.x86_64-unknown-linux-gnu]
+runner = ".cargo/run.sh"

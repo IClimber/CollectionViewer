@@ -1,0 +1,160 @@
+//! Вигляд береться з дизайн-системи, а не з чисел, розкиданих по коду.
+
+use std::path::{Path, PathBuf};
+
+use cv_app::style::{self, Theme};
+use cv_app::tokens::{
+    SIZE_AVATAR, SIZE_CONTROL, SIZE_CONTROL_LG, SIZE_CONTROL_SM, SIZE_ICON, SIZE_STATUS, SIZE_THUMB,
+};
+use cv_app::widgets::entry::{FileRow, FileTile, PersonTile};
+use cv_app::widgets::{
+    Choice, Size, StatusBar, TagField, TextField, button, icon, icon_button, label, primary_button,
+    select, stack,
+};
+use gtk::prelude::*;
+
+use crate::screen::{Screen, settle};
+
+fn size_of(widget: &impl IsA<gtk::Widget>) -> (i32, i32) {
+    let page = stack(gtk::Orientation::Vertical, &[]);
+    let row = stack(gtk::Orientation::Horizontal, &[]);
+    row.append(widget);
+    page.append(&row);
+    let window = Screen::get().show(&page);
+    settle(&window);
+    #[allow(clippy::cast_possible_truncation)]
+    let size = {
+        let bounds = widget.compute_bounds(&row).unwrap();
+        (bounds.width() as i32, bounds.height() as i32)
+    };
+    window.destroy();
+    size
+}
+
+#[gtk::test]
+fn controls_have_the_heights_of_the_design() {
+    for (name, height) in [
+        ("button", size_of(&button("Cancel")).1),
+        ("primary button", size_of(&primary_button("Save")).1),
+        ("text field", size_of(&TextField::default()).1),
+        (
+            "number field",
+            size_of(&cv_app::widgets::number_field(0, 9)).1,
+        ),
+        ("tag field", size_of(&TagField::new("Select tags…")).1),
+        ("select", size_of(&select(&["Name", "Date"])).1),
+        ("choice", size_of(&Choice::new(&["List", "Icons"])).1),
+    ] {
+        assert_eq!(height, SIZE_CONTROL, "{name}");
+    }
+
+    let small = Choice::small(&[(icon::LIST_VIEW, "List"), (icon::ICON_VIEW, "Icons")]);
+    assert_eq!(size_of(&small).1, SIZE_CONTROL_SM);
+    for (size, side) in [
+        (Size::Small, SIZE_CONTROL_SM),
+        (Size::Normal, SIZE_CONTROL),
+        (Size::Large, SIZE_CONTROL_LG),
+    ] {
+        assert_eq!(
+            size_of(&icon_button(icon::COPY, size, "Copy")),
+            (side, side)
+        );
+    }
+    assert_eq!(size_of(&StatusBar::default()).1, SIZE_STATUS);
+}
+
+#[gtk::test]
+fn size_of_an_entry_does_not_depend_on_its_text() {
+    let long = "A very long name of a file. ".repeat(20);
+    let sizes = ["a", &long].map(|name| {
+        let (tile, row, person) = (
+            FileTile::default(),
+            FileRow::default(),
+            PersonTile::default(),
+        );
+        tile.set_name(name);
+        row.set_name(name);
+        person.set_person(Some(name), "Unnamed", name);
+        assert_eq!(tile.picture().preferred_size().0.width(), SIZE_THUMB);
+        assert_eq!(row.picture().preferred_size().0.width(), SIZE_ICON);
+        assert!(size_of(&person).0 > SIZE_AVATAR);
+        [size_of(&tile), size_of(&row), size_of(&person)]
+    });
+    assert_eq!(sizes[0], sizes[1]);
+}
+
+#[gtk::test]
+fn theme_changes_in_open_windows() {
+    let text = label("Text", &[]);
+    let window = Screen::get().show(&text);
+    let dark = text.color();
+
+    style::set_theme(Theme::Light);
+    settle(&window);
+    let light = text.color();
+    style::set_theme(Theme::Dark);
+    settle(&window);
+
+    assert!(dark.red() > 0.5 && light.red() < 0.5, "{dark} {light}");
+    assert_eq!(text.color(), dark);
+    window.destroy();
+}
+
+#[gtk::test]
+fn windows_use_the_fonts_of_the_program() {
+    let text = label("Text", &[]);
+    let window = Screen::get().show(&text);
+    let font = text
+        .pango_context()
+        .load_font(&text.pango_context().font_description().unwrap());
+
+    assert_eq!(font.unwrap().describe().family().unwrap(), "Inter");
+    window.destroy();
+}
+
+fn files(directory: &Path, extension: &str) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(directory).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            found.extend(files(&path, extension));
+        } else if path.extension().is_some_and(|own| own == extension) {
+            found.push(path);
+        }
+    }
+    found
+}
+
+/// Кольори й розміри — лише змінні: власні розміри вікон оголошено на початку файла.
+#[test]
+fn styles_use_only_variables() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/style/components.css");
+    let styles = std::fs::read_to_string(path).unwrap();
+    let (_, rules) = styles.split_once("\n}\n").unwrap();
+    let raw: Vec<&str> = rules
+        .lines()
+        .filter(|line| line.contains(':'))
+        .filter(|line| {
+            let has_number = line
+                .split(|character: char| !character.is_ascii_alphanumeric())
+                .any(|word| {
+                    word.strip_suffix("px")
+                        .is_some_and(|number| number.parse::<u32>().is_ok())
+                });
+            has_number || line.contains(": #") || line.contains("rgb")
+        })
+        .collect();
+    assert_eq!(raw, [""; 0]);
+}
+
+/// Код бере розміри з токенів, а кольорів не знає зовсім.
+#[test]
+fn code_has_no_colours() {
+    let sources = files(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), "rs");
+    assert!(sources.len() > 10);
+    for path in sources {
+        let source = std::fs::read_to_string(&path).unwrap();
+        assert!(!source.contains("RGBA::new"), "{}", path.display());
+        assert!(!source.contains("RGBA::parse"), "{}", path.display());
+    }
+}

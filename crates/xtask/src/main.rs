@@ -2,6 +2,7 @@
 //!
 //! Запуск: `cargo xtask <команда>` (псевдонім із `.cargo/config.toml`).
 
+mod design;
 mod libs;
 mod settings_sample;
 
@@ -16,6 +17,7 @@ const USAGE: &str = "\
 Команди:
   ci      Повна перевірка: формат, clippy без попереджень, тести всього workspace
   fmt     Відформатувати весь код
+  design  Згенерувати стилі й розміри з токенів дизайн-системи
   libs    Покласти в lib/ нативні бібліотеки; чого бракує, те завантажується
   settings-sample  Записати fixtures/corpora/settings/50-written-by-the-app.input
 ";
@@ -25,6 +27,7 @@ fn main() -> ExitCode {
     let result = match command.as_deref() {
         Some("ci") => ci(),
         Some("fmt") => fmt(),
+        Some("design") => design::write(),
         Some("libs") => libs::fetch(),
         Some("settings-sample") => settings_sample::write(),
         Some(other) => {

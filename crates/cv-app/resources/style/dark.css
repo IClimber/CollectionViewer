@@ -1,0 +1,24 @@
+/* Згенеровано `cargo xtask design` із design/tokens.json; руками не правити. */
+
+:root {
+  --bg: #282828;
+  --bg-raised: #323232;
+  --bg-hover: #3a3a3a;
+  --bg-active: #474747;
+  --line: #3f3f3f;
+  --line-strong: #7e7e7e;
+  --text: #d0d0d0;
+  --text-muted: #a3a3a3;
+  --accent: #e95420;
+  --accent-fill: #c4441a;
+  --accent-fill-hover: #b33d17;
+  --on-accent: #ffffff;
+  --selection: #8a3a1e;
+  --drop: #d79921;
+  --face-selected: #e95420;
+  --face-selected-fill: #e9542040;
+  --face-outline: #ffffffcc;
+  --face-hover-fill: #ffffff33;
+  --face-hover-outline: #ffffff;
+  --shadow-popup: 0 8px 24px #00000066;
+}

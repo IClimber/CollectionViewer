@@ -11,3 +11,17 @@ workspace = true
 [[bin]]
 name = "collection-viewer"
 path = "src/main.rs"
+
+[dependencies]
+cv-core.workspace = true
+futures-channel.workspace = true
+gtk.workspace = true
+log.workspace = true
+pango.workspace = true
+
+[build-dependencies]
+glib-build-tools.workspace = true
+
+[dev-dependencies]
+gdk-x11 = { version = "0.11.5", package = "gdk4-x11" }
+x11rb = { version = "0.14.0", features = ["xtest"] }

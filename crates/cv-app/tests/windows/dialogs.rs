@@ -1,0 +1,360 @@
+use std::cell::RefCell;
+use std::future::Future;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::Duration;
+
+use cv_app::dialogs::{self, InputRequest, SHOW_DELAY};
+use cv_app::widgets::label;
+use cv_core::cancel::Cancel;
+use cv_core::name::check::InputCheck;
+use cv_core::progress::Progress;
+use gtk::glib;
+use gtk::prelude::*;
+
+use crate::screen::{Screen, button, find, key, pause, settle, wait_until, with_class};
+
+/// Відкритий діалог і те, що він відповів.
+struct Asked<T> {
+    screen: Rc<Screen>,
+    owner: gtk::Window,
+    answer: Rc<RefCell<Option<T>>>,
+}
+
+impl<T: 'static> Asked<T> {
+    fn ask<F: Future<Output = T> + 'static>(question: impl FnOnce(gtk::Window) -> F) -> Self {
+        let screen = Screen::get();
+        let owner = screen.show(&label("Owner", &[]));
+        let answer = Rc::new(RefCell::new(None));
+        let question = question(owner.clone());
+        glib::spawn_future_local({
+            let answer = Rc::clone(&answer);
+            async move {
+                let given = question.await;
+                answer.replace(Some(given));
+            }
+        });
+        Self {
+            screen,
+            owner,
+            answer,
+        }
+    }
+
+    /// Вікно діалогу, готове до введення.
+    fn dialog(&self) -> gtk::Window {
+        assert!(wait_until(|| self.find_dialog().is_some()), "діалогу немає");
+        let dialog = self.find_dialog().unwrap();
+        self.screen.focus(&dialog);
+        dialog
+    }
+
+    fn find_dialog(&self) -> Option<gtk::Window> {
+        gtk::Window::list_toplevels()
+            .into_iter()
+            .filter_map(|widget| widget.downcast::<gtk::Window>().ok())
+            .find(|window| {
+                window.transient_for().as_ref() == Some(&self.owner) && window.is_mapped()
+            })
+    }
+
+    fn answered(&self) -> T {
+        assert!(
+            wait_until(|| self.answer.borrow().is_some()),
+            "без відповіді"
+        );
+        assert!(self.find_dialog().is_none(), "діалог лишився відкритим");
+        self.answer.take().unwrap()
+    }
+}
+
+impl<T> Drop for Asked<T> {
+    fn drop(&mut self) {
+        self.owner.destroy();
+    }
+}
+
+fn folder_name() -> Asked<Option<String>> {
+    Asked::ask(|owner| async move {
+        let request = InputRequest {
+            title: "New Folder",
+            label: "Folder name",
+            text: "New Folder",
+            selected: None,
+            confirm: "Create",
+            check: Some(Arc::new(|text| match text.trim() {
+                "" => InputCheck::empty(),
+                "Taken" => InputCheck::error("Taken."),
+                ".hidden" => InputCheck::warning("Hidden."),
+                _ => InputCheck::ok(),
+            })),
+        };
+        dialogs::input(&owner, request).await
+    })
+}
+
+fn input(dialog: &gtk::Window) -> gtk::Text {
+    find(dialog)
+}
+
+fn explanation(dialog: &gtk::Window) -> glib::GString {
+    with_class(dialog, "input-message")
+        .downcast::<gtk::Label>()
+        .unwrap()
+        .label()
+}
+
+#[gtk::test]
+fn input_takes_typing_right_after_opening() {
+    let asked = Asked::ask(|owner| async move {
+        let request = InputRequest {
+            title: "New person",
+            label: "Name of the person in this face:",
+            text: "",
+            selected: None,
+            confirm: "Continue",
+            check: None,
+        };
+        dialogs::input(&owner, request).await
+    });
+    let dialog = asked.dialog();
+    // Рядок підказки, поле й кнопки: вікно заввишки з вміст.
+    assert!(dialog.height() < 220, "{}", dialog.height());
+    assert!(!button(&dialog, "Continue").is_sensitive());
+
+    asked.screen.type_text("Ann");
+    asked.screen.press(key::ENTER);
+
+    assert_eq!(asked.answered().as_deref(), Some("Ann"));
+}
+
+#[gtk::test]
+fn typing_replaces_the_offered_text() {
+    let asked = folder_name();
+    let dialog = asked.dialog();
+    assert_eq!(input(&dialog).selection_bounds(), Some((0, 10)));
+
+    asked.screen.type_text("Photos");
+    asked.screen.press(key::ENTER);
+
+    assert_eq!(asked.answered().as_deref(), Some("Photos"));
+}
+
+#[gtk::test]
+fn offered_text_is_accepted_by_enter() {
+    let asked = folder_name();
+    asked.dialog();
+
+    asked.screen.press(key::ENTER);
+
+    assert_eq!(asked.answered().as_deref(), Some("New Folder"));
+}
+
+#[gtk::test]
+fn refused_text_shows_why_and_cannot_be_confirmed() {
+    let asked = folder_name();
+    let dialog = asked.dialog();
+    let create = button(&dialog, "Create");
+    let height = dialog.height();
+
+    asked.screen.type_text("Taken");
+    assert!(wait_until(|| explanation(&dialog) == "Taken."));
+    assert!(!create.is_sensitive());
+    settle(&dialog);
+    // Місце під пояснення є одразу: вікно не стрибає.
+    assert_eq!(dialog.height(), height);
+    asked.screen.press(key::ENTER);
+    assert!(asked.answer.borrow().is_none());
+
+    for _ in 0.."Taken".len() {
+        asked.screen.press(key::BACKSPACE);
+    }
+    assert!(wait_until(|| explanation(&dialog).is_empty()));
+    assert!(!create.is_sensitive());
+
+    asked.screen.type_text(".hidden");
+    assert!(wait_until(|| explanation(&dialog) == "Hidden."));
+    assert!(create.is_sensitive());
+
+    asked.screen.press(key::ESCAPE);
+    assert_eq!(asked.answered(), None);
+}
+
+#[gtk::test]
+fn only_the_start_of_the_offered_text_is_selected() {
+    let asked = Asked::ask(|owner| async move {
+        let request = InputRequest {
+            title: "New File",
+            label: "File name",
+            text: "New File.txt",
+            selected: Some("New File".len()),
+            confirm: "Create",
+            check: None,
+        };
+        dialogs::input(&owner, request).await
+    });
+    asked.dialog();
+
+    asked.screen.type_text("notes");
+    asked.screen.press(key::ENTER);
+
+    assert_eq!(asked.answered().as_deref(), Some("notes.txt"));
+}
+
+#[gtk::test]
+fn password_is_not_shown() {
+    let asked =
+        Asked::ask(|owner| async move { dialogs::password(&owner, "Disk", "Password").await });
+    let dialog = asked.dialog();
+    assert!(!input(&dialog).property::<bool>("visibility"));
+
+    asked.screen.type_text("secret");
+    asked.screen.press(key::ENTER);
+
+    assert_eq!(asked.answered().as_deref(), Some("secret"));
+}
+
+#[gtk::test]
+fn question_is_answered_by_keys_and_buttons() {
+    for (answer_with, expected) in [
+        (Answer::Key(key::ENTER), true),
+        (Answer::Key(key::ESCAPE), false),
+        (Answer::Button("Yes"), true),
+        (Answer::Button("No"), false),
+    ] {
+        let asked = Asked::ask(|owner| async move {
+            dialogs::confirm(&owner, "Move to trash", "Move 3 items to the trash?").await
+        });
+        let dialog = asked.dialog();
+        assert!(dialog.is_modal());
+
+        match answer_with {
+            Answer::Key(key) => asked.screen.press(key),
+            Answer::Button(text) => asked.screen.click(&button(&dialog, text)),
+        }
+
+        assert_eq!(asked.answered(), expected);
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Answer {
+    Key(u32),
+    Button(&'static str),
+}
+
+#[gtk::test]
+fn closing_the_owner_ends_the_question() {
+    let asked = Asked::ask(|owner| async move { dialogs::confirm(&owner, "Title", "Text").await });
+    asked.dialog();
+
+    asked.owner.destroy();
+
+    assert!(!asked.answered());
+}
+
+#[gtk::test]
+fn long_message_is_scrolled() {
+    let asked = Asked::ask(|owner| async move {
+        dialogs::info(&owner, "Errors", &"A line of the report\n".repeat(200)).await;
+    });
+    let dialog = asked.dialog();
+
+    assert!(dialog.height() < 700, "{}", dialog.height());
+    asked.screen.press(key::ENTER);
+
+    asked.answered();
+}
+
+#[gtk::test]
+fn quick_operation_shows_no_progress() {
+    let asked = Asked::ask(|owner| async move {
+        let (progress, cancel) = (Arc::new(Progress::default()), Arc::new(Cancel::default()));
+        dialogs::with_progress(&owner, "Pasting…", &progress, &cancel, async {
+            glib::timeout_future(SHOW_DELAY / 5).await;
+            7
+        })
+        .await
+    });
+
+    assert!(wait_until(|| asked.answer.borrow().is_some()));
+
+    // Діалог не з'являється й потім.
+    pause(SHOW_DELAY);
+    assert_eq!(asked.answered(), 7);
+}
+
+#[gtk::test]
+fn long_operation_shows_progress_and_is_cancelled() {
+    let progress = Arc::new(Progress::default());
+    let asked = Asked::ask({
+        let progress = Arc::clone(&progress);
+        |owner| async move {
+            let cancel = Arc::new(Cancel::default());
+            let stopped = async {
+                while !cancel.is_cancelled() {
+                    glib::timeout_future(Duration::from_millis(10)).await;
+                }
+                "stopped"
+            };
+            dialogs::with_progress(&owner, "Pasting…", &progress, &cancel, stopped).await
+        }
+    });
+    progress.report(Some(0.25), "/photos/1.jpg");
+    let dialog = asked.dialog();
+    let bar = find::<gtk::ProgressBar>(&dialog);
+    assert!((bar.fraction() - 0.25).abs() < 1e-6);
+
+    progress.report(Some(0.5), "/photos/2.jpg");
+    assert!(wait_until(|| (bar.fraction() - 0.5).abs() < 1e-6));
+
+    asked.screen.click(&button(&dialog, "Cancel"));
+
+    assert_eq!(asked.answered(), "stopped");
+}
+
+/// Операція, яка триває, доки її не скасують.
+fn endless_operation() -> Asked<&'static str> {
+    Asked::ask(|owner| async move {
+        let (progress, cancel) = (Arc::new(Progress::default()), Arc::new(Cancel::default()));
+        let stopped = async {
+            while !cancel.is_cancelled() {
+                glib::timeout_future(Duration::from_millis(10)).await;
+            }
+            "stopped"
+        };
+        dialogs::with_progress(&owner, "Pasting…", &progress, &cancel, stopped).await
+    })
+}
+
+#[gtk::test]
+fn closing_the_owner_cancels_the_operation() {
+    let asked = endless_operation();
+    asked.dialog();
+
+    asked.owner.destroy();
+
+    assert_eq!(asked.answered(), "stopped");
+}
+
+#[gtk::test]
+fn closing_the_owner_before_the_progress_is_shown_cancels_the_operation() {
+    let asked = endless_operation();
+    pause(SHOW_DELAY / 5);
+
+    asked.owner.destroy();
+
+    assert_eq!(asked.answered(), "stopped");
+}
+
+#[gtk::test]
+fn nothing_is_asked_after_the_owner_is_closed() {
+    let asked = Asked::ask(|owner| async move {
+        glib::timeout_future(Duration::from_millis(50)).await;
+        dialogs::confirm(&owner, "Title", "Text").await
+    });
+
+    asked.owner.destroy();
+
+    assert!(!asked.answered());
+}

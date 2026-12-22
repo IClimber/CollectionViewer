@@ -1,5 +1,6 @@
 //! Ядро: шляхи, назви, блок тегів, сортування, налаштування, журнал, скасування, поступ.
 
+pub mod beside;
 pub mod cancel;
 pub mod fs;
 pub mod history;

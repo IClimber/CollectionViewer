@@ -1,0 +1,891 @@
+/*
+ * Компоненти дизайн-системи. Усі значення — змінні з tokens.css і dark.css чи light.css;
+ * числа є лише в першому блоці. Розміри в GTK — без рамки й відступів, тому їх віднято.
+ */
+
+:root {
+  /* Ширини з описів компонентів, яких немає серед токенів. */
+  --width-form-label: 200px;
+  --width-search: 280px;
+  --width-tag-input: 80px;
+  --width-modified: 160px;
+  --width-type: 120px;
+  --width-size: 96px;
+
+  --inner-control: calc(var(--size-control) - 2 * var(--border-1));
+}
+
+/* Вікно */
+window,
+popover,
+tooltip {
+  font-family: var(--font-ui);
+  font-size: var(--text-body-size);
+  font-weight: var(--text-body-weight);
+  line-height: var(--text-body-line);
+  color: var(--text);
+}
+
+window.background {
+  background: var(--bg);
+}
+
+.titlebar {
+  background: var(--bg-raised);
+  border-bottom: var(--border-1) solid var(--line);
+  box-shadow: none;
+  color: var(--text);
+}
+
+/* Стилі тексту: без класу — text-body */
+.text-title {
+  font-size: var(--text-title-size);
+  font-weight: var(--text-title-weight);
+  line-height: var(--text-title-line);
+}
+
+.text-heading {
+  font-size: var(--text-heading-size);
+  font-weight: var(--text-heading-weight);
+  line-height: var(--text-heading-line);
+}
+
+.text-strong {
+  font-weight: var(--text-body-strong-weight);
+}
+
+.text-small {
+  font-size: var(--text-small-size);
+  line-height: var(--text-small-line);
+}
+
+.text-caption {
+  font-size: var(--text-caption-size);
+  line-height: var(--text-caption-line);
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+.hidden-item {
+  opacity: var(--opacity-hidden);
+}
+
+.unnamed {
+  font-style: italic;
+  color: var(--text-muted);
+}
+
+:selected .muted,
+:selected .unnamed {
+  color: var(--text);
+}
+
+/* Проміжки між елементами в Box і Grid */
+.gap-1 {
+  border-spacing: var(--space-1);
+}
+
+.gap-2 {
+  border-spacing: var(--space-2);
+}
+
+.gap-3 {
+  border-spacing: var(--space-3);
+}
+
+.gap-4 {
+  border-spacing: var(--space-4);
+}
+
+.gap-6 {
+  border-spacing: var(--space-6);
+}
+
+.pad-4 {
+  padding: var(--space-4);
+}
+
+/*
+ * Кнопки, вигляд яких задає дизайн-система: від теми GTK не лишається нічого, тож нижче описано
+ * лише те, що є. Решта кнопок (заголовок вікна, діалоги самого GTK) — теми.
+ */
+.btn,
+.icon-btn,
+.field.number > button,
+dropdown > button,
+choice > button,
+search-chip > .show,
+.face-box,
+.face-avatar {
+  all: unset;
+}
+
+/* Button */
+.btn {
+  min-height: var(--inner-control);
+  min-width: calc(var(--size-button) - 2 * var(--space-4) - 2 * var(--border-1));
+  padding: 0 var(--space-4);
+  border: var(--border-1) solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+}
+
+.btn:hover {
+  background: var(--bg-hover);
+}
+
+.btn:active,
+.btn:checked {
+  background: var(--bg-active);
+}
+
+.btn.primary {
+  border-color: var(--accent-fill);
+  background: var(--accent-fill);
+  color: var(--on-accent);
+  font-weight: var(--text-body-strong-weight);
+}
+
+.btn.primary:hover,
+.btn.primary:active {
+  border-color: var(--accent-fill-hover);
+  background: var(--accent-fill-hover);
+}
+
+.btn.ghost {
+  min-width: 0;
+  padding: 0 var(--space-3);
+  border-color: transparent;
+}
+
+.btn.ghost:not(:hover):not(:active):not(:checked) {
+  background: transparent;
+}
+
+.btn.ghost.lg {
+  min-height: calc(var(--size-control-lg) - 2 * var(--border-1));
+}
+
+.btn:disabled,
+.icon-btn:disabled,
+.field:disabled,
+dropdown:disabled,
+checkbutton:disabled,
+choice:disabled,
+slider-field:disabled,
+popover.menu modelbutton:disabled {
+  opacity: var(--opacity-disabled);
+}
+
+.btn:focus-visible,
+.icon-btn:focus-visible,
+dropdown > button:focus-visible,
+checkbutton:focus-visible,
+choice:focus-visible {
+  outline: var(--border-2) solid var(--accent);
+  outline-offset: var(--border-1);
+}
+
+/* IconButton: гліф і квадрат навколо нього */
+glyph {
+  font-family: var(--font-icon);
+  font-size: var(--icon-md-size);
+  font-weight: var(--icon-md-weight);
+}
+
+glyph.sm,
+.icon-btn.sm glyph,
+.split > .history glyph {
+  font-size: var(--icon-sm-size);
+}
+
+.icon-btn {
+  min-width: var(--size-control);
+  min-height: var(--size-control);
+  border-radius: var(--radius-sm);
+}
+
+.icon-btn.lg {
+  min-width: var(--size-control-lg);
+  min-height: var(--size-control-lg);
+}
+
+.icon-btn.sm {
+  min-width: var(--size-control-sm);
+  min-height: var(--size-control-sm);
+}
+
+.icon-btn:hover {
+  background: var(--bg-hover);
+}
+
+.icon-btn.on,
+.icon-btn:active,
+.icon-btn:checked {
+  background: var(--bg-active);
+}
+
+.split > .main {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.split > .history {
+  min-width: var(--space-4);
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+/* TextField, поле числа й поле тегів: рамку має все поле, а не текст у ньому */
+.field {
+  min-height: var(--inner-control);
+  padding: 0 var(--space-3);
+  border: var(--border-1) solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  outline: none;
+  background: var(--bg-raised);
+  box-shadow: none;
+  color: var(--text);
+  transition: none;
+}
+
+.field:hover {
+  border-color: var(--text-muted);
+}
+
+.field:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 var(--border-1) var(--accent);
+}
+
+.field text {
+  min-height: 0;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: none;
+  box-shadow: none;
+}
+
+.field text > placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+.field text > selection {
+  background: var(--selection);
+  color: var(--text);
+}
+
+.field > glyph {
+  margin-right: var(--space-2);
+  color: var(--text-muted);
+}
+
+.field > .icon-btn {
+  margin-right: calc(var(--space-1) - var(--space-3));
+}
+
+.field.number {
+  padding-right: calc(var(--space-1) - var(--border-1));
+}
+
+.field.number > button {
+  min-width: var(--size-control-sm);
+  min-height: var(--size-control-sm);
+  margin: calc(var(--space-1) - var(--border-1)) 0;
+  border-radius: var(--radius-sm);
+  -gtk-icon-size: var(--icon-sm-size);
+}
+
+.field.number > button.up {
+  margin-left: var(--space-2);
+}
+
+.field.number > button:hover {
+  background: var(--bg-hover);
+}
+
+.field.number > button:active {
+  background: var(--bg-active);
+}
+
+.label-above {
+  margin-bottom: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-small-size);
+  line-height: var(--text-small-line);
+}
+
+/* TagField */
+tag-field.field {
+  min-height: var(--size-control-sm);
+  padding: calc(var(--space-1) - var(--border-1));
+}
+
+tag-field.field > text {
+  min-width: var(--width-tag-input);
+  min-height: var(--size-control-sm);
+  padding: 0 var(--space-2);
+}
+
+.tag {
+  min-height: var(--size-control-sm);
+  padding-left: var(--space-2);
+  border-spacing: var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--bg-active);
+  font-size: var(--text-small-size);
+  line-height: var(--text-small-line);
+}
+
+/* Спливні панелі: меню, списки вибору, підказки до поля */
+popover {
+  background: none;
+  box-shadow: none;
+}
+
+popover > contents {
+  padding: var(--space-1);
+  border: var(--border-1) solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-popup);
+  color: var(--text);
+}
+
+popover listview,
+popover list {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--text);
+}
+
+popover listview > row,
+popover list > row {
+  min-height: var(--size-control);
+  margin: 0;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  outline: none;
+  background: transparent;
+  transition: none;
+}
+
+popover listview > row:hover,
+popover list > row:hover {
+  background: var(--bg-hover);
+}
+
+popover listview > row:selected,
+popover list > row:selected {
+  background: var(--selection);
+  color: var(--text);
+}
+
+/* ContextMenu */
+popover.menu modelbutton {
+  min-height: var(--size-row-sm);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  transition: none;
+}
+
+popover.menu modelbutton:hover,
+popover.menu modelbutton:focus,
+popover.menu modelbutton:selected {
+  outline: none;
+  background: var(--bg-hover);
+}
+
+popover.menu modelbutton > accelerator {
+  margin-left: var(--space-6);
+  color: var(--text-muted);
+}
+
+popover.menu separator {
+  min-height: var(--border-1);
+  margin: var(--space-1) 0;
+  background: var(--line);
+}
+
+/* Select */
+dropdown > button {
+  min-height: var(--inner-control);
+  padding: 0 var(--space-3);
+  border: var(--border-1) solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+}
+
+dropdown > button:hover {
+  border-color: var(--text-muted);
+}
+
+dropdown > button:checked {
+  border-color: var(--accent);
+}
+
+dropdown > button arrow {
+  color: var(--text-muted);
+  /* Тлом, а не значком: значок GTK розтягнув би на всю висоту кнопки. */
+  background: center / var(--icon-sm-size) no-repeat -gtk-recolor(url("resource:///io/github/iclimber/CollectionViewer/icons/drop-down-symbolic.svg"));
+  -gtk-icon-source: none;
+  -gtk-icon-size: var(--icon-sm-size);
+}
+
+dropdown > popover.menu {
+  padding-top: var(--space-1);
+}
+
+/* ChoiceButtons */
+choice {
+  border: var(--border-1) solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  color: var(--text);
+}
+
+choice > button {
+  min-height: var(--inner-control);
+  padding: 0 var(--space-3);
+}
+
+choice > button:not(:first-child) {
+  border-left: var(--border-1) solid var(--line-strong);
+}
+
+choice > button:hover {
+  background: var(--bg-hover);
+}
+
+choice > button:checked {
+  background: var(--bg-active);
+  font-weight: var(--text-body-strong-weight);
+}
+
+choice.sm > button {
+  min-height: calc(var(--size-control-sm) - 2 * var(--border-1));
+  padding: 0 var(--space-2);
+}
+
+/* Checkbox */
+checkbutton {
+  min-height: var(--size-control);
+  border-spacing: var(--space-2);
+  padding: 0;
+  border-radius: var(--radius-sm);
+}
+
+checkbutton > check {
+  min-width: calc(var(--space-4) - 2 * var(--border-1));
+  min-height: calc(var(--space-4) - 2 * var(--border-1));
+  margin: 0;
+  padding: 0;
+  border: var(--border-1) solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  box-shadow: none;
+  color: var(--on-accent);
+  transition: none;
+  -gtk-icon-size: var(--icon-sm-size);
+}
+
+checkbutton > label {
+  padding: 0;
+}
+
+checkbutton:hover > check {
+  border-color: var(--text-muted);
+}
+
+checkbutton > check:checked,
+checkbutton > check:indeterminate {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.check-description {
+  margin-left: calc(var(--space-4) + var(--space-2));
+  color: var(--text-muted);
+  font-size: var(--text-caption-size);
+  line-height: var(--text-caption-line);
+}
+
+/* Slider */
+slider-field {
+  border-spacing: var(--space-1);
+  font-size: var(--text-small-size);
+  line-height: var(--text-small-line);
+}
+
+slider-field .value {
+  color: var(--text);
+  font-weight: var(--text-body-strong-weight);
+}
+
+slider-field .name,
+slider-field .end {
+  color: var(--text-muted);
+}
+
+scale {
+  min-height: var(--space-4);
+  padding: 0;
+}
+
+scale > trough {
+  min-height: var(--space-1);
+  margin: calc((var(--space-4) - var(--space-1)) / 2) 0;
+  border: none;
+  border-radius: var(--radius-full);
+  outline: none;
+  background: var(--bg-active);
+  box-shadow: none;
+}
+
+scale > trough > highlight {
+  margin: 0;
+  min-height: var(--space-1);
+  border: none;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  box-shadow: none;
+}
+
+scale > trough > slider {
+  min-width: calc(var(--space-4) - 2 * var(--border-2));
+  min-height: calc(var(--space-4) - 2 * var(--border-2));
+  margin: calc((var(--space-1) - var(--space-4)) / 2);
+  border: var(--border-2) solid var(--bg-raised);
+  border-radius: var(--radius-full);
+  background: var(--text);
+  box-shadow: none;
+  transition: none;
+}
+
+scale:focus-visible > trough > slider {
+  border-color: var(--accent);
+}
+
+/* Progress */
+progressbar > trough,
+progressbar > trough > progress {
+  min-height: var(--space-2);
+  margin: 0;
+  border: none;
+  border-radius: var(--radius-full);
+  background: var(--bg-active);
+  box-shadow: none;
+}
+
+progressbar > trough > progress {
+  background: var(--accent);
+}
+
+/* Панелі: Toolbar */
+.bar {
+  min-height: calc(var(--size-bar) - var(--border-1));
+  padding: 0 var(--space-3);
+  border-spacing: var(--space-1);
+  border-bottom: var(--border-1) solid var(--line);
+}
+
+.bar > separator {
+  min-width: var(--border-1);
+  min-height: var(--space-6);
+  margin: 0 var(--space-2);
+  background: var(--line);
+}
+
+.bar .search {
+  min-width: calc(var(--width-search) - 2 * var(--space-3) - 2 * var(--border-1));
+}
+
+/* SearchChip */
+search-chip {
+  min-height: var(--inner-control);
+  padding-right: calc(var(--space-1) - var(--border-1));
+  border: var(--border-1) solid var(--line-strong);
+  border-radius: var(--radius-sm);
+}
+
+search-chip.on {
+  border-color: var(--bg-active);
+  background: var(--bg-active);
+}
+
+search-chip > .show {
+  padding: 0 var(--space-1) 0 calc(var(--space-3) - var(--border-1));
+  border-radius: var(--radius-sm);
+}
+
+search-chip > .show > box {
+  border-spacing: var(--space-2);
+}
+
+/* Sidebar */
+.sidebar {
+  min-width: calc(var(--size-sidebar) - 2 * var(--space-2) - var(--border-1));
+  padding: var(--space-2);
+  border-right: var(--border-1) solid var(--line);
+  background: transparent;
+  color: var(--text);
+}
+
+.sidebar .heading {
+  padding: var(--space-3) var(--space-2) var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-caption-size);
+  font-weight: var(--text-body-strong-weight);
+  line-height: var(--text-caption-line);
+}
+
+.sidebar .place {
+  min-height: var(--size-row-sm);
+  padding: 0 var(--space-2);
+  border-spacing: var(--space-2);
+  border-radius: var(--radius-sm);
+}
+
+.sidebar .place:hover {
+  background: var(--bg-hover);
+}
+
+.sidebar .place:selected {
+  background: var(--selection);
+}
+
+/* Списки файлів і людей */
+.drop-target {
+  box-shadow: inset 0 0 0 var(--border-2) var(--drop);
+}
+
+.files {
+  padding: var(--space-3);
+  background: transparent;
+  color: var(--text);
+}
+
+.tile,
+.person,
+.file-row {
+  background: transparent;
+}
+
+.tile {
+  padding: var(--space-2);
+  border-spacing: var(--space-2);
+  border-radius: var(--radius-md);
+}
+
+.tile > .name {
+  min-height: calc(3 * var(--text-small-line));
+  font-size: var(--text-small-size);
+  line-height: var(--text-small-line);
+}
+
+.person {
+  min-width: calc(var(--size-tile-sm) - 2 * var(--space-2));
+  padding: var(--space-2);
+  border-spacing: var(--space-1);
+  border-radius: var(--radius-md);
+}
+
+.person > .avatar {
+  margin-bottom: var(--space-1);
+}
+
+/* Обрізаний трьома крапками рядок у Pango нижчий за повний. */
+.person > .name {
+  min-height: var(--text-body-line);
+}
+
+.person > .count {
+  min-height: var(--text-caption-line);
+  font-size: var(--text-caption-size);
+  line-height: var(--text-caption-line);
+}
+
+.tile:hover,
+.person:hover,
+.file-row:hover {
+  background: var(--bg-hover);
+}
+
+:selected > .tile,
+.tile:selected,
+:selected > .person,
+.person:selected,
+:selected > .file-row,
+.file-row:selected {
+  background: var(--selection);
+}
+
+.file-row,
+.file-header {
+  padding: 0 var(--space-2);
+  border-spacing: var(--space-3);
+}
+
+.file-row {
+  min-height: var(--size-row);
+  border-radius: var(--radius-sm);
+}
+
+.file-header {
+  min-height: calc(var(--size-control) - var(--border-1));
+  margin-bottom: var(--space-1);
+  border-bottom: var(--border-1) solid var(--line);
+  color: var(--text-muted);
+}
+
+.file-header,
+.file-row > .meta {
+  font-size: var(--text-small-size);
+  line-height: var(--text-small-line);
+}
+
+.file-header .sorted {
+  border-spacing: var(--space-1);
+  color: var(--text);
+  font-weight: var(--text-body-strong-weight);
+}
+
+.modified {
+  min-width: var(--width-modified);
+}
+
+.type {
+  min-width: var(--width-type);
+}
+
+.size {
+  min-width: var(--width-size);
+}
+
+/* LinkEmblem */
+emblem {
+  border: var(--border-1) solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  color: var(--text);
+}
+
+/* Обличчя */
+.avatar {
+  border-radius: var(--radius-full);
+  background: var(--bg-active);
+}
+
+.face-box {
+  border: var(--border-2) solid var(--face-outline);
+  border-radius: var(--radius-sm);
+}
+
+.face-box:hover {
+  border-color: var(--face-hover-outline);
+  background: var(--face-hover-fill);
+}
+
+.face-box:checked {
+  border-color: var(--face-selected);
+  background: var(--face-selected-fill);
+}
+
+.face-avatar {
+  border: var(--border-2) solid transparent;
+  border-radius: var(--radius-full);
+}
+
+.face-avatar:hover {
+  border-color: var(--line-strong);
+}
+
+.face-avatar:checked {
+  border-color: var(--face-selected);
+}
+
+/* StatusBar */
+.status {
+  min-height: calc(var(--size-status) - var(--border-1));
+  padding: 0 var(--space-3);
+  border-spacing: var(--space-3);
+  border-top: var(--border-1) solid var(--line);
+  color: var(--text-muted);
+  font-size: var(--text-small-size);
+  line-height: var(--text-small-line);
+}
+
+.status > .path {
+  padding-left: var(--space-3);
+  border-left: var(--border-1) solid var(--line);
+}
+
+/* Dialog */
+.dialog-body {
+  padding: var(--space-4);
+  border-spacing: var(--space-3);
+}
+
+.dialog-footer {
+  min-height: calc(var(--size-footer) - var(--border-1));
+  padding: 0 var(--space-4);
+  border-spacing: var(--space-2);
+  border-top: var(--border-1) solid var(--line);
+}
+
+.names {
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-1) solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  font-size: var(--text-small-size);
+  line-height: var(--text-small-line);
+}
+
+/* SettingsCard */
+.card {
+  padding: var(--space-4);
+  border: var(--border-1) solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--bg-raised);
+  box-shadow: none;
+  color: var(--text);
+}
+
+.form {
+  border-spacing: var(--space-4) var(--space-2);
+}
+
+.form > .form-label {
+  min-width: var(--width-form-label);
+  color: var(--text-muted);
+}
+
+/* FloatingHint і підказки GTK */
+.hint,
+tooltip {
+  padding: var(--space-1) var(--space-2);
+  border: var(--border-1) solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  color: var(--text);
+  font-size: var(--text-small-size);
+  line-height: var(--text-small-line);
+}
+
+.hint {
+  box-shadow: var(--shadow-popup);
+}
+
+tooltip > box,
+tooltip label {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+}

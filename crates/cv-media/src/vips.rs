@@ -15,8 +15,8 @@ use std::sync::OnceLock;
 
 use libloading::os::unix::{Library, RTLD_LOCAL, RTLD_NOW};
 
-use crate::beside;
 use crate::error::{Error, Result};
+use cv_core::beside;
 
 const FILE_NAME: &str = "libvips.so.42";
 /// `dlfcn.h`: бібліотека бере свої символи раніше за чужі. Інакше її `GLib` узяв би дані
