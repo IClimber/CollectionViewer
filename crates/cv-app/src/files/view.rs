@@ -42,6 +42,16 @@ mod imp {
         pub(super) loading: glib::JoinHandle<()>,
     }
 
+    /// Куди прокрутити список, щойно він розкладеться.
+    #[derive(Debug, Default, Clone, Copy)]
+    pub(super) struct Placement {
+        pub(super) offset: Option<f64>,
+        /// Після цього показати виділене.
+        pub(super) reveals_selected: bool,
+        /// Ще й дати йому клавіатуру.
+        pub(super) focus: bool,
+    }
+
     #[derive(Debug)]
     pub struct FileView {
         pub(super) header: FileHeader,
@@ -68,6 +78,7 @@ mod imp {
         /// Кнопка, якою зараз тягнуть файли звідси.
         pub(super) dragged_with: Cell<Option<u32>>,
         pub(in crate::files) typed: Typed,
+        pub(super) placement: Cell<Option<Placement>>,
     }
 
     impl Default for FileView {
@@ -104,6 +115,7 @@ mod imp {
                 pressed_with: Cell::new(0),
                 dragged_with: Cell::new(None),
                 typed: Typed::default(),
+                placement: Cell::default(),
             }
         }
     }
@@ -226,6 +238,8 @@ mod imp {
             } else {
                 self.grid.set_model(model);
             }
+            // Відкладене стосувалося попереднього списку.
+            self.placement.take();
             // GTK скаже це аж тоді, коли список розкладеться, а прокрутку питають і до того.
             self.scroller.vadjustment().set_value(0.0);
             if let Some(place) = self.header.widget().parent() {
@@ -351,6 +365,21 @@ impl FileView {
         self.reveal(position, true);
     }
 
+    /// Те саме в щойно зміненому списку.
+    pub(crate) fn select_in_changed(&self, position: u32) {
+        self.select_by_rules(position, false, false);
+        self.reveal_selected(true);
+    }
+
+    /// Показує виділене, коли змінений список розкладеться: доти GTK не знає, де нові рядки, і
+    /// прокрутив би навмання.
+    pub(crate) fn reveal_selected(&self, focus: bool) {
+        self.place(|placement| {
+            placement.reveals_selected = true;
+            placement.focus |= focus;
+        });
+    }
+
     /// Виділення за правилами GTK, із пам'яттю про рядок, від якого тягнеться проміжок.
     fn select_by_rules(&self, position: u32, modify: bool, extend: bool) {
         let arguments = (position, modify, extend).to_variant();
@@ -395,7 +424,7 @@ impl FileView {
 
     /// Перший файл на екрані, якщо можна — видний цілком: щоб дати йому клавіатуру, GTK не
     /// прокручує. Доки список не розкладено, такого немає.
-    fn first_on_screen(&self) -> Option<u32> {
+    pub(crate) fn first_on_screen(&self) -> Option<u32> {
         let scroller = &self.imp().scroller;
         let area = scroller.compute_bounds(scroller)?;
         let shown = self.imp().shown.borrow();
@@ -426,37 +455,72 @@ impl FileView {
         (position != gtk::INVALID_LIST_POSITION).then_some(position)
     }
 
-    /// Де зараз прокрутка.
+    /// Де зараз прокрутка або де вона буде, щойно список розкладеться.
     #[must_use]
     pub fn scroll_offset(&self) -> f64 {
-        self.imp().scroller.vadjustment().value()
+        let placement = self.imp().placement.get();
+        placement
+            .and_then(|placement| placement.offset)
+            .unwrap_or_else(|| self.imp().scroller.vadjustment().value())
     }
 
     /// Прокручує туди, де була прокрутка, коли список уже розкладеться з новим вмістом.
     pub fn restore_scroll(&self, offset: f64) {
-        self.after_layout(move |view| view.imp().scroller.vadjustment().set_value(offset));
+        self.place(|placement| placement.offset = Some(offset));
     }
 
-    /// Те саме, але виділене лишається на екрані, навіть якщо список відтоді змінився.
+    /// Лишає прокрутку там, де вона є, хоч би що змінилося до наступного кадру.
+    pub(crate) fn keep_scroll(&self) {
+        self.restore_scroll(self.scroll_offset());
+    }
+
+    /// Прокручує туди ж, але виділене лишається на екрані, навіть якщо список відтоді змінився.
     pub(crate) fn return_to_scroll(&self, offset: f64) {
-        self.after_layout(move |view| {
-            view.imp().scroller.vadjustment().set_value(offset);
-            if let Some(selected) = view.main_selected(gtk::Bitset::minimum) {
-                view.reveal(selected, false);
-            }
-        });
+        self.restore_scroll(offset);
+        self.reveal_selected(false);
     }
 
-    fn after_layout(&self, action: impl Fn(&Self) + 'static) {
-        // У цьому кадрі список ще тільки розкладеться.
-        let is_laid_out = Cell::new(false);
-        self.add_tick_callback(move |view, _| {
-            if !is_laid_out.replace(true) {
-                return glib::ControlFlow::Continue;
-            }
-            action(view);
+    /// Доповнює те, що станеться, щойно список розкладеться. Кадр малюється вже після цього, тож
+    /// проміжного стану не видно.
+    fn place(&self, change: impl FnOnce(&mut imp::Placement)) {
+        let waiting = self.imp().placement.get();
+        let mut placement = waiting.unwrap_or_default();
+        change(&mut placement);
+        self.imp().placement.set(Some(placement));
+        if waiting.is_some() {
+            return;
+        }
+        self.add_tick_callback(|view, clock| {
+            let handler = Rc::new(Cell::new(None));
+            handler.set(Some(clock.connect_layout(glib::clone!(
+                #[weak]
+                view,
+                #[strong]
+                handler,
+                move |clock| {
+                    if let Some(handler) = handler.take() {
+                        clock.disconnect(handler);
+                        view.apply_placement();
+                    }
+                }
+            ))));
+            clock.request_phase(gdk::FrameClockPhase::LAYOUT);
             glib::ControlFlow::Break
         });
+    }
+
+    fn apply_placement(&self) {
+        let Some(placement) = self.imp().placement.take() else {
+            return;
+        };
+        if let Some(offset) = placement.offset {
+            self.imp().scroller.vadjustment().set_value(offset);
+        }
+        if placement.reveals_selected
+            && let Some(selected) = self.main_selected(gtk::Bitset::minimum)
+        {
+            self.reveal(selected, placement.focus);
+        }
     }
 
     fn factory(&self, mode: DisplayMode) -> gtk::SignalListItemFactory {

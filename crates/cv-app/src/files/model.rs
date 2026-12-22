@@ -17,6 +17,9 @@ const FEW: usize = 1000;
 /// його хвіст.
 const MANY_PLACES: usize = 64;
 
+/// Стільки нових рядків GTK перебирає непомітно.
+const ADDED_AT_ONCE: usize = 1000;
+
 /// Звільняє список, не затримуючи вікна.
 fn discard(entries: Arc<Vec<Entry>>) {
     if entries.len() > FEW {
@@ -179,35 +182,34 @@ impl FileModel {
     /// Ставить `entries` на місце `removed` рядків від `position`; виділення решти лишається на
     /// своїх рядках, нові не виділено.
     ///
-    /// Сигналів два: «прибрано» і «додано». На один спільний GTK перебирає всі нові рядки,
-    /// шукаючи серед них показані досі, і на мільйонах це секунди. Кадр між сигналами не
-    /// малюється, тож проміжного стану не видно.
+    /// Заміна кількох рядків — один сигнал: рядок, за який GTK тримає прокрутку, лишається на
+    /// своєму місці. Усього списку чи багатьох рядків — два, «прибрано» і «додано»: на один
+    /// спільний GTK перебирає всі нові рядки, шукаючи серед них показані досі, і на мільйонах це
+    /// секунди. Кадр між сигналами не малюється, тож проміжного стану не видно.
     fn splice(&self, position: u32, removed: u32, entries: Vec<Entry>) {
         let imp = self.imp();
-        let start = position as usize;
         let added = self::position(entries.len());
+        let is_whole = removed == self.n_items();
+        if removed == 0 && added == 0 {
+            return;
+        }
+        if removed > 0 && added > 0 && (is_whole || entries.len() > ADDED_AT_ONCE) {
+            self.splice(position, removed, Vec::new());
+            self.splice(position, 0, entries);
+            return;
+        }
 
-        if removed > 0 {
-            if removed == self.n_items() {
-                discard(imp.entries.take());
-            } else {
-                let mut all = imp.entries.borrow_mut();
-                let old = Arc::make_mut(&mut all).drain(start..start + removed as usize);
-                discard(Arc::new(old.collect()));
-            }
-            imp.selected.splice(position, removed, 0);
-            self.items_changed(position, removed, 0);
-        }
-        if added > 0 {
-            if self.n_items() == 0 {
-                imp.entries.replace(Arc::new(entries));
-            } else {
-                let mut all = imp.entries.borrow_mut();
-                Arc::make_mut(&mut all).splice(start..start, entries);
-            }
-            imp.selected.splice(position, 0, added);
-            self.items_changed(position, 0, added);
-        }
+        let old = if is_whole {
+            imp.entries.replace(Arc::new(entries))
+        } else {
+            let start = position as usize;
+            let mut all = imp.entries.borrow_mut();
+            let old = Arc::make_mut(&mut all).splice(start..start + removed as usize, entries);
+            Arc::new(old.collect())
+        };
+        discard(old);
+        imp.selected.splice(position, removed, added);
+        self.items_changed(position, removed, added);
     }
 
     /// Показує інші файли; виділення скидається.

@@ -196,25 +196,27 @@ impl MainWindow {
 
         files.keep_keyboard(|| match loaded.update {
             Update::Patches(patches) => {
-                let is_at_start = !patches.is_empty() && files.scroll_offset() <= 0.0;
-                imp.folder.update(patches);
-                // GTK тримає на місці рядок із клавіатурою, і файл, що з'явився перед ним, сховав би
-                // початок списку.
-                if is_at_start {
-                    files.reveal(0, false);
+                // Зміни над видимими файлами зсунули б їх, і тоді GTK тримає на місці файл
+                // посередині екрана. Інакше це зрушило б те, що лишилося, де було.
+                let is_below = patches
+                    .first()
+                    .zip(files.first_on_screen())
+                    .is_some_and(|(patch, first)| patch.removed.start >= first as usize);
+                if is_below {
+                    files.keep_scroll();
                 }
+                imp.folder.update(patches);
             }
             // Ті самі назви лишаються виділеними, а прокрутка — на місці.
             Update::Whole(entries) if is_same => {
-                let offset = files.scroll_offset();
+                files.keep_scroll();
                 imp.folder.replace_same(entries);
-                files.restore_scroll(offset);
             }
             // Нова тека відкривається з початку.
             Update::Whole(entries) => {
                 self.layout().status.set_notice("");
-                files.reveal(0, false);
                 imp.folder.replace(entries);
+                files.restore_scroll(0.0);
             }
         });
 
@@ -435,7 +437,7 @@ impl MainWindow {
     /// Виділяє файл за цим шляхом, якщо він на екрані, і прокручує до нього.
     pub(super) fn select_path(&self, file: &str) {
         if let Some(position) = self.shown_files().position_of(file) {
-            self.layout().files.select_only(position);
+            self.layout().files.select_in_changed(position);
         }
     }
 

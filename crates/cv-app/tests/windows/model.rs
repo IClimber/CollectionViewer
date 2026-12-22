@@ -53,7 +53,7 @@ fn an_update_touches_only_changed_rows_and_keeps_the_selection() {
     };
     model.update(vec![patch(1..3, &["c"]), patch(4..4, &["e"])]);
 
-    assert_eq!(*signals.borrow(), [(4, 0, 1), (1, 2, 0), (1, 0, 1)]);
+    assert_eq!(*signals.borrow(), [(4, 0, 1), (1, 2, 1)]);
     let entries = model.entries();
     let names: Vec<_> = entries.iter().map(Entry::name).collect();
     assert_eq!(names, ["a", "c", "d", "e"]);

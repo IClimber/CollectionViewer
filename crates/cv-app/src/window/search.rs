@@ -400,7 +400,11 @@ impl MainWindow {
             return;
         };
         let mut follower = Follower::new(moves);
-        self.layout().files.keep_keyboard(|| {
+        let files = &self.layout().files;
+        if self.is_on_screen(&results) {
+            files.keep_scroll();
+        }
+        files.keep_keyboard(|| {
             results
                 .files
                 .remove(|entry| follower.place_of(entry) == Place::Gone);

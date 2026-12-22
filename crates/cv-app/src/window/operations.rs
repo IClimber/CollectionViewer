@@ -194,6 +194,9 @@ impl MainWindow {
         let layout = self.layout();
         let input = layout.new_name.input();
         let stem = split_name(entry.name(), entry.is_directory()).stem;
+        // Список стає нижчим, а прокрутка лишається: зрушити її може лише схований полем файл.
+        layout.files.keep_scroll();
+        layout.files.reveal_selected(false);
         layout.rename_bar.set_visible(true);
         input.grab_focus();
         let stem_length = i32::try_from(stem.chars().count()).unwrap_or(-1);
@@ -207,8 +210,11 @@ impl MainWindow {
         }
     }
 
-    pub(super) fn hide_new_name(&self) {
-        self.layout().rename_bar.set_visible(false);
+    /// Ховає поле, лишаючи список на місці.
+    fn hide_new_name(&self) {
+        let layout = self.layout();
+        layout.files.keep_scroll();
+        layout.rename_bar.set_visible(false);
     }
 
     /// Перейменовує виділене: один файл — так, як написано, кілька — за цим зразком.
@@ -262,12 +268,9 @@ impl MainWindow {
             .perform(title, move || FileOperation::rename(names))
             .await;
         if is_done && !self.is_searching() && self.directory() == directory {
-            let files = self.shown_files();
-            files.select_where(|entry| renamed.contains(entry.name()));
-            let selected = files.selected_positions();
-            if !selected.is_empty() {
-                self.layout().files.reveal(selected.minimum(), true);
-            }
+            self.shown_files()
+                .select_where(|entry| renamed.contains(entry.name()));
+            self.layout().files.reveal_selected(true);
         }
         is_done
     }
@@ -411,7 +414,10 @@ impl MainWindow {
             window.layout().files.grab_focus();
             window.hide_new_name();
         });
-        self.connect_leave(input, Self::hide_new_name);
+        // Клікнули по файлу, обрізаному краєм: GTK прокручує до нього, і заважати цьому не можна.
+        self.connect_leave(input, |window| {
+            window.layout().rename_bar.set_visible(false);
+        });
     }
 
     /// Клавіатура пішла з поля до іншого віджета вікна. Меню самого поля й чуже вікно — це ще не

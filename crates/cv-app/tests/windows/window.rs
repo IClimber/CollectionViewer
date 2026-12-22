@@ -634,6 +634,117 @@ fn one_file_is_renamed_by_its_whole_name_and_several_by_a_pattern() {
 }
 
 #[gtk::test]
+fn a_renamed_file_stays_where_it_was_on_the_screen() {
+    let names: Vec<String> = (100..400).map(|number| format!("{number}/")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    for display_mode in [DisplayMode::ListView, DisplayMode::IconView] {
+        for from_top in [0.1, 0.5, 0.7] {
+            let shown = Shown::with(
+                &names,
+                Settings {
+                    display_mode,
+                    ..settings()
+                },
+            );
+            let view = shown.view();
+            view.reveal(150, false);
+            settle(&shown.window);
+            let area = view.area();
+            let top = f64::from(shown.cell("250").compute_bounds(&area).unwrap().y());
+            view.restore_scroll(view.scroll_offset() + top - f64::from(area.height()) * from_top);
+            settle(&shown.window);
+
+            // Файл лишається між тими самими сусідами, а тоді переходить на кілька рядків далі.
+            shown.click(&[], "250");
+            for new in ["250b", "252b"] {
+                settle(&shown.window);
+                let context = format!("{display_mode:?}, {from_top}, {new}");
+                let offset = view.scroll_offset();
+                shown.screen.press(key::F2);
+                settle(&shown.window);
+                let with_field = view.scroll_offset();
+                // Файл біля нижнього краю поле сховало б, і список підіймається саме на стільки.
+                let is_near_edge = from_top > 0.6;
+                assert!(
+                    is_near_edge || (with_field - offset).abs() <= 1.0,
+                    "{context}"
+                );
+
+                shown.field(Field::NewName).set_text(new);
+                shown.screen.press(key::ENTER);
+                shown.wait_selected(new);
+                let moved = view.scroll_offset() - with_field;
+                // Серед плиток новий сусід може бути вже в нижньому ряду, якого майже не видно.
+                let is_still_shown = new == "250b" || from_top < 0.2;
+                assert!(!is_still_shown || moved.abs() <= 1.0, "{context}: {moved}");
+                let frame = area.compute_bounds(&area).unwrap();
+                let cell = shown.cell(new).compute_bounds(&area).unwrap();
+                assert!(frame.contains_rect(&cell), "{context}: {cell:?}");
+                let selected = view.model().unwrap().selected_positions().minimum();
+                assert_eq!(view.focused_position(), Some(selected), "{context}");
+            }
+        }
+    }
+}
+
+#[gtk::test]
+fn a_file_cut_by_the_edge_is_shown_whole_when_clicked_past_the_name_field() {
+    let names: Vec<String> = (100..200).map(|number| format!("{number}/")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let shown = Shown::new(&names);
+    let view = shown.view();
+    shown.click(&[], "105");
+    settle(&shown.window);
+    let area = view.area();
+    let row = shown.cell("101").parent().unwrap();
+    // Від «101» видно лише нижню половину.
+    let bounds = row.compute_bounds(&area).unwrap();
+    view.restore_scroll(f64::from(bounds.y() + bounds.height() / 2.0 - 2.0));
+    settle(&shown.window);
+    shown.screen.press(key::F2);
+    settle(&shown.window);
+
+    shown.click(&[], "101");
+    settle(&shown.window);
+    assert_eq!(shown.selected(), "101");
+    let bounds = shown.cell("101").compute_bounds(&area).unwrap();
+    assert!(bounds.y() >= 0.0, "{bounds:?}");
+}
+
+#[gtk::test]
+fn a_file_renamed_among_the_results_stays_in_its_place() {
+    let names: Vec<String> = (100..300).map(|number| format!("{number}/")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    for display_mode in [DisplayMode::ListView, DisplayMode::IconView] {
+        let shown = Shown::with(
+            &names,
+            Settings {
+                display_mode,
+                ..settings()
+            },
+        );
+        shown.search("1");
+        let view = shown.view();
+        let place = view.model().unwrap().position_of(&shown.path("150"));
+        view.reveal(place.unwrap(), false);
+        settle(&shown.window);
+        shown.click(&[], "150");
+        settle(&shown.window);
+        shown.screen.press(key::F2);
+        settle(&shown.window);
+        let offset = view.scroll_offset();
+        assert!(offset > 0.0);
+
+        shown.field(Field::NewName).set_text("150b");
+        shown.screen.press(key::ENTER);
+        shown.wait_selected("150b");
+        let moved = view.scroll_offset() - offset;
+        assert!(moved.abs() <= 1.0, "{display_mode:?}: {moved}");
+        assert_eq!(view.focused_position(), place, "{display_mode:?}");
+    }
+}
+
+#[gtk::test]
 fn a_failed_rename_keeps_the_selection() {
     let shown = Shown::new(&["a.txt", "b.txt"]);
     shown.click(&[], "a.txt");
