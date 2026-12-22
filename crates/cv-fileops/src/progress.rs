@@ -143,7 +143,7 @@ mod tests {
         meter.step_started("/src/a.txt", 1024);
         meter.file_started(Path::new("/src/a.txt"));
         meter.copied(512);
-        shown.assert(0.875, "Copying: \"a.txt\"  (4 KiB of 4 KiB)");
+        shown.assert(0.875, "Copying: \"a.txt\"  (3.5 KiB of 4 KiB)");
         meter.step_finished();
         shown.assert(1.0, "Copying: \"a.txt\"  (4 KiB of 4 KiB)");
     }

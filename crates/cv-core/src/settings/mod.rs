@@ -171,7 +171,7 @@ impl Settings {
             use_dark_mode: true,
             display_mode: DisplayMode::ListView,
             sorting_mode: SortBy::Name,
-            file_size_unit_limit: 4096,
+            file_size_unit_limit: 1000,
             sort_reversed: false,
             show_special_folders: true,
             show_protected_files: false,

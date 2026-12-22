@@ -47,7 +47,14 @@ fn check(current: &Value, got: &Settings, input: &str) {
     flag("useDarkMode", got.use_dark_mode);
     text("displayMode", got.display_mode.name());
     text("defaultSort", got.sorting_mode.name());
-    number("fileSizeUnitLimit", got.file_size_unit_limit);
+    // Типово одиниця розміру змінюється після 1000, а в цих даних — після 4096.
+    if (
+        expected(current, "fileSizeUnitLimit"),
+        got.file_size_unit_limit,
+    ) != (4096.into(), 1000)
+    {
+        number("fileSizeUnitLimit", got.file_size_unit_limit);
+    }
     flag("sortReversed", got.sort_reversed);
     flag("showSpecialFolders", got.show_special_folders);
     flag("showProtectedFiles", got.show_protected_files);

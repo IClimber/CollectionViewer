@@ -276,7 +276,7 @@ mod tests {
     #[test]
     fn a_size_is_shown_shortly_and_exactly() {
         assert_eq!(size_text(100, 4096), "100 B");
-        assert_eq!(size_text(4_000_512, 4096), "3907 KiB (4,000,512 B)");
+        assert_eq!(size_text(4_000_512, 1000), "3.8 MiB (4,000,512 B)");
     }
 
     #[test]

@@ -116,7 +116,7 @@ mod imp {
                 mode: Cell::new(DisplayMode::ListView),
                 look: Cell::new(Look {
                     with_tags: true,
-                    size_unit_limit: 4096,
+                    size_unit_limit: 1000,
                 }),
                 pictures: OnceCell::new(),
                 shown: RefCell::default(),

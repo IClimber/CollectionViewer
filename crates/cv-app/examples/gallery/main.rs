@@ -430,7 +430,7 @@ fn status_bars() -> gtk::Box {
     let results = StatusBar::default();
     results.set_items("24 items");
     results.set_selection(
-        "1 item selected · 3907 KiB",
+        "1 item selected · 3.8 MiB",
         "Trips/2024 Carpathians/IMG_2041 {#mountains #sunset}.jpg",
     );
     results.view().set_selected(1);
@@ -638,8 +638,8 @@ fn file_rows() -> gtk::Box {
     for (name, kind, size) in [
         ("Day 2 {#hike}", "Directory", ""),
         ("Best shots", "Directory", ""),
-        ("IMG_2031 {#mountains #2024}.jpg", "JPG File", "3512 KiB"),
-        ("IMG_2041 {#mountains #sunset}.jpg", "JPG File", "3907 KiB"),
+        ("IMG_2031 {#mountains #2024}.jpg", "JPG File", "3.4 MiB"),
+        ("IMG_2041 {#mountains #sunset}.jpg", "JPG File", "3.8 MiB"),
         (".notes", "File", "2 KiB"),
     ] {
         let row = FileRow::default();
