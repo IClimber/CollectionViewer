@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Button — preview</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&amp;display=swap" rel="stylesheet">
+<link href="../../../../crates/cv-app/resources/style/tokens.css" rel="stylesheet">
+<link href="../../../../crates/cv-app/resources/style/dark.css" rel="stylesheet">
+<link href="../bundle.css" rel="stylesheet">
+<style>
+.st { display: block; margin-bottom: var(--space-1); font-size: 11px; line-height: 14px; color: var(--text-muted); }
+.cols { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-6); align-items: flex-start; }
+</style>
+</head>
+<body>
+<div class="fs-app">
+<div class="fs-stage">
+  <div class="cols">
+    <div><span class="st">Default</span><button class="fs-btn  ">Cancel</button></div>
+    <div><span class="st">Hover</span><button class="fs-btn  is-hover">Cancel</button></div>
+    <div><span class="st">Primary</span><button class="fs-btn primary ">Save</button></div>
+    <div><span class="st">Primary, hover</span><button class="fs-btn primary is-hover">Save</button></div>
+    <div><span class="st">Disabled</span><button class="fs-btn primary " disabled>Save</button></div>
+    <div><span class="st">Ghost (toolbar)</span><button class="fs-btn ghost"><span class="fs-ic" aria-hidden="true">&#xF176;</span>Sort</button></div>
+  </div>
+  <div><span class="st">Dialog footer: secondary first, the confirming action last</span><div class="fs-row"><button class="fs-btn  ">Reset to defaults</button><span style="width: var(--space-6)"></span><button class="fs-btn  ">Cancel</button><button class="fs-btn primary ">Save</button></div></div>
+</div>
+</div>
+</body>
+</html>

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dialog — preview</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&amp;display=swap" rel="stylesheet">
+<link href="../../../../crates/cv-app/resources/style/tokens.css" rel="stylesheet">
+<link href="../../../../crates/cv-app/resources/style/dark.css" rel="stylesheet">
+<link href="../bundle.css" rel="stylesheet">
+<style>
+.st { display: block; margin-bottom: var(--space-1); font-size: 11px; line-height: 14px; color: var(--text-muted); }
+.cols { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-6); align-items: flex-start; }
+</style>
+</head>
+<body>
+<div class="fs-app">
+<div class="fs-stage">
+<div class="fs-window" style="width: 460px; border: var(--border-1) solid var(--line); border-radius: var(--radius-md)"><div class="fs-titlebar"><span>Move to trash</span><button class="close" aria-label="Close window">&#xF00D;</button></div><div class="fs-dialog-body"><p class="fs-message">Are you sure you want to move 3 items to the trash?</p></div><div class="fs-footer"><button class="fs-btn  ">No</button><button class="fs-btn primary ">Yes</button></div></div>
+<div class="fs-window" style="width: 460px; border: var(--border-1) solid var(--line); border-radius: var(--radius-md)"><div class="fs-titlebar"><span>Replace or skip files</span><button class="close" aria-label="Close window">&#xF00D;</button></div><div class="fs-dialog-body"><p class="fs-message">3 items with the same names already exist in “2024 Carpathians”:</p><ul class="fs-list"><li>IMG_2031 {#mountains #2024}.jpg</li><li>IMG_2034 {#mountains}.jpg</li></ul></div><div class="fs-footer"><span class="start"><button class="fs-btn  ">Cancel</button></span><button class="fs-btn  ">Replace</button><button class="fs-btn  ">Skip</button><button class="fs-btn primary ">Keep both</button></div></div>
+</div>
+</div>
+</body>
+</html>

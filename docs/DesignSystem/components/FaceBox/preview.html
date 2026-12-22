@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FaceBox — preview</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&amp;display=swap" rel="stylesheet">
+<link href="../../../../crates/cv-app/resources/style/tokens.css" rel="stylesheet">
+<link href="../../../../crates/cv-app/resources/style/dark.css" rel="stylesheet">
+<link href="../bundle.css" rel="stylesheet">
+<style>
+.st { display: block; margin-bottom: var(--space-1); font-size: 11px; line-height: 14px; color: var(--text-muted); }
+.cols { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-6); align-items: flex-start; }
+</style>
+</head>
+<body>
+<div class="fs-app">
+<div class="fs-stage">
+  <div class="fs-photo"><svg width="420" height="280" viewBox="0 0 420 280" aria-hidden="true"><rect width="420" height="280" fill="#a9c4d6"/><circle cx="252" cy="84" r="25" fill="#a9c4d6"/><path d="M0 210 L126 118 L231 190 L328 134 L420 196 L420 280 L0 280Z" fill="#6f8f6a"/><path d="M0 246 Q147 202 252 241 T420 230 L420 280 L0 280Z" fill="#3f5a3a"/><path d="M49 280 Q52 160 100 156 Q148 160 151 280Z" fill="#8a4a4a"/><ellipse cx="100" cy="106" rx="22" ry="30" fill="#e2b48f"/><path d="M171 280 Q174 164 217 161 Q260 164 263 280Z" fill="#3f5f7f"/><ellipse cx="217" cy="116" rx="19" ry="27" fill="#c99a76"/><path d="M280 280 Q283 160 328 157 Q373 160 376 280Z" fill="#4b5a48"/><ellipse cx="328" cy="111" rx="20" ry="28" fill="#f0c8a4"/></svg>
+    <button class="fs-face" aria-pressed="true" aria-label="Anna" style="left: 70px; top: 70px; width: 60px; height: 72px"></button>
+    <button class="fs-face is-hover" aria-pressed="false" aria-label="Face 2" style="left: 190px; top: 84px; width: 54px; height: 64px"></button>
+    <button class="fs-face" aria-pressed="false" aria-label="Face 3" style="left: 300px; top: 78px; width: 56px; height: 66px"></button>
+  </div>
+  <div class="fs-row">
+    <button class="fs-face-avatar" aria-pressed="true" aria-label="Anna"><span class="fs-avatar sm"><svg width="48" height="48" viewBox="0 0 96 96" aria-hidden="true"><rect width="96" height="96" fill="#a9c4d6"/><circle cx="48" cy="40" r="18" fill="#e2b48f"/><path d="M14 96 Q18 64 48 62 Q78 64 82 96Z" fill="#8a4a4a"/></svg></span></button>
+    <button class="fs-face-avatar" aria-pressed="false" aria-label="Face 2"><span class="fs-avatar sm"><svg width="48" height="48" viewBox="0 0 96 96" aria-hidden="true"><rect width="96" height="96" fill="#7f9fbf"/><circle cx="48" cy="40" r="18" fill="#c99a76"/><path d="M14 96 Q18 64 48 62 Q78 64 82 96Z" fill="#3f5f7f"/></svg></span></button>
+    <button class="fs-face-avatar" aria-pressed="false" aria-label="Face 3"><span class="fs-avatar sm"><svg width="48" height="48" viewBox="0 0 96 96" aria-hidden="true"><rect width="96" height="96" fill="#d9a46c"/><circle cx="48" cy="40" r="18" fill="#f0c8a4"/><path d="M14 96 Q18 64 48 62 Q78 64 82 96Z" fill="#4b5a48"/></svg></span></button>
+  </div>
+</div>
+</div>
+</body>
+</html>

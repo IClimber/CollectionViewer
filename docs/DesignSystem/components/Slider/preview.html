@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Slider — preview</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&amp;display=swap" rel="stylesheet">
+<link href="../../../../crates/cv-app/resources/style/tokens.css" rel="stylesheet">
+<link href="../../../../crates/cv-app/resources/style/dark.css" rel="stylesheet">
+<link href="../bundle.css" rel="stylesheet">
+<style>
+.st { display: block; margin-bottom: var(--space-1); font-size: 11px; line-height: 14px; color: var(--text-muted); }
+.cols { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-6); align-items: flex-start; }
+</style>
+</head>
+<body>
+<div class="fs-app">
+<div class="fs-stage" style="width: 420px">
+  <div style="width: 100%"><div class="fs-slider-head"><span>Max distance</span><b>4</b></div><div class="fs-slider"><span class="end"></span><input class="fs-range" type="range" aria-label="Max distance" style="--p: 25%" value="25"><span class="end"></span></div></div>
+  <div style="width: 100%"><div class="fs-slider-head"><span>Grouping</span><b>9</b></div><div class="fs-slider"><span class="end">Looser</span><input class="fs-range" type="range" aria-label="Grouping" style="--p: 60%" value="60"><span class="end">Stricter</span></div></div>
+</div>
+</div>
+</body>
+</html>

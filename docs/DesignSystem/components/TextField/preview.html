@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TextField — preview</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&amp;display=swap" rel="stylesheet">
+<link href="../../../../crates/cv-app/resources/style/tokens.css" rel="stylesheet">
+<link href="../../../../crates/cv-app/resources/style/dark.css" rel="stylesheet">
+<link href="../bundle.css" rel="stylesheet">
+<style>
+.st { display: block; margin-bottom: var(--space-1); font-size: 11px; line-height: 14px; color: var(--text-muted); }
+.cols { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-6); align-items: flex-start; }
+</style>
+</head>
+<body>
+<div class="fs-app">
+<div class="fs-stage">
+  <div class="cols">
+    <div><span class="st">Path</span><div class="fs-field " style="width: 300px"><input aria-label="Path" value="/home/user/Pictures"></div></div>
+    <div><span class="st">Search</span><div class="fs-field " style="width: 240px"><span class="fs-ic" aria-hidden="true">&#xF002;</span><input aria-label="Search" value="" placeholder="Search Pictures"></div></div>
+    <div><span class="st">Focused</span><div class="fs-field is-focus" style="width: 200px"><input aria-label="Name" value="IMG_2041"></div></div>
+  </div>
+  <div class="cols">
+    <div style="width: 300px"><label class="fs-label">Folder name</label><div class="fs-field "><input aria-label="Folder name" value="New folder"></div></div>
+    <div style="width: 160px"><label class="fs-label">File size unit limit</label><div class="fs-field number"><input aria-label="File size unit limit" value="4096"><button class="fs-iconbtn sm" aria-label="Decrease">−</button><button class="fs-iconbtn sm" aria-label="Increase">+</button></div></div>
+    <div style="width: 200px"><label class="fs-label">With a clear button</label><div class="fs-field"><input aria-label="Name" value="sunset"><button class="fs-iconbtn sm" aria-label="Clear">&#xF00D;</button></div></div>
+  </div>
+  <div><span class="st">Hover</span><div class="fs-field is-hover" style="width: 300px"><input aria-label="Path" value="/home/user"></div></div>
+</div>
+</div>
+</body>
+</html>

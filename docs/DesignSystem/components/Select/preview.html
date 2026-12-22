@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Select — preview</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&amp;display=swap" rel="stylesheet">
+<link href="../../../../crates/cv-app/resources/style/tokens.css" rel="stylesheet">
+<link href="../../../../crates/cv-app/resources/style/dark.css" rel="stylesheet">
+<link href="../bundle.css" rel="stylesheet">
+<style>
+.st { display: block; margin-bottom: var(--space-1); font-size: 11px; line-height: 14px; color: var(--text-muted); }
+.cols { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-6); align-items: flex-start; }
+</style>
+</head>
+<body>
+<div class="fs-app">
+<div class="fs-stage">
+  <div class="cols">
+    <div><span class="st">Closed</span><button class="fs-field" aria-label="Default sort" style="width: 200px"><span class="value">Date</span><span class="fs-ic" aria-hidden="true">&#xEAB4;</span></button></div>
+    <div><span class="st">Open</span><button class="fs-field" aria-label="Default sort" style="width: 200px"><span class="value">Name</span><span class="fs-ic" aria-hidden="true">&#xEAB4;</span></button>
+      <div class="fs-popup" style="width: 200px; margin-top: var(--space-1)">
+        <button class="fs-option is-selected">Name</button><button class="fs-option is-hover">Date</button><button class="fs-option">Type</button><button class="fs-option">Size</button>
+      </div></div>
+  </div>
+</div>
+</div>
+</body>
+</html>

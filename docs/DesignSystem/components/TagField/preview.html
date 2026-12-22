@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TagField — preview</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&amp;display=swap" rel="stylesheet">
+<link href="../../../../crates/cv-app/resources/style/tokens.css" rel="stylesheet">
+<link href="../../../../crates/cv-app/resources/style/dark.css" rel="stylesheet">
+<link href="../bundle.css" rel="stylesheet">
+<style>
+.st { display: block; margin-bottom: var(--space-1); font-size: 11px; line-height: 14px; color: var(--text-muted); }
+.cols { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-6); align-items: flex-start; }
+</style>
+</head>
+<body>
+<div class="fs-app">
+<div class="fs-stage" style="width: 420px">
+  <div style="width: 100%"><label class="fs-label">Tags</label><div class="fs-field tags"><span class="fs-tag">family<button aria-label="Remove family">&#xF00D;</button></span><span class="fs-tag">2024<button aria-label="Remove 2024">&#xF00D;</button></span><span class="fs-tag">mountains<button aria-label="Remove mountains">&#xF00D;</button></span><input aria-label="Tags" value="sun"></div>
+  <div class="fs-popup" style="margin-top: var(--space-1)">
+    <button class="fs-option is-selected">sunset</button>
+    <button class="fs-option">sunrise</button>
+    <button class="fs-option">summer</button>
+  </div></div>
+  <div><span class="st">Empty</span><div class="fs-field tags" style="width: 100%"><input aria-label="Tags" value="" placeholder="Select tags…"></div></div>
+</div>
+</div>
+</body>
+</html>

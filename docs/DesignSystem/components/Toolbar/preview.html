@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Toolbar — preview</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&amp;display=swap" rel="stylesheet">
+<link href="../../../../crates/cv-app/resources/style/tokens.css" rel="stylesheet">
+<link href="../../../../crates/cv-app/resources/style/dark.css" rel="stylesheet">
+<link href="../bundle.css" rel="stylesheet">
+<style>
+.st { display: block; margin-bottom: var(--space-1); font-size: 11px; line-height: 14px; color: var(--text-muted); }
+.cols { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-6); align-items: flex-start; }
+</style>
+</head>
+<body>
+<div class="fs-app">
+<div class="fs-bar">
+  <span class="fs-split"><button class="fs-iconbtn " aria-label="Back">&#xF053;</button><button class="fs-iconbtn " aria-label="Back history">&#xEAB4;</button></span><span class="fs-split"><button class="fs-iconbtn " aria-label="Forward">&#xF054;</button><button class="fs-iconbtn " aria-label="Forward history">&#xEAB4;</button></span><button class="fs-iconbtn " aria-label="Reload">&#xF01E;</button><button class="fs-iconbtn " aria-label="Open terminal here">&#xEBC7;</button>
+  <span class="fs-sep"></span>
+  <div class="fs-field fs-grow"><input aria-label="Path" value="/home/user/Pictures/Trips/2024 Carpathians"></div>
+  <div class="fs-field " style="width: 280px"><span class="fs-ic" aria-hidden="true">&#xF002;</span><input aria-label="Search" value="" placeholder="Search 2024 Carpathians"></div>
+</div>
+<div class="fs-bar">
+  <button class="fs-iconbtn lg is-on" aria-label="Close collection">&#xEAF7;</button><button class="fs-iconbtn lg is-on" aria-label="Show thumbnails">&#xF03E;</button><button class="fs-iconbtn lg" aria-label="Find duplicates">&#xF02F9;</button><button class="fs-iconbtn lg" aria-label="People">&#xF0C0;</button><button class="fs-iconbtn lg" aria-label="Add tags">&#xF02C;</button>
+  <span class="fs-sep"></span>
+  <button class="fs-iconbtn lg" aria-label="New file">&#xEA7F;</button><button class="fs-iconbtn lg" aria-label="New folder">&#xEA80;</button>
+  <span class="fs-sep"></span>
+  <button class="fs-iconbtn lg" aria-label="Cut">&#xF0190;</button><button class="fs-iconbtn lg" aria-label="Copy">&#xF0C5;</button><button class="fs-iconbtn lg" aria-label="Paste">&#xF0192;</button><button class="fs-iconbtn lg" aria-label="Rename">&#xF0455;</button><button class="fs-iconbtn lg" aria-label="Move to trash">&#xF014;</button>
+  <span class="fs-grow"></span>
+  <button class="fs-btn ghost lg"><span class="fs-ic" aria-hidden="true">&#xF176;</span>Sort</button>
+  <button class="fs-iconbtn lg" aria-label="More" style="font-family: var(--font-ui)">···</button>
+</div>
+</div>
+</body>
+</html>

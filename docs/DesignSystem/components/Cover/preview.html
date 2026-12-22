@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CollectionViewer</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&amp;display=swap" rel="stylesheet">
+<link href="../../../../crates/cv-app/resources/style/tokens.css" rel="stylesheet">
+<link href="../../../../crates/cv-app/resources/style/dark.css" rel="stylesheet">
+<link href="../bundle.css" rel="stylesheet">
+<style>
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); color: var(--text); font-family: var(--font-ui); overflow: hidden; }
+  .cover { position: relative; width: 960px; height: 288px; overflow: hidden; }
+  .band { position: absolute; left: 0; top: 0; width: 960px; height: 112px; }
+  .band svg { display: block; }
+  .slab { fill: var(--bg-raised); }
+  .hole { fill: var(--bg); }
+  .sel { fill: var(--selection); }
+  .accent { fill: var(--accent); }
+  .drop { fill: var(--drop); }
+  .face { fill: var(--face-selected); }
+  .active { fill: var(--bg-active); }
+  .words { position: absolute; left: 32px; bottom: 32px; max-width: 896px; }
+  .name { margin: 0; font-size: 64px; line-height: 1; font-weight: 600; letter-spacing: -.01em; color: var(--text); }
+  .tag { margin: 12px 0 0 2px; font-size: 14px; line-height: 20px; color: var(--text-muted); }
+</style>
+</head>
+<body>
+<div class="cover">
+<div class="band" aria-hidden="true">
+<svg viewBox="0 0 960 112" width="960" height="112">
+<!--
+  blocks      bg-raised slab 530×112 bleeding off the left (the one raised surface) · selection 200×112 (size-thumb wide) · accent 96×112 (size-avatar) · drop 48×112 (size-avatar-sm) · face-selected 64×56 bleeding off the right
+  arrangement top-band skeleton (the 13-letter name is wider than the 440px zone): a strip of unequal blocks, space-2 gutters, all flush with the top
+  pattern     tiles, "the icon view": a grid cut out of the slab in bg, size-control × size-control-lg tiles at a 40px pitch, two merged two-wide like ChoiceButtons segments, one tile selection and one bg-active, the third row cut by the band edge like a scrolled list
+  scales      tiles 32×36 (size-control × size-control-lg); gaps space-2; insets space-3; corners radius-sm; band 112px; words inset space-8
+-->
+<rect class="slab" x="-10" y="0" width="530" height="112"/>
+<rect class="hole" x="12" y="12" width="32" height="36" rx="4"/>
+<rect class="hole" x="52" y="12" width="32" height="36" rx="4"/>
+<rect class="hole" x="92" y="12" width="72" height="36" rx="4"/>
+<rect class="hole" x="172" y="12" width="32" height="36" rx="4"/>
+<rect class="sel" x="212" y="12" width="32" height="36" rx="4"/>
+<rect class="hole" x="252" y="12" width="32" height="36" rx="4"/>
+<rect class="hole" x="292" y="12" width="32" height="36" rx="4"/>
+<rect class="hole" x="332" y="12" width="32" height="36" rx="4"/>
+<rect class="hole" x="372" y="12" width="32" height="36" rx="4"/>
+<rect class="hole" x="412" y="12" width="32" height="36" rx="4"/>
+<rect class="hole" x="452" y="12" width="32" height="36" rx="4"/>
+<rect class="hole" x="12" y="56" width="32" height="36" rx="4"/>
+<rect class="hole" x="52" y="56" width="32" height="36" rx="4"/>
+<rect class="hole" x="92" y="56" width="32" height="36" rx="4"/>
+<rect class="hole" x="132" y="56" width="32" height="36" rx="4"/>
+<rect class="hole" x="172" y="56" width="32" height="36" rx="4"/>
+<rect class="hole" x="212" y="56" width="32" height="36" rx="4"/>
+<rect class="hole" x="252" y="56" width="72" height="36" rx="4"/>
+<rect class="hole" x="332" y="56" width="32" height="36" rx="4"/>
+<rect class="active" x="372" y="56" width="32" height="36" rx="4"/>
+<rect class="hole" x="412" y="56" width="32" height="36" rx="4"/>
+<rect class="hole" x="452" y="56" width="32" height="36" rx="4"/>
+<rect class="hole" x="12" y="100" width="32" height="36" rx="4"/>
+<rect class="hole" x="52" y="100" width="32" height="36" rx="4"/>
+<rect class="hole" x="92" y="100" width="32" height="36" rx="4"/>
+<rect class="hole" x="132" y="100" width="32" height="36" rx="4"/>
+<rect class="hole" x="172" y="100" width="32" height="36" rx="4"/>
+<rect class="hole" x="212" y="100" width="32" height="36" rx="4"/>
+<rect class="hole" x="252" y="100" width="32" height="36" rx="4"/>
+<rect class="hole" x="292" y="100" width="32" height="36" rx="4"/>
+<rect class="hole" x="332" y="100" width="32" height="36" rx="4"/>
+<rect class="hole" x="372" y="100" width="32" height="36" rx="4"/>
+<rect class="hole" x="412" y="100" width="32" height="36" rx="4"/>
+<rect class="hole" x="452" y="100" width="32" height="36" rx="4"/>
+<rect class="sel" x="528" y="0" width="200" height="112"/>
+<rect class="accent" x="736" y="0" width="96" height="112"/>
+<rect class="drop" x="840" y="0" width="48" height="112"/>
+<rect class="face" x="896" y="0" width="74" height="56"/>
+</svg>
+</div>
+<div class="words">
+<h1 class="name">CollectionViewer</h1>
+<p class="tag">A file explorer that keeps tags in file names.</p>
+</div>
+</div>
+</body>
+</html>
