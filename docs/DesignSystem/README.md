@@ -113,4 +113,4 @@ Every component uses the same layers:
 - Toolbar and navigation glyphs come from the `icon` font; each icon-only button has a tooltip with its name.
 - Glyphs are centred by their ink, not by their advance: Nerd Font glyphs are wider than the cell the font gives them. In the app this is the `Glyph` control; a plain text block cuts them on the right.
 - `cv-folder`, `cv-file` and `cv-drive` in `crates/cv-app/resources/icons` are fallbacks, used when the system gives no icon and there is no thumbnail. They are full-colour: `size-icon` in list rows and the sidebar, the whole `size-thumb` box on a tile.
-- The app icon is multicolour with gradients, so don't recolour it. Place it on `bg` or `bg-raised`; it never sits on text.
+- The app icon is one rounded tile made of four quarters without gaps: a photo, a person, a video and a tag, the four things a collection is about. It is multicolour, so don't recolour it. Place it on `bg` or `bg-raised`; it never sits on text.
