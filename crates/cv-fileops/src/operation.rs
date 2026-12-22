@@ -37,8 +37,6 @@ pub struct Context<'a> {
     pub report: &'a Report<'a>,
     /// Кому казати про видалене й перенесене.
     pub gone: &'a Gone<'a>,
-    /// Налаштування `fileSizeUnitLimit`: у чому показувати розміри.
-    pub size_unit_limit: u64,
 }
 
 impl Context<'_> {
@@ -288,7 +286,6 @@ fn perform(steps: &[Step], verb: &'static str, context: &Context<'_>) -> (Vec<bo
     let mut operation = Operation::new(context.host, plans);
     let meter = Meter::new(
         context.report,
-        context.size_unit_limit,
         verb,
         steps.len(),
         steps.iter().map(|step| step.size).sum(),

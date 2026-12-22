@@ -31,7 +31,6 @@ struct Fields {
     new_file_name: TextField,
     new_directory_name: TextField,
     use_dark_mode: gtk::CheckButton,
-    file_size_unit_limit: gtk::SpinButton,
     display_mode: Choice,
     sorting_mode: gtk::DropDown,
     sort_reversed: gtk::CheckButton,
@@ -62,13 +61,6 @@ fn text_field(forbidden: &'static [char]) -> TextField {
     field
 }
 
-fn short_number(min: i32, max: i32) -> gtk::SpinButton {
-    let field = number_field(min, max);
-    field.set_size_request(NUMBER_WIDTH, -1);
-    field.set_halign(gtk::Align::Start);
-    field
-}
-
 fn add_card(page: &gtk::Box, title: &str, form: &Form) {
     let card = card(Some(title));
     card.append(form.widget());
@@ -83,7 +75,6 @@ fn text(field: &TextField) -> String {
 impl Fields {
     fn new() -> Self {
         let sorts = SortBy::ALL.map(SortBy::name);
-        let (min_limit, max_limit) = Settings::FILE_SIZE_UNIT_LIMIT;
         let (min_interval, max_interval) = Settings::AUTOMATIC_REFRESH_INTERVAL;
         Self {
             new_image_name: text_field(INVALID_NAME_CHARS),
@@ -91,7 +82,6 @@ impl Fields {
             new_file_name: text_field(INVALID_NAME_CHARS),
             new_directory_name: text_field(INVALID_NAME_CHARS),
             use_dark_mode: check_button("Use dark mode"),
-            file_size_unit_limit: short_number(min_limit, max_limit),
             display_mode: Choice::new(&["List", "Icons"]),
             sorting_mode: select(&sorts),
             sort_reversed: check_button("Reversed"),
@@ -100,7 +90,7 @@ impl Fields {
             show_undo_redo_errors: check_button("Show undo and redo errors"),
             sync_hidden_files: check_button("Index hidden files in collections"),
             automatic_refresh: check_button("Automatic refresh"),
-            refresh_interval: short_number(min_interval, max_interval),
+            refresh_interval: number_field(min_interval, max_interval),
             terminal: text_field(INVALID_PATH_CHARS),
             terminal_args: text_field(&[]),
             notepad_app: text_field(INVALID_PATH_CHARS),
@@ -120,7 +110,6 @@ impl Fields {
 
         let appearance = Form::new();
         appearance.add("", &self.use_dark_mode);
-        appearance.add("File size unit limit", &self.file_size_unit_limit);
         appearance.add("Display mode", &self.display_mode);
         let sort = stack(gtk::Orientation::Horizontal, &["gap-2"]);
         self.sorting_mode.set_size_request(SHORT_WIDTH, -1);
@@ -145,6 +134,8 @@ impl Fields {
         features.add("", &sync);
         features.add("", &self.automatic_refresh);
         let interval = stack(gtk::Orientation::Horizontal, &["gap-2"]);
+        self.refresh_interval.set_size_request(NUMBER_WIDTH, -1);
+        self.refresh_interval.set_halign(gtk::Align::Start);
         interval.append(&self.refresh_interval);
         interval.append(&label("ms", &["muted"]));
         features.add("Refresh interval", &interval);
@@ -188,8 +179,6 @@ impl Fields {
         self.new_directory_name
             .set_text(&settings.new_directory_name);
         self.use_dark_mode.set_active(settings.use_dark_mode);
-        self.file_size_unit_limit
-            .set_value(f64::from(settings.file_size_unit_limit));
         self.display_mode
             .set_selected(index_in(&DisplayMode::ALL, &settings.display_mode));
         self.sorting_mode
@@ -215,17 +204,14 @@ impl Fields {
 
     /// Налаштування з полів; чого у вікні немає, лишається з `current`.
     fn read(&self, current: &Settings) -> Settings {
-        for number in [&self.file_size_unit_limit, &self.refresh_interval] {
-            // Набране, але ще не підтверджене число.
-            number.update();
-        }
+        // Набране, але ще не підтверджене число.
+        self.refresh_interval.update();
         Settings {
             new_image_name: text(&self.new_image_name),
             new_text_file_name: text(&self.new_text_file_name),
             new_file_name: text(&self.new_file_name),
             new_directory_name: text(&self.new_directory_name),
             use_dark_mode: self.use_dark_mode.is_active(),
-            file_size_unit_limit: self.file_size_unit_limit.value_as_int(),
             display_mode: DisplayMode::ALL
                 .get(self.display_mode.selected() as usize)
                 .copied()

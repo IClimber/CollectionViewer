@@ -24,7 +24,7 @@ use cv_app::widgets::{
     bar_separator, button, check_button, floating_hint, ghost_button, icon, icon_button, label,
     labelled, line, message, number_field, primary_button, select, stack,
 };
-use cv_core::settings::SortBy;
+use cv_core::settings::{Settings, SortBy};
 use gtk::prelude::*;
 use gtk::{Orientation, StateFlags, gdk, gio, glib, graphene, pango};
 
@@ -289,10 +289,11 @@ fn text_fields() -> gtk::Box {
     name.set_text("New folder");
     wide(&name, 300);
     second.append(&labelled("Folder name", &name));
-    let limit = number_field(0, 9999);
-    limit.set_value(4096.0);
-    wide(&limit, 160);
-    second.append(&labelled("File size unit limit", &limit));
+    let (min_interval, max_interval) = Settings::AUTOMATIC_REFRESH_INTERVAL;
+    let interval = number_field(min_interval, max_interval);
+    interval.set_value(3000.0);
+    wide(&interval, 160);
+    second.append(&labelled("Refresh interval", &interval));
     let clear = TextField::default();
     clear.set_text("sunset");
     clear.add_button(&icon_button(icon::CLOSE, Size::Small, "Clear"));
@@ -526,13 +527,8 @@ fn settings_card() -> gtk::Box {
     let dark = check_button("Use dark mode");
     dark.set_active(true);
     form.add("", &dark);
-    let limit = number_field(0, 9999);
-    limit.set_value(4096.0);
-    limit.set_halign(gtk::Align::Start);
-    wide(&limit, 160);
     let mode = Choice::new(&["List", "Icons"]);
     mode.set_selected(1);
-    form.add("File size unit limit", &limit);
     form.add("Display mode", &mode);
     form.add("Default sort", &sort_select());
     let card = card(Some("Appearance"));

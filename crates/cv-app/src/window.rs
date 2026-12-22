@@ -30,7 +30,7 @@ use gtk::subclass::prelude::*;
 use gtk::{gio, glib};
 
 use crate::dialogs::{self, FAILED_UNEXPECTEDLY};
-use crate::files::{Look, Pictures};
+use crate::files::Pictures;
 use crate::style::{self, Theme};
 
 /// Чого вікно потребує від програми.
@@ -230,10 +230,7 @@ impl MainWindow {
         style::set_theme(Theme::of(settings.use_dark_mode));
         files.set_mode(settings.display_mode);
         files.set_sorting(settings.sorting_mode, settings.sort_reversed);
-        files.set_look(Look {
-            with_tags: settings.show_tags_in_names || self.collection().is_none(),
-            size_unit_limit: self.size_unit_limit(),
-        });
+        files.set_with_tags(settings.show_tags_in_names || self.collection().is_none());
         self.layout().show_display_mode(settings.display_mode);
         self.layout().show_sorting(settings.sort_reversed);
         // Відкрита колекція займає все вікно.
@@ -246,10 +243,6 @@ impl MainWindow {
         }
         self.show_sort_menu();
         self.update_commands();
-    }
-
-    fn size_unit_limit(&self) -> u64 {
-        u64::try_from(self.settings().file_size_unit_limit).unwrap_or(0)
     }
 
     fn save_settings(&self) {

@@ -3,7 +3,6 @@
 //! Рядки є лише для того, що видно (і трохи навколо), і лише для них читається те, чого не
 //! видно з назви: розмір, дата, значок і мініатюра.
 
-use std::borrow::Cow;
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -22,26 +21,6 @@ use crate::widgets::{Picture, point, spot};
 /// Сторона значка на плитці.
 const TILE_ICON: i32 = 128;
 
-/// Що з налаштувань видно в рядках.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Look {
-    /// Чи показувати в назві теги.
-    pub with_tags: bool,
-    /// До скількох одиниць розміру лишатися в них.
-    pub size_unit_limit: u64,
-}
-
-impl Look {
-    /// Назва так, як її видно.
-    pub(super) fn name(self, entry: &Entry) -> Cow<'_, str> {
-        if self.with_tags {
-            entry.name().into()
-        } else {
-            entry.name_without_tags().into()
-        }
-    }
-}
-
 mod imp {
     use std::cell::{Cell, OnceCell, RefCell};
     use std::collections::HashMap;
@@ -53,7 +32,7 @@ mod imp {
     use gtk::subclass::prelude::*;
     use gtk::{gdk, glib};
 
-    use super::{DisplayMode, Look, Pictures};
+    use super::{DisplayMode, Pictures};
     use crate::files::FileModel;
     use crate::files::tiles::{TileArea, Tiles};
     use crate::files::type_ahead::Typed;
@@ -76,7 +55,8 @@ mod imp {
         pub(super) grid: gtk::GridView,
         tiles: TileArea,
         pub(super) mode: Cell<DisplayMode>,
-        pub(in crate::files) look: Cell<Look>,
+        /// Чи показувати в назвах теги.
+        pub(in crate::files) with_tags: Cell<bool>,
         pub(super) pictures: OnceCell<Rc<Pictures>>,
         /// Показане зараз, за віджетом усередині рядка.
         pub(super) shown: RefCell<HashMap<gtk::Widget, Shown>>,
@@ -114,10 +94,7 @@ mod imp {
                 list,
                 grid,
                 mode: Cell::new(DisplayMode::ListView),
-                look: Cell::new(Look {
-                    with_tags: true,
-                    size_unit_limit: 1000,
-                }),
+                with_tags: Cell::new(true),
                 pictures: OnceCell::new(),
                 shown: RefCell::default(),
                 deferred: Cell::new(None),
@@ -269,9 +246,9 @@ impl FileView {
         self.imp().header.set_sorting(sorted_by, is_reversed);
     }
 
-    /// Змінює те, що видно в рядках.
-    pub fn set_look(&self, look: Look) {
-        if self.imp().look.replace(look) != look {
+    /// Показує в назвах теги чи ховає їх.
+    pub fn set_with_tags(&self, with_tags: bool) {
+        if self.imp().with_tags.replace(with_tags) != with_tags {
             self.refresh();
         }
     }
@@ -455,10 +432,10 @@ impl FileView {
 
     /// Показує те, що відомо й без диска.
     fn fill(&self, entry: &Entry, cell: &gtk::Widget) {
-        let name = self.imp().look.get().name(entry);
+        let name = entry.shown_name(self.imp().with_tags.get());
         if let Some(row) = cell.downcast_ref::<FileRow>() {
             row.set_name(&name);
-            self.fill_details(entry, row);
+            Self::fill_details(entry, row);
         } else if let Some(tile) = cell.downcast_ref::<FileTile>() {
             tile.set_name(&name);
         }
@@ -474,14 +451,14 @@ impl FileView {
         }
     }
 
-    fn fill_details(&self, entry: &Entry, row: &FileRow) {
+    fn fill_details(entry: &Entry, row: &FileRow) {
         let (modified, size) = entry
             .known_details()
             .map_or_else(Default::default, |details| {
                 let size = if entry.is_directory() {
                     String::new()
                 } else {
-                    cv_core::size::format(details.size, self.imp().look.get().size_unit_limit)
+                    cv_core::size::format(details.size)
                 };
                 (crate::time::short(details.modified), size)
             });
@@ -514,7 +491,7 @@ impl FileView {
                 model.set_details(item.position(), entry, facts.details);
             }
             if let Some(row) = row {
-                self.fill_details(entry, row);
+                Self::fill_details(entry, row);
             }
             if needs_icon && let Some(icon) = pictures.icon_from(&facts, size) {
                 picture.set_paintable(Some(icon));

@@ -373,8 +373,7 @@ impl MainWindow {
 
     /// Властивості всього виділеного одним вікном.
     pub(super) fn show_properties(&self) {
-        let (entries, limit) = (self.selected(), self.size_unit_limit());
-        dialogs::properties::show(self.upcast_ref(), &entries, self.pictures(), limit);
+        dialogs::properties::show(self.upcast_ref(), &self.selected(), self.pictures());
     }
 
     pub(super) async fn edit_settings(&self) {

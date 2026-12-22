@@ -10,7 +10,6 @@ use crate::operation::Report;
 /// Поступ однієї операції.
 pub(crate) struct Meter<'a> {
     report: &'a Report<'a>,
-    size_unit_limit: u64,
     /// Що робить операція: «Copying».
     verb: &'a str,
     steps: usize,
@@ -29,20 +28,13 @@ pub(crate) struct Meter<'a> {
 
 impl<'a> Meter<'a> {
     /// `total` — скільки байтів скопіюють усі кроки разом.
-    pub(crate) fn new(
-        report: &'a Report<'a>,
-        size_unit_limit: u64,
-        verb: &'a str,
-        steps: usize,
-        total: u64,
-    ) -> Self {
+    pub(crate) fn new(report: &'a Report<'a>, verb: &'a str, steps: usize, total: u64) -> Self {
         Self {
             report,
-            size_unit_limit,
             verb,
             steps,
             total,
-            total_text: size::format(total, size_unit_limit),
+            total_text: size::format(total),
             steps_done: 0,
             before: 0,
             step_size: 0,
@@ -82,7 +74,7 @@ impl<'a> Meter<'a> {
         // Файл, що виріс після підрахунку, не виводить смужку за межі свого кроку.
         let done = self.before + self.step_done.min(self.step_size);
         let of = &self.total_text;
-        let done_text = size::format(done, self.size_unit_limit);
+        let done_text = size::format(done);
         (self.report)(
             Some(done as f64 / self.total as f64),
             &format!("{verb}: \"{item}\"  ({done_text} of {of})"),
@@ -130,7 +122,7 @@ mod tests {
     fn the_bar_moves_by_bytes_within_a_folder_and_shows_its_files() {
         let shown = Shown::default();
         let report = |fraction: Option<f64>, item: &str| shown.set(fraction, item);
-        let mut meter = Meter::new(&report, 512, "Copying", 2, 4096);
+        let mut meter = Meter::new(&report, "Copying", 2, 4096);
 
         meter.step_started("/src/Videos", 3072);
         meter.file_started(Path::new("/src/Videos/day 1/clip.mp4"));
@@ -152,7 +144,7 @@ mod tests {
     fn a_failed_step_moves_the_bar_past_it() {
         let shown = Shown::default();
         let report = |fraction: Option<f64>, item: &str| shown.set(fraction, item);
-        let mut meter = Meter::new(&report, 512, "Moving", 2, 2048);
+        let mut meter = Meter::new(&report, "Moving", 2, 2048);
         meter.step_started("/a", 1024);
         meter.copied(100);
         meter.step_finished();
@@ -163,7 +155,7 @@ mod tests {
     fn without_data_to_copy_the_bar_moves_by_steps() {
         let shown = Shown::default();
         let report = |fraction: Option<f64>, item: &str| shown.set(fraction, item);
-        let mut meter = Meter::new(&report, 512, "Moving", 4, 0);
+        let mut meter = Meter::new(&report, "Moving", 4, 0);
         meter.step_started("/a", 0);
         shown.assert(0.0, "Moving: \"a\"");
         meter.step_finished();

@@ -108,7 +108,7 @@ impl MainWindow {
         // Розміри мільйона файлів — справа іншого потоку; до того видно лише кількість.
         let cancel = Arc::new(Cancel::new());
         self.imp().measuring.replace(Some(Arc::clone(&cancel)));
-        let (entries, limit) = (files.entries(), self.size_unit_limit());
+        let entries = files.entries();
         let positions: Vec<u32> = model::positions(&selected).collect();
         let is_searching = self.is_searching();
         let root = self
@@ -136,7 +136,7 @@ impl MainWindow {
             }
             let (size, place) = measured.unwrap_or_default();
             let selection = match size {
-                Some(size) => format!("{selection} · {}", cv_core::size::format(size, limit)),
+                Some(size) => format!("{selection} · {}", cv_core::size::format(size)),
                 None => selection,
             };
             window.layout().status.set_selection(&selection, &place);

@@ -134,7 +134,6 @@ impl Desk {
             cancel: &self.cancel,
             report: &|_, _| (),
             gone: &|_, _| (),
-            size_unit_limit: 4096,
         }
     }
 

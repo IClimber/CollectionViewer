@@ -49,13 +49,13 @@ impl FileView {
         let Some(model) = self.model() else {
             return;
         };
-        let (entries, look) = (model.entries(), imp.look.get());
+        let (entries, with_tags) = (model.entries(), imp.with_tags.get());
         let current = self.main_selected(gtk::Bitset::minimum);
         let found = find(
             entries.len(),
             &text,
             current.map(|position| position as usize),
-            |index, start| starts_with(&look.name(&entries[index]), start),
+            |index, start| starts_with(&entries[index].shown_name(with_tags), start),
         );
         if let Some(found) = found {
             self.select_only(model::position(found));

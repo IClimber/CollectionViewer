@@ -82,7 +82,6 @@ fn child() {
         cancel: &Cancel::new(),
         report: &report,
         gone: &|_, _| (),
-        size_unit_limit: 4096,
     };
     let mut operation = operation(&scenario, &root, &other);
     assert_ok(&operation.run(&context));

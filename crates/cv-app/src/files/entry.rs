@@ -1,5 +1,6 @@
 //! Файл чи тека у списку.
 
+use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::fs::{DirEntry, Metadata};
 use std::path::Path;
@@ -182,6 +183,15 @@ impl Entry {
             self.name.to_string()
         } else {
             short
+        }
+    }
+
+    /// Назва так, як її видно: з тегами чи без них.
+    pub(super) fn shown_name(&self, with_tags: bool) -> Cow<'_, str> {
+        if with_tags {
+            self.name().into()
+        } else {
+            self.name_without_tags().into()
         }
     }
 

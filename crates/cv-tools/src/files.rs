@@ -140,7 +140,6 @@ pub(crate) fn run(arguments: Arguments) -> Result<Vec<String>, Box<dyn Error>> {
             }
         },
         gone: &|_, _| (),
-        size_unit_limit: 1000,
     };
 
     let mut operation = match arguments.operation {

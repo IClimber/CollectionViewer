@@ -28,7 +28,6 @@ pub(super) struct Job {
     pub(super) progress: Arc<Progress>,
     undo: Arc<Mutex<UndoHistory>>,
     moves: Arc<Mutex<Moves>>,
-    size_unit_limit: u64,
 }
 
 /// Яка це робота для вікна.
@@ -154,7 +153,6 @@ impl Job {
             cancel: &self.cancel,
             report: &|fraction, item| self.progress.report(fraction, item),
             gone: &|from, to| lock(&self.moves).add(from, to),
-            size_unit_limit: self.size_unit_limit,
         })
     }
 
@@ -183,7 +181,6 @@ impl MainWindow {
             progress: Arc::new(Progress::new()),
             undo: Arc::clone(&self.imp().undo.borrow()),
             moves: Arc::default(),
-            size_unit_limit: self.size_unit_limit(),
         }
     }
 

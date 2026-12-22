@@ -122,7 +122,6 @@ fn list_sources(sources: &[String], context: &Context<'_>) -> Result<Vec<Packed>
 fn write_zip(file: File, archive: &str, files: &[Packed], context: &Context<'_>) -> Result<()> {
     let mut meter = Meter::new(
         context.report,
-        context.size_unit_limit,
         "Archiving",
         files.len(),
         files.iter().map(|file| file.size).sum(),

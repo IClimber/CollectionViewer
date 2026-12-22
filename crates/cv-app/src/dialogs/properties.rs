@@ -62,7 +62,7 @@ impl Contents {
 }
 
 /// Показує вікно властивостей; воно не заважає працювати з головним.
-pub fn show(parent: &gtk::Window, entries: &[Entry], pictures: &Rc<Pictures>, unit_limit: u64) {
+pub fn show(parent: &gtk::Window, entries: &[Entry], pictures: &Rc<Pictures>) {
     let title = match entries {
         [] => return,
         [entry] => entry.name().to_owned(),
@@ -107,11 +107,11 @@ pub fn show(parent: &gtk::Window, entries: &[Entry], pictures: &Rc<Pictures>, un
     let size = form.add_fact("Size", "Counting…");
     match entries {
         [entry] if !entry.is_directory() => {
-            size.set_label(&size_text(entry.details().size, unit_limit));
+            size.set_label(&size_text(entry.details().size));
         }
         entries => {
             let inside = form.add_fact("Contains", "Counting…");
-            count(dialog.window(), entries.to_vec(), unit_limit, size, inside);
+            count(dialog.window(), entries.to_vec(), size, inside);
         }
     }
     let facts = card(None);
@@ -194,13 +194,7 @@ fn link_target(link: &str) -> String {
 }
 
 /// Рахує у фоні, показуючи, скільки вже є; закрите вікно спиняє підрахунок.
-fn count(
-    window: &gtk::Window,
-    entries: Vec<Entry>,
-    unit_limit: u64,
-    size: gtk::Label,
-    inside: gtk::Label,
-) {
+fn count(window: &gtk::Window, entries: Vec<Entry>, size: gtk::Label, inside: gtk::Label) {
     let cancel = Arc::new(Cancel::new());
     window.connect_unmap(glib::clone!(
         #[strong]
@@ -226,14 +220,14 @@ fn count(
         loop {
             match glib::future_with_timeout(REFRESH, &mut counting).await {
                 Ok(Ok(Ok(counted))) => {
-                    show_count(counted, "", unit_limit, &size, &inside);
+                    show_count(counted, "", &size, &inside);
                     break;
                 }
                 // Вікно закрили.
                 Ok(_) => break,
                 Err(_) => {
                     let counted = *latest.lock().unwrap_or_else(PoisonError::into_inner);
-                    show_count(counted, "…", unit_limit, &size, &inside);
+                    show_count(counted, "…", &size, &inside);
                 }
             }
         }
@@ -241,22 +235,16 @@ fn count(
 }
 
 /// `more` — позначка, що це ще не все.
-fn show_count(
-    contents: DirectorySize,
-    more: &str,
-    unit_limit: u64,
-    size: &gtk::Label,
-    inside: &gtk::Label,
-) {
-    size.set_label(&format!("{}{more}", size_text(contents.bytes, unit_limit)));
+fn show_count(contents: DirectorySize, more: &str, size: &gtk::Label, inside: &gtk::Label) {
+    size.set_label(&format!("{}{more}", size_text(contents.bytes)));
     let files = counted(contents.files, "file");
     let directories = counted(contents.directories, "folder");
     inside.set_label(&format!("{files}, {directories}{more}"));
 }
 
 /// «4.2 GiB (4,509,715,660 B)».
-fn size_text(bytes: u64, unit_limit: u64) -> String {
-    let short = cv_core::size::format(bytes, unit_limit);
+fn size_text(bytes: u64) -> String {
+    let short = cv_core::size::format(bytes);
     if short.ends_with(" B") {
         short
     } else {
@@ -275,8 +263,8 @@ mod tests {
 
     #[test]
     fn a_size_is_shown_shortly_and_exactly() {
-        assert_eq!(size_text(100, 4096), "100 B");
-        assert_eq!(size_text(4_000_512, 1000), "3.8 MiB (4,000,512 B)");
+        assert_eq!(size_text(100), "100 B");
+        assert_eq!(size_text(4_000_512), "3.8 MiB (4,000,512 B)");
     }
 
     #[test]

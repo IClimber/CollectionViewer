@@ -13,7 +13,7 @@ pub mod walk;
 pub use entry::{Details, Entry};
 pub use model::{FileItem, FileModel};
 pub use pictures::Pictures;
-pub use view::{FileView, Look};
+pub use view::FileView;
 
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};

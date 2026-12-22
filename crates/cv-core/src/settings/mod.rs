@@ -123,7 +123,8 @@ pub struct Settings {
     /// За чим упорядковувати вміст теки.
     #[serde(rename = "defaultSort")]
     pub sorting_mode: SortBy,
-    /// Скільки одиниць розміру показувати, доки не перейти до наступної.
+    /// Після скількох одиниць розміру переходити до наступної. Програма цього не питає: межа
+    /// в неї стала ([`crate::size`]), а поле лише зберігається у файлі.
     pub file_size_unit_limit: i32,
     /// Зворотний порядок.
     pub sort_reversed: bool,
@@ -152,7 +153,7 @@ pub struct Settings {
 
 impl Settings {
     /// Найменше й найбільше [`Settings::file_size_unit_limit`].
-    pub const FILE_SIZE_UNIT_LIMIT: (i32, i32) = (512, 9999);
+    const FILE_SIZE_UNIT_LIMIT: (i32, i32) = (512, 9999);
     /// Найменший і найбільший [`Settings::automatic_refresh_interval`].
     pub const AUTOMATIC_REFRESH_INTERVAL: (i32, i32) = (100, 60 * 1000);
 
@@ -171,7 +172,7 @@ impl Settings {
             use_dark_mode: true,
             display_mode: DisplayMode::ListView,
             sorting_mode: SortBy::Name,
-            file_size_unit_limit: 1000,
+            file_size_unit_limit: 4096,
             sort_reversed: false,
             show_special_folders: true,
             show_protected_files: false,

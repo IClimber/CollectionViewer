@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use cv_app::files::{Entry, FileModel, FileView, Look, Pictures};
+use cv_app::files::{Entry, FileModel, FileView, Pictures};
 use cv_app::widgets::entry::{FileRow, FileTile};
 use cv_collection::host::Host;
 use cv_core::settings::DisplayMode;
@@ -309,9 +309,6 @@ fn tags_are_hidden_from_names_without_reading_the_folder_again() {
             .unwrap()
     };
     assert_eq!(text(&shown), "photo {#sea}.jpg");
-    shown.view.set_look(Look {
-        with_tags: false,
-        size_unit_limit: 4096,
-    });
+    shown.view.set_with_tags(false);
     assert_eq!(text(&shown), "photo.jpg");
 }

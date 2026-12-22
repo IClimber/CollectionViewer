@@ -385,7 +385,7 @@ fn some_settings() -> Settings {
     Settings {
         display_mode: DisplayMode::IconView,
         sorting_mode: SortBy::Type,
-        file_size_unit_limit: 1000,
+        file_size_unit_limit: 1024,
         quick_access: vec!["/pinned".to_owned()],
         show_protected_files: true,
         ..Settings::defaults(&cv_desktop::programs::platform_defaults())
@@ -423,9 +423,12 @@ fn chosen_settings_are_the_answer() {
     let mode: Choice = find(&dialog);
     assert_eq!(mode.selected(), 1);
     asked.screen.click(&mode.first_child().unwrap());
-    let limit: gtk::SpinButton = find(&dialog);
-    let minus = with_class(&limit, "down");
-    let plus = with_class(&limit, "up");
+    let interval: gtk::SpinButton = find(&dialog);
+    // Поле нижче видимого.
+    let scroll = find::<gtk::ScrolledWindow>(&dialog).vadjustment();
+    scroll.set_value(scroll.upper());
+    let minus = with_class(&interval, "down");
+    let plus = with_class(&interval, "up");
     asked.screen.click(&plus);
     asked.screen.click(&plus);
     asked.screen.click(&minus);
@@ -433,7 +436,7 @@ fn chosen_settings_are_the_answer() {
     let expected = Settings {
         new_image_name: "ab".to_owned(),
         display_mode: DisplayMode::ListView,
-        file_size_unit_limit: 1001,
+        automatic_refresh_interval: settings.automatic_refresh_interval + 1,
         ..settings
     };
     assert_eq!(asked.answered(), Some(expected));
@@ -451,6 +454,7 @@ fn reset_settings_are_shown_and_saved_only_by_the_button() {
         // Цього у вікні немає.
         quick_access: settings.quick_access,
         show_protected_files: settings.show_protected_files,
+        file_size_unit_limit: settings.file_size_unit_limit,
         ..Settings::defaults(&cv_desktop::programs::platform_defaults())
     };
     assert_eq!(asked.answered(), Some(expected));
