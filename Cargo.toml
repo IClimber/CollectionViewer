@@ -23,6 +23,7 @@ clap = { version = "4.6.10", features = ["derive"] }
 compress-tools = "0.16.2"
 futures-channel = "0.3.34"
 futures-executor = "0.3.34"
+futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 gio = "0.22.11"
 glib-build-tools = "0.22.8"
 # Межу задає LMDE 7: у ній GTK 4.18.

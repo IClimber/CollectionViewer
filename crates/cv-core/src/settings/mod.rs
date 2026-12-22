@@ -28,8 +28,8 @@ impl serde::Serialize for DisplayMode {
 }
 
 impl DisplayMode {
-    const NAMES: &'static [(&'static str, Self)] =
-        &[("ListView", Self::ListView), ("IconView", Self::IconView)];
+    /// Усі вигляди; порядок той самий, що в перемикачах.
+    pub const ALL: [Self; 2] = [Self::ListView, Self::IconView];
 
     /// Назва значення у файлі налаштувань.
     #[must_use]
@@ -62,12 +62,8 @@ impl serde::Serialize for SortBy {
 }
 
 impl SortBy {
-    const NAMES: &'static [(&'static str, Self)] = &[
-        ("Name", Self::Name),
-        ("Date", Self::Date),
-        ("Type", Self::Type),
-        ("Size", Self::Size),
-    ];
+    /// Усі порядки; послідовність та сама, що в меню.
+    pub const ALL: [Self; 4] = [Self::Name, Self::Date, Self::Type, Self::Size];
 
     /// Назва значення у файлі налаштувань.
     #[must_use]
@@ -153,11 +149,12 @@ pub struct Settings {
     pub show_tags_in_names: bool,
 }
 
-/// Межі, у які затискаються числові налаштування.
-const FILE_SIZE_UNIT_LIMIT: (i32, i32) = (512, 9999);
-const AUTOMATIC_REFRESH_INTERVAL: (i32, i32) = (100, 60 * 1000);
-
 impl Settings {
+    /// Найменше й найбільше [`Settings::file_size_unit_limit`].
+    pub const FILE_SIZE_UNIT_LIMIT: (i32, i32) = (512, 9999);
+    /// Найменший і найбільший [`Settings::automatic_refresh_interval`].
+    pub const AUTOMATIC_REFRESH_INTERVAL: (i32, i32) = (100, 60 * 1000);
+
     /// Типові налаштування.
     #[must_use]
     pub fn defaults(platform: &PlatformDefaults) -> Self {
@@ -199,39 +196,27 @@ impl Settings {
         let defaults = Self::defaults(platform);
 
         Ok(Self {
-            new_image_name: name(
-                fields.string("newImageName")?,
-                INVALID_NAME_CHARS,
-                defaults.new_image_name,
-            ),
-            new_text_file_name: name(
-                fields.string("newTextFileName")?,
-                INVALID_NAME_CHARS,
-                defaults.new_text_file_name,
-            ),
-            new_file_name: name(
-                fields.string("newFileName")?,
-                INVALID_NAME_CHARS,
-                defaults.new_file_name,
-            ),
-            new_directory_name: name(
-                fields.string("newDirectoryName")?,
-                INVALID_NAME_CHARS,
-                defaults.new_directory_name,
-            ),
-            notepad_app: name(
-                fields.string("notepadApp")?,
-                INVALID_PATH_CHARS,
-                defaults.notepad_app,
-            ),
+            new_image_name: fields
+                .string("newImageName")?
+                .map_or(defaults.new_image_name, ToOwned::to_owned),
+            new_text_file_name: fields
+                .string("newTextFileName")?
+                .map_or(defaults.new_text_file_name, ToOwned::to_owned),
+            new_file_name: fields
+                .string("newFileName")?
+                .map_or(defaults.new_file_name, ToOwned::to_owned),
+            new_directory_name: fields
+                .string("newDirectoryName")?
+                .map_or(defaults.new_directory_name, ToOwned::to_owned),
+            notepad_app: fields
+                .string("notepadApp")?
+                .map_or(defaults.notepad_app, ToOwned::to_owned),
             notepad_app_args: fields
                 .trimmed_string("notepadAppArgs")?
                 .map_or(defaults.notepad_app_args, ToOwned::to_owned),
-            terminal: name(
-                fields.string("terminal")?,
-                INVALID_PATH_CHARS,
-                defaults.terminal,
-            ),
+            terminal: fields
+                .string("terminal")?
+                .map_or(defaults.terminal, ToOwned::to_owned),
             terminal_args: fields
                 .trimmed_string("terminalArgs")?
                 .map_or(defaults.terminal_args, ToOwned::to_owned),
@@ -241,16 +226,16 @@ impl Settings {
             display_mode: fields
                 .string("displayMode")?
                 .map_or_else(DisplayMode::default, |value| {
-                    parse_enum(value, DisplayMode::NAMES)
+                    parse_enum(value, &DisplayMode::ALL.map(|mode| (mode.name(), mode)))
                 }),
             sorting_mode: fields
                 .string("defaultSort")?
-                .map_or_else(SortBy::default, |value| parse_enum(value, SortBy::NAMES)),
-            file_size_unit_limit: clamp(
-                fields.int("fileSizeUnitLimit")?,
-                defaults.file_size_unit_limit,
-                FILE_SIZE_UNIT_LIMIT,
-            ),
+                .map_or_else(SortBy::default, |value| {
+                    parse_enum(value, &SortBy::ALL.map(|by| (by.name(), by)))
+                }),
+            file_size_unit_limit: fields
+                .int("fileSizeUnitLimit")?
+                .unwrap_or(defaults.file_size_unit_limit),
             sort_reversed: fields
                 .bool("sortReversed")?
                 .unwrap_or(defaults.sort_reversed),
@@ -272,11 +257,9 @@ impl Settings {
             automatic_refresh: fields
                 .bool("automaticRefresh")?
                 .unwrap_or(defaults.automatic_refresh),
-            automatic_refresh_interval: clamp(
-                fields.int("automaticRefreshInterval")?,
-                defaults.automatic_refresh_interval,
-                AUTOMATIC_REFRESH_INTERVAL,
-            ),
+            automatic_refresh_interval: fields
+                .int("automaticRefreshInterval")?
+                .unwrap_or(defaults.automatic_refresh_interval),
             quick_access: fields
                 .strings("quickAccess")?
                 .unwrap_or(defaults.quick_access),
@@ -286,7 +269,45 @@ impl Settings {
             show_tags_in_names: fields
                 .bool("showTagsInNames")?
                 .unwrap_or(defaults.show_tags_in_names),
-        })
+        }
+        .normalized(platform))
+    }
+
+    /// Ті самі налаштування, але на місці порожніх назв і назв із забороненими символами —
+    /// типові, а числа — у своїх межах.
+    #[must_use]
+    pub fn normalized(self, platform: &PlatformDefaults) -> Self {
+        let defaults = Self::defaults(platform);
+        Self {
+            new_image_name: name(
+                self.new_image_name,
+                INVALID_NAME_CHARS,
+                defaults.new_image_name,
+            ),
+            new_text_file_name: name(
+                self.new_text_file_name,
+                INVALID_NAME_CHARS,
+                defaults.new_text_file_name,
+            ),
+            new_file_name: name(
+                self.new_file_name,
+                INVALID_NAME_CHARS,
+                defaults.new_file_name,
+            ),
+            new_directory_name: name(
+                self.new_directory_name,
+                INVALID_NAME_CHARS,
+                defaults.new_directory_name,
+            ),
+            notepad_app: name(self.notepad_app, INVALID_PATH_CHARS, defaults.notepad_app),
+            terminal: name(self.terminal, INVALID_PATH_CHARS, defaults.terminal),
+            file_size_unit_limit: clamp(self.file_size_unit_limit, Self::FILE_SIZE_UNIT_LIMIT),
+            automatic_refresh_interval: clamp(
+                self.automatic_refresh_interval,
+                Self::AUTOMATIC_REFRESH_INTERVAL,
+            ),
+            ..self
+        }
     }
 
     /// Текст `settings.json`: усі поля в сталому порядку.
@@ -305,17 +326,17 @@ pub fn config_directory(home: &Path, xdg_config_home: Option<&Path>) -> PathBuf 
     }
 }
 
-/// Назва з файла, якщо вона не порожня й без заборонених символів; інакше типова.
-fn name(value: Option<&str>, invalid: &[char], default: String) -> String {
-    match value {
-        Some(value) if !value.is_empty() && !value.contains(invalid) => value.to_owned(),
-        _ => default,
+/// Назва, якщо вона не порожня й без заборонених символів; інакше типова.
+fn name(value: String, invalid: &[char], default: String) -> String {
+    if value.is_empty() || value.contains(invalid) {
+        default
+    } else {
+        value
     }
 }
 
-/// Затискає число в межі; пропущене поле лишає типове значення.
-fn clamp(value: Option<i32>, default: i32, (low, high): (i32, i32)) -> i32 {
-    value.unwrap_or(default).clamp(low, high)
+fn clamp(value: i32, (low, high): (i32, i32)) -> i32 {
+    value.clamp(low, high)
 }
 
 /// Значення переліку: назва без огляду на регістр або число,
@@ -377,20 +398,6 @@ mod tests {
         settings.new_image_name = "фото 🌊".to_owned();
 
         assert_eq!(Settings::load(&settings.to_json(), &platform()), settings);
-    }
-
-    #[test]
-    fn every_value_of_both_lists_has_a_name() {
-        for &(name, mode) in DisplayMode::NAMES {
-            assert_eq!(mode.name(), name);
-        }
-        for &(name, sort) in SortBy::NAMES {
-            assert_eq!(sort.name(), name);
-        }
-        // Назви читаються з тих самих таблиць, що й розбір, тож лишається перевірити,
-        // що в таблиці є кожне значення переліку.
-        assert_eq!(DisplayMode::NAMES.len(), 2);
-        assert_eq!(SortBy::NAMES.len(), 4);
     }
 
     #[test]

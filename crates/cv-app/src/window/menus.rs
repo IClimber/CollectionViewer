@@ -1,0 +1,177 @@
+//! Меню: порядок, решта команд, контекстні меню файлів і теки, історія переходів.
+
+use cv_core::settings::SortBy;
+use gtk::prelude::*;
+use gtk::subclass::prelude::*;
+use gtk::{gdk, gio, glib, pango};
+
+use super::MainWindow;
+use super::commands::menu_item;
+use super::navigation::Direction;
+use crate::widgets::{Glyph, icon, line, stack};
+
+/// Меню з груп команд, поділених лініями.
+fn menu(groups: &[&[&str]]) -> gio::Menu {
+    let menu = gio::Menu::new();
+    for group in groups {
+        let section = gio::Menu::new();
+        for command in *group {
+            section.append_item(&menu_item(command));
+        }
+        menu.append_section(None, &section);
+    }
+    menu
+}
+
+impl MainWindow {
+    pub(super) fn connect_menus(&self) {
+        let layout = self.layout();
+        layout.more.set_menu_model(Some(&menu(&[
+            &["undo", "redo"],
+            &["select-all", "select-none", "invert-selection"],
+            &["settings"],
+        ])));
+        for (button, direction) in [
+            (&layout.back_history, Direction::Back),
+            (&layout.forward_history, Direction::Forward),
+        ] {
+            button.connect_clicked(glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |button| window.show_history(button, direction)
+            ));
+            // Права кнопка на самій стрілці переходу — те саме.
+            if let Some(split) = button.parent() {
+                let click = gtk::GestureClick::builder()
+                    .button(gdk::BUTTON_SECONDARY)
+                    .build();
+                click.connect_pressed(glib::clone!(
+                    #[weak(rename_to = window)]
+                    self,
+                    #[weak]
+                    button,
+                    move |_, _, _, _| {
+                        if button.is_sensitive() {
+                            window.show_history(&button, direction);
+                        }
+                    }
+                ));
+                split.add_controller(click);
+            }
+        }
+    }
+
+    /// Меню порядку: біля чинного стоїть стрілка.
+    pub(super) fn show_sort_menu(&self) {
+        let menu = gio::Menu::new();
+        let settings = self.settings();
+        for by in SortBy::ALL {
+            let name = by.name();
+            let arrow = match (settings.sorting_mode == by, settings.sort_reversed) {
+                (false, _) => "",
+                (true, false) => " ↑",
+                (true, true) => " ↓",
+            };
+            menu.append_item(&gio::MenuItem::new(
+                Some(&format!("{name}{arrow}")),
+                Some(&format!("win.sort::{name}")),
+            ));
+        }
+        self.layout().sort.set_menu_model(Some(&menu));
+    }
+
+    /// Контекстне меню виділеного, а без нього — теки.
+    pub(super) fn show_files_menu(&self, place: &gdk::Rectangle) {
+        // Звичайне оновлення відкладено, а меню показує, що доступно, вже зараз.
+        self.update_commands();
+        let menu = if self.shown_files().selected_count() > 0 {
+            menu(&[
+                &["open", "open-in-editor", "add-to-quick-access"],
+                &["archive", "extract"],
+                &["copy-path", "cut", "copy", "create-shortcut"],
+                &["trash", "delete", "rename"],
+                &["properties"],
+            ])
+        } else {
+            let paste = menu_item("paste");
+            paste.set_label(Some("Paste here"));
+            let menu = menu(&[&["add-to-quick-access"], &["copy-path"]]);
+            let section = gio::Menu::new();
+            section.append_item(&paste);
+            section.append_item(&menu_item("paste-as-link"));
+            menu.append_section(None, &section);
+            menu
+        };
+        popup(&menu, &self.layout().files.menu_parent(), Some(place));
+    }
+
+    fn show_history(&self, button: &gtk::Button, direction: Direction) {
+        let list = gtk::ListBox::new();
+        {
+            let history = self.imp().history.borrow();
+            let places: Vec<_> = match direction {
+                Direction::Back => history.back().collect(),
+                Direction::Forward => history.forward().collect(),
+            };
+            for place in places {
+                let row = stack(gtk::Orientation::Horizontal, &["gap-2"]);
+                row.append(&Glyph::small(icon::FOLDER));
+                let text = line(place, pango::EllipsizeMode::Start, &[]);
+                text.set_max_width_chars(HISTORY_WIDTH_CHARS);
+                row.append(&text);
+                list.append(&row);
+            }
+        }
+        let popover = gtk::Popover::builder().child(&list).build();
+        popover.set_has_arrow(false);
+        popover.set_halign(gtk::Align::Start);
+        list.connect_row_activated(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            #[weak]
+            popover,
+            move |_, row| {
+                popover.popdown();
+                let steps = usize::try_from(row.index()).unwrap_or(0) + 1;
+                window.spawn(async move |window| window.travel(steps, direction).await);
+            }
+        ));
+        show_popover(&popover, button.upcast_ref());
+    }
+
+    /// Додає виділене (або саму теку) у Quick Access.
+    pub(super) fn add_to_quick_access(&self) {
+        self.pin(&[self.main_path()]);
+    }
+}
+
+/// Показує меню біля віджета чи місця в ньому. Закрите меню зникає.
+pub(super) fn popup(
+    menu: &gio::Menu,
+    parent: &impl IsA<gtk::Widget>,
+    place: Option<&gdk::Rectangle>,
+) -> gtk::PopoverMenu {
+    let popover = gtk::PopoverMenu::from_model(Some(menu));
+    popover.set_has_arrow(false);
+    popover.set_halign(gtk::Align::Start);
+    popover.set_pointing_to(place);
+    show_popover(popover.upcast_ref(), parent.upcast_ref());
+    popover
+}
+
+/// Найдовший шлях у списку історії.
+const HISTORY_WIDTH_CHARS: i32 = 70;
+
+/// Показує спливну панель, яка зникне, коли її закриють.
+fn show_popover(popover: &gtk::Popover, parent: &gtk::Widget) {
+    popover.set_parent(parent);
+    popover.connect_closed(|popover| {
+        // Не одразу: дія натиснутого пункту йде вже після закриття.
+        glib::idle_add_local_once(glib::clone!(
+            #[weak]
+            popover,
+            move || popover.unparent()
+        ));
+    });
+    popover.popup();
+}

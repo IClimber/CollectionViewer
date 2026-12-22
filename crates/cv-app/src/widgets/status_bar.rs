@@ -72,10 +72,14 @@ impl Default for StatusBar {
 }
 
 impl StatusBar {
-    /// Що написано; порожнє не показується.
-    pub fn set_texts(&self, items: &str, selection: &str, path: &str) {
+    /// Скільки елементів.
+    pub fn set_items(&self, items: &str) {
+        show_text(&self.imp().items, items);
+    }
+
+    /// Що виділено й де воно лежить; порожнє не показується.
+    pub fn set_selection(&self, selection: &str, path: &str) {
         let imp = self.imp();
-        show_text(&imp.items, items);
         show_text(&imp.selection, selection);
         show_text(&imp.path, path);
     }

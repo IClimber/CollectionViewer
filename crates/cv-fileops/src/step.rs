@@ -130,6 +130,22 @@ impl Step {
         }
     }
 
+    /// Якщо після цього кроку елемента на старому місці немає — звідки він зник і де тепер.
+    pub(crate) fn moved(&self) -> Option<(&str, Option<&str>)> {
+        match self {
+            Self::Move { from, to, .. } => Some((from, Some(to))),
+            Self::Unlink { link: path, .. }
+            | Self::Delete { path, .. }
+            | Self::DeleteEmptied(path)
+            | Self::Trash(path) => Some((path, None)),
+            Self::Copy { .. }
+            | Self::CreateFile(_)
+            | Self::CreateDirectory(_)
+            | Self::Link { .. }
+            | Self::Restore(_) => None,
+        }
+    }
+
     /// Чи можна його скасувати.
     pub(crate) fn is_reversible(&self) -> bool {
         !matches!(self, Self::Delete { .. })
@@ -204,12 +220,16 @@ impl<'a> Tools<'a> {
         work: impl FnOnce(&mut Running<'_, 'a>, &mut Self) -> Result<Outcome>,
     ) -> Result<Outcome> {
         let context = self.context;
-        let mut waiting = |is_waiting| context.show_waiting(is_waiting);
-        operation.step(index, &mut waiting, context.cancel, |running| {
-            // Досі могло бути показано, що крок чекає.
-            self.meter.show();
-            work(running, self)
-        })
+        operation.step(
+            index,
+            &mut |is_waiting| context.show_waiting(is_waiting),
+            context.cancel,
+            |running| {
+                // Досі могло бути показано, що крок чекає.
+                self.meter.show();
+                work(running, self)
+            },
+        )
     }
 
     /// Копіює елемент на вільне місце або на місце файла, який треба замінити.

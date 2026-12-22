@@ -24,7 +24,14 @@ pub(crate) mod key {
     pub(crate) const LEFT: u32 = 0xff51;
     pub(crate) const RIGHT: u32 = 0xff53;
     pub(crate) const DOWN: u32 = 0xff54;
+    pub(crate) const PAGE_DOWN: u32 = 0xff56;
+    pub(crate) const END: u32 = 0xff57;
+    pub(crate) const DELETE: u32 = 0xffff;
+    pub(crate) const F2: u32 = 0xffbf;
+    pub(crate) const F5: u32 = 0xffc2;
     pub(crate) const SHIFT: u32 = 0xffe1;
+    pub(crate) const CTRL: u32 = 0xffe3;
+    pub(crate) const ALT: u32 = 0xffe9;
 }
 
 pub(crate) struct Screen {
@@ -75,20 +82,27 @@ impl Screen {
 
     /// Показує вікно з `child` усередині.
     pub(crate) fn show(&self, child: &impl IsA<gtk::Widget>) -> gtk::Window {
-        // Вікно тесту, що впав, закрило б собою це.
-        for toplevel in gtk::Window::list_toplevels() {
-            if let Ok(window) = toplevel.downcast::<gtk::Window>() {
-                window.destroy();
-            }
-        }
         let window = gtk::Window::builder()
             .default_width(640)
             .default_height(480)
             .child(child)
             .build();
-        window.present();
-        self.focus(&window);
+        self.present(&window);
         window
+    }
+
+    /// Показує вікно, одне на весь екран, і дає йому клавіатуру.
+    pub(crate) fn present(&self, own: &gtk::Window) {
+        // Вікно тесту, що впав, закрило б собою це.
+        for toplevel in gtk::Window::list_toplevels() {
+            if let Ok(window) = toplevel.downcast::<gtk::Window>()
+                && &window != own
+            {
+                window.destroy();
+            }
+        }
+        own.present();
+        self.focus(own);
     }
 
     /// Дає вікну клавіатуру: менеджера вікон, який зробив би це сам, на цьому екрані немає.
@@ -110,17 +124,47 @@ impl Screen {
 
     /// Натискає й відпускає клавішу.
     pub(crate) fn press(&self, symbol: u32) {
-        let shift = self.keycode(key::SHIFT).0;
+        self.press_with(&[], symbol);
+    }
+
+    /// Натискає клавішу, тримаючи інші.
+    pub(crate) fn press_with(&self, held: &[u32], symbol: u32) {
         let (keycode, shifted) = self.keycode(symbol);
+        let mut held = held.to_vec();
         if shifted {
-            self.send(KEY_PRESS_EVENT, shift, (0, 0));
+            held.push(key::SHIFT);
         }
-        self.send(KEY_PRESS_EVENT, keycode, (0, 0));
-        self.send(KEY_RELEASE_EVENT, keycode, (0, 0));
-        if shifted {
-            self.send(KEY_RELEASE_EVENT, shift, (0, 0));
+        self.hold(&held, || {
+            self.send(KEY_PRESS_EVENT, keycode, (0, 0));
+            self.send(KEY_RELEASE_EVENT, keycode, (0, 0));
+        });
+        self.handle_events();
+    }
+
+    /// Натискає клавіші й не відпускає.
+    pub(crate) fn key_down(&self, symbols: &[u32]) {
+        for symbol in symbols {
+            self.send(KEY_PRESS_EVENT, self.keycode(*symbol).0, (0, 0));
         }
         self.handle_events();
+    }
+
+    /// Відпускає клавіші.
+    pub(crate) fn key_up(&self, symbols: &[u32]) {
+        for symbol in symbols {
+            self.send(KEY_RELEASE_EVENT, self.keycode(*symbol).0, (0, 0));
+        }
+        self.handle_events();
+    }
+
+    fn hold(&self, held: &[u32], action: impl FnOnce()) {
+        for symbol in held {
+            self.send(KEY_PRESS_EVENT, self.keycode(*symbol).0, (0, 0));
+        }
+        action();
+        for symbol in held.iter().rev() {
+            self.send(KEY_RELEASE_EVENT, self.keycode(*symbol).0, (0, 0));
+        }
     }
 
     fn keycode(&self, symbol: u32) -> (u8, bool) {
@@ -140,15 +184,53 @@ impl Screen {
     }
 
     /// Клацає кілька разів поспіль.
-    #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
     pub(crate) fn click_times(&self, widget: &impl IsA<gtk::Widget>, times: u32) {
+        self.point_at(widget);
+        for _ in 0..times {
+            self.send(BUTTON_PRESS_EVENT, 1, (0, 0));
+            self.send(BUTTON_RELEASE_EVENT, 1, (0, 0));
+        }
+        self.handle_events();
+    }
+
+    /// Клацає кнопкою `button`, тримаючи клавіші.
+    pub(crate) fn click_with(&self, held: &[u32], button: u8, widget: &impl IsA<gtk::Widget>) {
+        self.point_at(widget);
+        self.hold(held, || {
+            self.send(BUTTON_PRESS_EVENT, button, (0, 0));
+            self.send(BUTTON_RELEASE_EVENT, button, (0, 0));
+        });
+        self.handle_events();
+    }
+
+    /// Натискає кнопку миші й не відпускає.
+    pub(crate) fn button_down(&self, button: u8) {
+        self.send(BUTTON_PRESS_EVENT, button, (0, 0));
+        self.handle_events();
+    }
+
+    /// Відпускає кнопку миші.
+    pub(crate) fn button_up(&self, button: u8) {
+        self.send(BUTTON_RELEASE_EVENT, button, (0, 0));
+        self.handle_events();
+    }
+
+    /// Ставить вказівник посередині віджета.
+    pub(crate) fn point_at(&self, widget: &impl IsA<gtk::Widget>) {
+        let widget = widget.upcast_ref::<gtk::Widget>();
+        self.point_into(widget, widget.width() / 2, widget.height() / 2);
+    }
+
+    /// Ставить вказівник у цю точку віджета.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
+    pub(crate) fn point_into(&self, widget: &impl IsA<gtk::Widget>, x: i32, y: i32) {
         let widget = widget.upcast_ref::<gtk::Widget>();
         settle(widget);
         let native = widget.native().unwrap();
         let (left, top) = native.surface_transform();
-        let centre =
-            graphene::Point::new(widget.width() as f32 / 2.0, widget.height() as f32 / 2.0);
-        let point = widget.compute_point(&native, &centre).unwrap();
+        let point = widget
+            .compute_point(&native, &graphene::Point::new(x as f32, y as f32))
+            .unwrap();
         let origin = self
             .server
             .translate_coordinates(x11_window(widget), self.root, 0, 0)
@@ -159,11 +241,12 @@ impl Screen {
             origin.dst_x + (f64::from(point.x()) + left) as i16,
             origin.dst_y + (f64::from(point.y()) + top) as i16,
         );
+        // Справжня миша сунеться, а не стрибає: на X11 перший рух над щойно відкритою панеллю GTK
+        // ще може віддати вікну під нею.
+        self.send(MOTION_NOTIFY_EVENT, 0, (place.0 + 1, place.1));
+        self.handle_events();
+        settle(widget);
         self.send(MOTION_NOTIFY_EVENT, 0, place);
-        for _ in 0..times {
-            self.send(BUTTON_PRESS_EVENT, 1, (0, 0));
-            self.send(BUTTON_RELEASE_EVENT, 1, (0, 0));
-        }
         self.handle_events();
     }
 
@@ -247,4 +330,29 @@ pub(crate) fn button(root: &impl IsA<gtk::Widget>, text: &str) -> gtk::Button {
         .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
         .find(|button| button.label().is_some_and(|label| label == text))
         .unwrap()
+}
+
+/// Показане вікно, прив'язане до цього.
+pub(crate) fn dialog_of(owner: &impl IsA<gtk::Window>) -> Option<gtk::Window> {
+    gtk::Window::list_toplevels()
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::Window>().ok())
+        .find(|window| {
+            window.transient_for().as_ref() == Some(owner.upcast_ref()) && window.is_mapped()
+        })
+}
+
+/// Перший видимий віджет із такою підказкою.
+pub(crate) fn with_tooltip(root: &impl IsA<gtk::Widget>, text: &str) -> gtk::Widget {
+    find_tooltip(root, text).unwrap()
+}
+
+pub(crate) fn has_tooltip(root: &impl IsA<gtk::Widget>, text: &str) -> bool {
+    find_tooltip(root, text).is_some()
+}
+
+fn find_tooltip(root: &impl IsA<gtk::Widget>, text: &str) -> Option<gtk::Widget> {
+    descendants(root.upcast_ref())
+        .into_iter()
+        .find(|widget| widget.is_mapped() && widget.tooltip_text().is_some_and(|tip| tip == text))
 }

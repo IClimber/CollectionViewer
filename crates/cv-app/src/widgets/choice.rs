@@ -6,6 +6,14 @@ use gtk::subclass::prelude::*;
 
 use super::Glyph;
 
+/// Номер вибраного серед варіантів, перелічених у тому самому порядку.
+pub(crate) fn index_in<T: PartialEq>(options: &[T], chosen: &T) -> u32 {
+    let index = options.iter().position(|option| option == chosen);
+    index
+        .and_then(|index| u32::try_from(index).ok())
+        .unwrap_or(0)
+}
+
 mod imp {
     use std::cell::RefCell;
 

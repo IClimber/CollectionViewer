@@ -33,7 +33,7 @@ pub struct InvalidTag(pub String);
 
 impl std::fmt::Display for InvalidTag {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(formatter, "недопустимий тег: {:?}", self.0)
+        write!(formatter, "Invalid tag: \"{}\".", self.0)
     }
 }
 

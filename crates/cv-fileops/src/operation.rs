@@ -8,7 +8,7 @@ use cv_collection::host::Host;
 use cv_collection::operation::{Change, Operation, Outcome, StepPlan, WAITING_MESSAGE};
 use cv_core::cancel::Cancel;
 use cv_core::fs::LocalEntryLookup;
-use cv_core::name::generate::{PlacedNames, available_name};
+use cv_core::name::generate::{PlacedNames, available_name, with_suffix};
 use cv_core::path;
 
 use crate::disk;
@@ -19,6 +19,10 @@ use crate::trash::Trash;
 
 /// Кому показувати поступ: частка від 0 до 1 (`None` — невідома) і що зараз відбувається.
 pub type Report<'a> = dyn Fn(Option<f64>, &str) + 'a;
+
+/// Кому казати, що елемента більше немає там, де він був: звідки й куди його перенесено
+/// (`None` — видалено).
+pub type Gone<'a> = dyn Fn(&str, Option<&str>) + 'a;
 
 /// Усе, що потрібно операції від програми.
 #[derive(Clone, Copy)]
@@ -31,6 +35,8 @@ pub struct Context<'a> {
     pub cancel: &'a Cancel,
     /// Кому показувати поступ.
     pub report: &'a Report<'a>,
+    /// Кому казати про видалене й перенесене.
+    pub gone: &'a Gone<'a>,
     /// Налаштування `fileSizeUnitLimit`: у чому показувати розміри.
     pub size_unit_limit: u64,
 }
@@ -166,6 +172,17 @@ impl FileOperation {
         Self::new("Linking", "Deleting", steps)
     }
 
+    /// Створює поруч із елементом посилання на нього: `photo - link.jpg`.
+    #[must_use]
+    pub fn shortcut(target: String) -> Self {
+        let is_directory = Path::new(&target).is_dir();
+        let directory = path::parent(&target);
+        let name = with_suffix(path::file_name(&target), " - link", is_directory);
+        let name = available_name(&LocalEntryLookup, Path::new(directory), &name, is_directory);
+        let link = path::combine(directory, &name);
+        Self::new("Linking", "Deleting", vec![Step::Link { target, link }])
+    }
+
     /// Чи є що скасовувати.
     #[must_use]
     pub fn can_undo(&self) -> bool {
@@ -244,9 +261,12 @@ pub(crate) fn create(
         change: Change::Created(path.to_owned()),
         partly: is_directory,
     };
-    let mut waiting = |is_waiting| context.show_waiting(is_waiting);
-    Operation::run(context.host, plan, &mut waiting, context.cancel, |_| {
-        match work() {
+    Operation::run(
+        context.host,
+        plan,
+        &mut |is_waiting| context.show_waiting(is_waiting),
+        context.cancel,
+        |_| match work() {
             Ok(()) => Ok(Outcome::Done),
             // Чужого тут немає: шлях був вільний, а якщо його щойно зайняли, то не нами.
             Err(error @ Error::AlreadyExists(_)) => Err(error),
@@ -254,8 +274,8 @@ pub(crate) fn create(
                 let _ = disk::delete(Path::new(path), is_directory);
                 Err(error)
             }
-        }
-    })
+        },
+    )
 }
 
 /// Виконує кроки й каже про кожен, чи він щось зробив.
@@ -288,7 +308,12 @@ fn perform(steps: &[Step], verb: &str, context: &Context<'_>) -> (Vec<bool>, Vec
         }
         tools.meter.step_started(step.step.path(), step.size);
         match step.perform(&mut operation, &mut tools) {
-            Ok(outcome) => *performed = outcome == Outcome::Done,
+            Ok(outcome) => {
+                *performed = outcome == Outcome::Done;
+                if *performed && let Some((from, to)) = step.step.moved() {
+                    (context.gone)(from, to);
+                }
+            }
             // Перерваний крок прибрав за собою.
             Err(error) if error.is_cancelled() => {
                 errors.push(Error::Cancelled);

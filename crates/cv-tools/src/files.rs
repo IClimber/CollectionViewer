@@ -139,6 +139,7 @@ pub(crate) fn run(arguments: Arguments) -> Result<Vec<String>, Box<dyn Error>> {
                 eprintln!("{percent:5.1}% {item}");
             }
         },
+        gone: &|_, _| (),
         size_unit_limit: 4096,
     };
 

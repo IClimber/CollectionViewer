@@ -4,6 +4,7 @@
 
 mod common;
 
+use std::cell::RefCell;
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::Path;
@@ -158,6 +159,20 @@ fn links_are_named_as_their_targets_and_undo_deletes_only_the_links() {
 }
 
 #[test]
+fn a_shortcut_stands_beside_its_original() {
+    let desk = Desk::of(&["src/a.txt=A", "src/dir.d/b.txt=B", "src/a - link.txt=L"]);
+    let before = desk.tree("src");
+    for (target, link) in [("a.txt", "a - link (1).txt"), ("dir.d", "dir.d - link")] {
+        let target = desk.path(&format!("src/{target}"));
+        let mut made = desk.run(FileOperation::shortcut(target.clone()));
+        let tree = desk.tree("src");
+        assert!(tree.contains(&format!("{link} -> {target}")), "{tree:?}");
+        desk.undo(&mut made);
+        assert_eq!(desk.tree("src"), before);
+    }
+}
+
+#[test]
 fn undo_of_a_link_keeps_what_has_taken_its_place() {
     for replacement in ["dst/dir/mine.txt", "dst/dir"] {
         let desk = Desk::of(&["src/dir/b.txt", "mine/", "dst/"]);
@@ -281,4 +296,32 @@ fn a_cancelled_undo_can_be_continued() {
     assert!(Path::new(&desk.path("b")).exists());
     assert_ok(&history.undo(&desk.context()).unwrap());
     assert_eq!(desk.tree(""), ["a=1"]);
+}
+
+#[test]
+fn everything_moved_or_deleted_is_reported_with_its_new_place() {
+    let desk = Desk::of(&["a.txt=1", "b.txt=2", "dir/c.txt=3"]);
+    let gone = RefCell::new(Vec::new());
+    let context = Context {
+        gone: &|from, to| {
+            let to = to.map(ToOwned::to_owned);
+            gone.borrow_mut().push((from.to_owned(), to));
+        },
+        ..desk.context()
+    };
+    let mut renamed = rename(&desk, &[("a.txt", "z.txt")]);
+    assert_ok(&renamed.run(&context));
+    let (old, new) = (desk.path("a.txt"), desk.path("z.txt"));
+    assert_eq!(gone.take(), [(old.clone(), Some(new.clone()))]);
+    assert_ok(&renamed.undo(&context));
+    assert_eq!(gone.take(), [(new, Some(old.clone()))]);
+
+    assert_ok(&FileOperation::trash(vec![old.clone()]).run(&context));
+    assert_eq!(gone.take(), [(old, None)]);
+    assert_ok(&FileOperation::delete(desk.paths(&["dir"])).run(&context));
+    assert!(gone.take().contains(&(desk.path("dir"), None)));
+
+    // Чого не сталося, про те й не сказано.
+    assert!(!rename(&desk, &[("missing", "x")]).run(&context).is_empty());
+    assert_eq!(gone.take(), []);
 }

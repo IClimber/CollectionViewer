@@ -65,7 +65,7 @@ impl Gated {
     fn blocked(&self) -> (Queue<Self>, Request<usize>) {
         self.0.state.lock().unwrap().is_closed = true;
         let queue = Queue::new(self.clone(), NonZero::<usize>::MIN).unwrap();
-        let block = queue.request("block");
+        let block = queue.request("block", 0);
         let state = self.0.state.lock().unwrap();
         drop(
             self.0
@@ -78,21 +78,24 @@ impl Gated {
 }
 
 #[test]
-fn the_last_request_is_made_first() {
+fn the_nearest_to_the_middle_of_the_screen_is_made_first() {
     let source = Gated::default();
     let (queue, _block) = source.blocked();
-    let requests = ["a", "b", "c"].map(|path| queue.request(path));
+    let requests = [("a", 1), ("b", 5), ("c", 8), ("d", 20)]
+        .map(|(path, position)| queue.request(path, position));
+    queue.look_at(9);
     source.open();
 
-    assert_eq!(requests.map(block_on), [Some(4), Some(3), Some(2)]);
-    assert_eq!(source.made(), ["block", "c", "b", "a"]);
+    assert_eq!(requests.map(block_on), [Some(4), Some(3), Some(2), Some(5)]);
+    assert_eq!(source.made(), ["block", "c", "b", "a", "d"]);
 }
 
 #[test]
-fn a_repeated_request_goes_first_and_shares_the_thumbnail() {
+fn a_repeated_request_moves_and_shares_the_thumbnail() {
     let source = Gated::default();
     let (queue, _block) = source.blocked();
-    let requests = ["a", "b", "a"].map(|path| queue.request(path));
+    let requests =
+        [("a", 7), ("b", 3), ("a", 1)].map(|(path, position)| queue.request(path, position));
     source.open();
 
     assert_eq!(requests.map(block_on), [Some(2), Some(3), Some(2)]);
@@ -103,7 +106,7 @@ fn a_repeated_request_goes_first_and_shares_the_thumbnail() {
 fn a_request_for_a_thumbnail_in_the_making_shares_it() {
     let source = Gated::default();
     let (queue, block) = source.blocked();
-    let again = queue.request("block");
+    let again = queue.request("block", 0);
     source.open();
 
     assert_eq!((block_on(block), block_on(again)), (Some(1), Some(1)));
@@ -114,32 +117,33 @@ fn a_finished_thumbnail_is_not_remembered() {
     let source = Gated::default();
     let queue = Queue::new(source, NonZero::<usize>::MIN).unwrap();
 
-    assert_eq!(block_on(queue.request("a")), Some(1));
-    assert_eq!(block_on(queue.request("a")), Some(2));
+    assert_eq!(block_on(queue.request("a", 0)), Some(1));
+    assert_eq!(block_on(queue.request("a", 0)), Some(2));
 }
 
 #[test]
 fn a_thumbnail_nobody_waits_for_is_made_only_to_be_stored() {
     let source = Gated::default();
     let (queue, _block) = source.blocked();
-    let last = queue.request("last");
+    let last = queue.request("last", 9);
     for path in ["forgotten", "stored/a"] {
-        drop(queue.request(path));
+        drop(queue.request(path, 0));
     }
     source.open();
 
     block_on(last);
-    assert_eq!(source.made(), ["block", "stored/a", "last"]);
-
-    // Забуте замовлення не заважає новому.
-    assert_eq!(block_on(queue.request("forgotten")), Some(4));
+    // Те, чого чекають, іде поперед забутого, а забуте замовлення не заважає новому.
+    let _ = block_on(queue.request("stored/a", 0));
+    assert_eq!(source.made()[..3], ["block", "last", "stored/a"]);
+    let _ = block_on(queue.request("forgotten", 0));
+    assert_eq!(source.made().last().unwrap(), "forgotten");
 }
 
 #[test]
 fn a_stopped_queue_answers_that_there_will_be_no_thumbnail() {
     let source = Gated::default();
     let (queue, block) = source.blocked();
-    let waiting = queue.request("a");
+    let waiting = queue.request("a", 0);
     let gate = source.clone();
     // Черга чекає на той, що робиться.
     let stopping = std::thread::spawn(move || drop(queue));

@@ -1,0 +1,99 @@
+//! Поля й кнопки панелей і сам список: що роблять Enter, Escape та клацання.
+
+use cv_core::path;
+use gtk::glib;
+use gtk::prelude::*;
+use gtk::subclass::prelude::*;
+
+use super::MainWindow;
+use crate::widgets::SearchChip;
+
+impl MainWindow {
+    pub(super) fn connect_bars(&self) {
+        self.connect_menus();
+        self.connect_new_name();
+        let layout = self.layout();
+
+        let place = layout.path.input();
+        place.connect_activate(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |place| {
+                let typed = place.text();
+                window.spawn(async move |window| window.go_to_typed(&typed).await);
+            }
+        ));
+        self.connect_escape(place, |window| {
+            window.layout().files.grab_focus();
+        });
+        // Недописаний шлях не лишається: у полі знову те, де ми є.
+        self.connect_leave(place, Self::write_location);
+
+        let search = layout.search.input();
+        search.connect_activate(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |search| {
+                let text = search.text();
+                if !text.trim().is_empty() {
+                    window.search_name(text.trim());
+                    window.layout().files.grab_focus();
+                }
+            }
+        ));
+        self.connect_escape(search, |window| {
+            window.layout().files.grab_focus();
+            window.escape();
+        });
+
+        layout.chip.connect_closure(
+            "show-results",
+            false,
+            glib::closure_local!(
+                #[weak(rename_to = window)]
+                self,
+                move |_: SearchChip| {
+                    window.show_search();
+                    window.layout().files.grab_focus();
+                }
+            ),
+        );
+        layout.chip.connect_closure(
+            "forget",
+            false,
+            glib::closure_local!(
+                #[weak(rename_to = window)]
+                self,
+                move |_: SearchChip| window.forget_search()
+            ),
+        );
+    }
+
+    /// Іде за набраним шляхом.
+    async fn go_to_typed(&self, typed: &str) {
+        let typed = typed.trim();
+        if typed.is_empty() {
+            self.write_location();
+            return;
+        }
+        let directory = path::normalize(typed, &self.directory());
+        if self.open_directory(&directory).await {
+            self.layout().files.grab_focus();
+        }
+    }
+
+    pub(super) fn connect_files(&self) {
+        let files = &self.layout().files;
+        files.set_model(&self.imp().folder);
+        files.connect_open_entry(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_| window.spawn(async |window| window.open_selected().await)
+        ));
+        files.connect_show_menu(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_, place| window.show_files_menu(place)
+        ));
+    }
+}

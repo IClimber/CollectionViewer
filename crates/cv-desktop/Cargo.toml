@@ -13,6 +13,7 @@ cv-core.workspace = true
 cv-fileops.workspace = true
 gio.workspace = true
 log.workspace = true
+serde_json.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

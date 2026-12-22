@@ -1,7 +1,7 @@
 //! Прості зміни на диску. Жодна з них нічого не перезаписує: що робити з однойменним
 //! елементом, вирішує той, хто викликає.
 
-use std::fs::{self, File};
+use std::fs::{self, File, Permissions};
 use std::io;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::Path;
@@ -119,10 +119,9 @@ pub(crate) fn remove(path: &Path) -> io::Result<()> {
 /// Робить розпаковану теку звичайною: власник може змінювати й видаляти все, що в ній, а
 /// програми з архіву не працюють з правами того, хто його розпакував.
 pub(crate) fn tame(directory: &Path) -> io::Result<()> {
-    let set_mode = |path: &Path, mode| fs::set_permissions(path, fs::Permissions::from_mode(mode));
     let mode = directory.symlink_metadata()?.mode();
     if mode & OWNER_ALL != OWNER_ALL {
-        set_mode(directory, mode | OWNER_ALL)?;
+        fs::set_permissions(directory, Permissions::from_mode(mode | OWNER_ALL))?;
     }
     for entry in fs::read_dir(directory)? {
         let path = entry?.path();
@@ -130,7 +129,7 @@ pub(crate) fn tame(directory: &Path) -> io::Result<()> {
         if data.is_dir() {
             tame(&path)?;
         } else if data.is_file() && data.mode() & SET_ID != 0 {
-            set_mode(&path, data.mode() & !SET_ID)?;
+            fs::set_permissions(&path, Permissions::from_mode(data.mode() & !SET_ID))?;
         }
     }
     Ok(())

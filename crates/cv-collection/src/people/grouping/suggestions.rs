@@ -76,7 +76,6 @@ pub(super) fn update(
     // Від решти змін обличчя, яке не пропонувалося, схожішим не стало. А те, що пропонувалося,
     // може бути менш схожим лише на людину, від якої щось пішло. Їй можна тепер запропонувати й
     // обличчя з тих самих фото: доти вона вже була на них.
-    let is_kept = |face: &u32| update.is_candidate(*face) && !moved.contains(face);
     if !changes.weakened.is_empty() {
         let rechecked: BTreeSet<u32> = changes
             .weakened
@@ -85,7 +84,7 @@ pub(super) fn update(
             .flatten()
             .map(|suggestion| suggestion.face)
             .chain(moved.iter().flat_map(|&face| faces.siblings.of(face)))
-            .filter(is_kept)
+            .filter(|face| update.is_candidate(*face) && !moved.contains(face))
             .collect();
         let rechecked: Vec<u32> = rechecked.into_iter().collect();
         let theirs = update.select(|face| {
@@ -103,8 +102,12 @@ pub(super) fn update(
             continue;
         }
         for suggestion in suggestions {
-            if is_kept(&suggestion.face) && !faces.rejections.contains(&(suggestion.face, person)) {
-                keep_best(&mut best, (person, suggestion.face), suggestion.similarity);
+            let face = suggestion.face;
+            if update.is_candidate(face)
+                && !moved.contains(&face)
+                && !faces.rejections.contains(&(face, person))
+            {
+                keep_best(&mut best, (person, face), suggestion.similarity);
             }
         }
     }

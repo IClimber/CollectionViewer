@@ -181,17 +181,15 @@ mod imp {
             self.highlighted.set_can_unselect(true);
             self.highlighted.set_model(Some(&self.suggestions));
 
-            let list = gtk::ListView::new(Some(self.highlighted.clone()), Some(text_rows()));
-            list.set_single_click_activate(true);
-            list.connect_activate(glib::clone!(
+            // Не `single-click-activate`: він виділяє рядок уже під вказівником, тож Enter додавав
+            // би його замість набраного, а на X11 GTK ще й губить клік.
+            let rows = text_rows();
+            rows.connect_setup(glib::clone!(
                 #[weak]
                 field,
-                move |_, position| {
-                    if let Some(tag) = field.imp().suggestions.string(position) {
-                        field.imp().add(&tag);
-                    }
-                }
+                move |_, item| field.imp().add_on_click(item)
             ));
+            let list = gtk::ListView::new(Some(self.highlighted.clone()), Some(rows));
 
             let scrolled = gtk::ScrolledWindow::builder()
                 .hscrollbar_policy(gtk::PolicyType::Never)
@@ -207,6 +205,27 @@ mod imp {
             self.popup.set_position(gtk::PositionType::Bottom);
             self.popup.set_offset(0, SPACE_1);
             self.popup.set_parent(&*field);
+        }
+
+        fn add_on_click(&self, item: &glib::Object) {
+            let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
+                return;
+            };
+            let click = gtk::GestureClick::new();
+            click.connect_released(glib::clone!(
+                #[weak(rename_to = field)]
+                self.obj(),
+                #[weak]
+                item,
+                move |_, _, _, _| {
+                    if let Some(tag) = item.item().and_downcast::<gtk::StringObject>() {
+                        field.imp().add(&tag.string());
+                    }
+                }
+            ));
+            if let Some(text) = item.child() {
+                text.add_controller(click);
+            }
         }
 
         fn suggest(&self) {

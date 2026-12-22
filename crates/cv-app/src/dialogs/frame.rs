@@ -35,6 +35,12 @@ impl<T> Clone for Reply<T> {
 }
 
 impl<T> Reply<T> {
+    /// Відповідь і той, хто на неї чекає.
+    pub(crate) fn channel() -> (Self, oneshot::Receiver<T>) {
+        let (sender, answer) = oneshot::channel();
+        (Self(Rc::new(RefCell::new(Some(sender)))), answer)
+    }
+
     /// Відповідає й закриває діалог.
     pub fn send(&self, answer: T) {
         let sender = self.0.borrow_mut().take();
@@ -154,8 +160,7 @@ impl Dialog {
             self.window.destroy();
             return None;
         }
-        let (sender, answer) = oneshot::channel();
-        let reply = Reply(Rc::new(RefCell::new(Some(sender))));
+        let (reply, answer) = Reply::channel();
         connect(reply.clone());
 
         // Закриття забирає відправника, і очікування закінчується без відповіді.

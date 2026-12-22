@@ -6,6 +6,7 @@
 :root {
   /* Ширини з описів компонентів, яких немає серед токенів. */
   --width-form-label: 200px;
+  --width-fact-label: 104px;
   --width-search: 280px;
   --width-tag-input: 80px;
   --width-modified: 160px;
@@ -386,6 +387,15 @@ popover list > row:selected {
   color: var(--text);
 }
 
+/* TagField: клік ловить сам текст, тож він займає весь рядок. */
+tag-field > popover listview > row {
+  padding: 0;
+}
+
+tag-field > popover listview > row > label {
+  padding: 0 var(--space-3);
+}
+
 /* ContextMenu */
 popover.menu modelbutton {
   min-height: var(--size-row-sm);
@@ -595,7 +605,7 @@ progressbar > trough > progress {
   border-bottom: var(--border-1) solid var(--line);
 }
 
-.bar > separator {
+.bar separator {
   min-width: var(--border-1);
   min-height: var(--space-6);
   margin: 0 var(--space-2);
@@ -660,6 +670,15 @@ search-chip > .show > box {
   background: var(--selection);
 }
 
+/* У вікні бічну панель тягнуть за її ж лінію; місце, де її можна вхопити, задає тема GTK. */
+paned > separator {
+  background-image: linear-gradient(var(--line), var(--line));
+}
+
+paned .sidebar {
+  border-right: none;
+}
+
 /* Списки файлів і людей */
 .drop-target {
   box-shadow: inset 0 0 0 var(--border-2) var(--drop);
@@ -669,6 +688,57 @@ search-chip > .show > box {
   padding: var(--space-3);
   background: transparent;
   color: var(--text);
+}
+
+/* Рядки й плитки самого GTK: усе своє мають віджети всередині. */
+.files > row,
+.files > row:selected,
+.files > child,
+.files > child:selected {
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  outline: none;
+  background: transparent;
+  color: inherit;
+  transition: none;
+}
+
+.files > row:focus-visible,
+.files > child:focus-visible {
+  outline: var(--border-1) solid var(--accent);
+  outline-offset: calc(-1 * var(--border-1));
+}
+
+/* Відступ прокручується разом із рядками, а над заголовками стовпців — ні. */
+listview.files {
+  padding-top: 0;
+}
+
+gridview.tiles {
+  border-spacing: var(--space-2);
+}
+
+gridview.tiles > child {
+  border-radius: var(--radius-md);
+}
+
+/* Тема GTK розсуває вміст плитки. */
+gridview.tiles > child box {
+  margin: 0;
+}
+
+.file-header-place {
+  padding: var(--space-3) var(--space-3) 0;
+}
+
+.info {
+  padding: var(--space-4) var(--space-4) 0;
+}
+
+.type-ahead {
+  margin: var(--space-3);
 }
 
 .tile,
@@ -865,6 +935,31 @@ emblem {
 .form > .form-label {
   min-width: var(--width-form-label);
   color: var(--text-muted);
+}
+
+.facts > .form-label {
+  min-width: var(--width-fact-label);
+}
+
+/* Вікно налаштувань: картки прокручуються від краю до краю */
+.dialog-body.whole {
+  padding: 0;
+}
+
+.settings {
+  padding: var(--space-4);
+  border-spacing: var(--space-6);
+}
+
+/* Пояснення під прапорцем — під його написом */
+.under-check {
+  margin-left: var(--space-6);
+}
+
+/* Нова назва під списком */
+.rename-bar {
+  padding: var(--space-2) var(--space-3);
+  border-top: var(--border-1) solid var(--line);
 }
 
 /* FloatingHint і підказки GTK */

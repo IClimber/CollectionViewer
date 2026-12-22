@@ -84,13 +84,10 @@ impl Placement {
 
 /// Середина п'яти точок.
 fn center(points: &Landmarks) -> (f64, f64) {
-    let sum = |axis: usize| {
-        points
-            .iter()
-            .map(|point| f64::from(point[axis]))
-            .sum::<f64>()
-    };
-    (sum(0) / 5.0, sum(1) / 5.0)
+    let (x, y) = points.iter().fold((0.0, 0.0), |(x, y), point| {
+        (x + f64::from(point[0]), y + f64::from(point[1]))
+    });
+    (x / 5.0, y / 5.0)
 }
 
 /// Вирівняне обличчя: канали окремо, червоний, зелений, синій; поза фото — чорне.
@@ -120,11 +117,12 @@ impl Pixels {
         let (left, top) = (x.floor(), y.floor());
         let (part_x, part_y) = (x - left, y - top);
         let (left, top) = (left as i32, top as i32);
-        let row = |top: i32| {
-            let (from, to) = (self.at(left, top), self.at(left.saturating_add(1), top));
-            mix(from, to, part_x)
-        };
-        mix(row(top), row(top.saturating_add(1)), part_y)
+        let (right, bottom) = (left.saturating_add(1), top.saturating_add(1));
+        mix(
+            mix(self.at(left, top), self.at(right, top), part_x),
+            mix(self.at(left, bottom), self.at(right, bottom), part_x),
+            part_y,
+        )
     }
 
     fn at(&self, x: i32, y: i32) -> [f32; 3] {

@@ -47,6 +47,8 @@ pub mod icon {
     pub const ASCENDING: &str = "\u{f176}";
     /// Упорядковано за спаданням.
     pub const DESCENDING: &str = "\u{f175}";
+    /// Меню решти команд.
+    pub const MORE: &str = "\u{f01d8}";
     /// Вигляд списком.
     pub const LIST_VIEW: &str = "\u{f0571}";
     /// Вигляд значками.

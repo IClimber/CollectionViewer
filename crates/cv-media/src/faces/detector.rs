@@ -1,6 +1,6 @@
 //! Де на фото обличчя: модель `YuNet`.
 
-use ort::session::Session;
+use ort::session::{Session, SessionOutputs};
 use ort::value::TensorRef;
 
 use super::{Bounds, Landmarks, Pixels, runtime};
@@ -53,25 +53,26 @@ impl Detector {
 
         let mut found = Vec::new();
         for stride in STRIDES {
-            let output = |name: &str| {
-                let name = format!("{name}_{stride}");
-                let value = outputs
-                    .get(&name)
-                    .ok_or_else(|| Error::Model(format!("no output {name}")))?;
-                Ok::<_, Error>(value.try_extract_tensor::<f32>()?.1)
-            };
             let grid = Grid {
                 step: stride as f32,
                 columns: width / stride,
-                classes: output("cls")?,
-                objects: output("obj")?,
-                boxes: output("bbox")?.as_chunks().0,
-                points: output("kps")?.as_chunks().0,
+                classes: output(&outputs, "cls", stride)?,
+                objects: output(&outputs, "obj", stride)?,
+                boxes: output(&outputs, "bbox", stride)?.as_chunks().0,
+                points: output(&outputs, "kps", stride)?.as_chunks().0,
             };
             found.extend(grid.faces());
         }
         Ok(without_repeats(found))
     }
+}
+
+fn output<'a>(outputs: &'a SessionOutputs<'_>, name: &str, stride: usize) -> Result<&'a [f32]> {
+    let name = format!("{name}_{stride}");
+    let value = outputs
+        .get(&name)
+        .ok_or_else(|| Error::Model(format!("no output {name}")))?;
+    Ok(value.try_extract_tensor::<f32>()?.1)
 }
 
 /// Канали окремо: синій, зелений, червоний, від 0 до 255. Доповнення справа й знизу — нулі.

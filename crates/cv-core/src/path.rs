@@ -61,6 +61,14 @@ pub fn parent(path: &str) -> &str {
     if cut.is_empty() { &trimmed[..1] } else { cut }
 }
 
+/// Сам шлях і всі теки над ним, знизу вгору.
+pub fn ancestors(path: &str) -> impl Iterator<Item = &str> {
+    std::iter::successors(Some(path), |path| {
+        let parent = parent(path);
+        (!parent.is_empty() && parent.len() < path.len()).then_some(parent)
+    })
+}
+
 /// Назва з розширенням: усе після останнього роздільника. Шлях не зводиться.
 #[must_use]
 pub fn file_name(path: &str) -> &str {
@@ -161,6 +169,12 @@ mod tests {
     fn a_path_of_only_spaces_is_left_alone() {
         assert_eq!(normalize("  ", "/home"), "  ");
         assert_eq!(normalize("", "/home"), "");
+    }
+
+    #[test]
+    fn ancestors_go_from_the_path_itself_up_to_the_root() {
+        assert_eq!(ancestors("/a/b").collect::<Vec<_>>(), ["/a/b", "/a", "/"]);
+        assert_eq!(ancestors("/").collect::<Vec<_>>(), ["/"]);
     }
 
     #[test]

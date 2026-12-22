@@ -1,9 +1,13 @@
 //! Галерея компонентів: звірка вигляду з прев'ю дизайн-системи.
 //!
 //! `cargo run --example gallery -- <тека>` записує кожен компонент картинкою в обох темах, на
-//! окремому екрані. `CV_SHOW=1 cargo run --example gallery` відкриває вікно на своєму.
+//! окремому екрані, а з другою текою — ще й головне вікно, відкрите в ній, і його діалоги.
+//! `CV_SHOW=1 cargo run --example gallery` відкриває вікно з компонентами на своєму.
 
 #![allow(clippy::unwrap_used)]
+
+mod render;
+mod windows;
 
 use std::path::{Path, PathBuf};
 
@@ -14,6 +18,7 @@ use cv_app::widgets::entry::{
     set_hidden_item,
 };
 use cv_app::widgets::face_photo::{Selecting, face_avatar};
+use cv_app::widgets::form::{Form, card};
 use cv_app::widgets::{
     Choice, FacePhoto, Picture, SearchChip, Size, SliderField, StatusBar, TagField, TextField,
     bar_separator, button, check_button, floating_hint, ghost_button, icon, icon_button, label,
@@ -21,7 +26,9 @@ use cv_app::widgets::{
 };
 use cv_core::settings::SortBy;
 use gtk::prelude::*;
-use gtk::{Orientation, StateFlags, gdk, gio, glib, graphene, gsk, pango};
+use gtk::{Orientation, StateFlags, gdk, gio, glib, graphene, pango};
+
+use render::{save, wait_for_frames};
 
 fn main() {
     gtk::init().unwrap();
@@ -33,7 +40,13 @@ fn main() {
         .build();
 
     match std::env::args_os().nth(1) {
-        Some(directory) => record(&window, &PathBuf::from(directory)),
+        Some(directory) => {
+            let directory = PathBuf::from(directory);
+            record(&window, &directory);
+            if let Some(shown) = std::env::args().nth(2) {
+                windows::record(&directory, &shown);
+            }
+        }
         None => show(&window),
     }
 }
@@ -80,51 +93,6 @@ fn record(window: &gtk::Window, directory: &Path) {
         }
     }
     window.destroy();
-}
-
-fn wait_for_frames(widget: &impl IsA<gtk::Widget>) {
-    for _ in 0..4 {
-        gtk::test_widget_wait_for_draw(widget);
-    }
-}
-
-fn save(widget: &gtk::Widget, file: &Path) {
-    let paintable = gtk::WidgetPaintable::new(Some(widget));
-    let snapshot = gtk::Snapshot::new();
-    paintable.snapshot(
-        &snapshot,
-        f64::from(widget.width()),
-        f64::from(widget.height()),
-    );
-    add_popups(&snapshot, widget);
-    let node = snapshot.to_node().unwrap();
-    let renderer = gsk::CairoRenderer::new();
-    renderer.realize(None::<&gdk::Surface>).unwrap();
-    renderer
-        .render_texture(node, None)
-        .save_to_png(file)
-        .unwrap();
-    renderer.unrealize();
-}
-
-/// Меню й списки — окремі поверхні: у картинку вікна вони самі не потрапляють.
-#[allow(clippy::cast_precision_loss)]
-fn add_popups(snapshot: &gtk::Snapshot, widget: &gtk::Widget) {
-    for child in std::iter::successors(widget.first_child(), gtk::Widget::next_sibling) {
-        if let Some(popover) = child.downcast_ref::<gtk::Popover>()
-            && let Some(surface) = popover.surface().and_downcast::<gdk::Popup>()
-            && popover.is_mapped()
-        {
-            let place =
-                graphene::Point::new(surface.position_x() as f32, surface.position_y() as f32);
-            snapshot.save();
-            snapshot.translate(&place);
-            let (width, height) = (f64::from(surface.width()), f64::from(surface.height()));
-            gtk::WidgetPaintable::new(Some(popover)).snapshot(snapshot, width, height);
-            snapshot.restore();
-        }
-        add_popups(snapshot, &child);
-    }
 }
 
 type Page = (&'static str, fn() -> gtk::Box);
@@ -460,15 +428,15 @@ fn toolbar() -> gtk::Box {
 fn status_bars() -> gtk::Box {
     let bars = stack(Orientation::Vertical, &["gap-4"]);
     let results = StatusBar::default();
-    results.set_texts(
-        "24 items",
+    results.set_items("24 items");
+    results.set_selection(
         "1 item selected · 3907 KiB",
         "Trips/2024 Carpathians/IMG_2041 {#mountains #sunset}.jpg",
     );
     results.view().set_selected(1);
     bars.append(&results);
     let folder = StatusBar::default();
-    folder.set_texts("14 items", "", "");
+    folder.set_items("14 items");
     bars.append(&folder);
     bars
 }
@@ -554,28 +522,21 @@ fn progress() -> gtk::Box {
 
 fn settings_card() -> gtk::Box {
     let page = page();
-    let card = stack(Orientation::Vertical, &["card", "gap-3"]);
-    card.append(&label("Appearance", &["text-heading"]));
-    let form = gtk::Grid::builder().css_classes(["form"]).build();
+    let form = Form::new();
     let dark = check_button("Use dark mode");
     dark.set_active(true);
-    form.attach(&dark, 1, 0, 1, 1);
+    form.add("", &dark);
     let limit = number_field(0, 9999);
     limit.set_value(4096.0);
     limit.set_halign(gtk::Align::Start);
     wide(&limit, 160);
     let mode = Choice::new(&["List", "Icons"]);
     mode.set_selected(1);
-    let sort = sort_select();
-    for (position, (text, field)) in (1..).zip([
-        ("File size unit limit", limit.upcast::<gtk::Widget>()),
-        ("Display mode", mode.upcast()),
-        ("Default sort", sort.upcast()),
-    ]) {
-        form.attach(&label(text, &["form-label"]), 0, position, 1, 1);
-        form.attach(&field, 1, position, 1, 1);
-    }
-    card.append(&form);
+    form.add("File size unit limit", &limit);
+    form.add("Display mode", &mode);
+    form.add("Default sort", &sort_select());
+    let card = card(Some("Appearance"));
+    card.append(form.widget());
     page.append(&card);
     page
 }

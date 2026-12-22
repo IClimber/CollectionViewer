@@ -57,6 +57,12 @@ impl Place {
         &self.root
     }
 
+    /// Службова тека колекції: база, мініатюри й обличчя.
+    #[must_use]
+    pub fn service_directory(&self) -> String {
+        service_directory(&self.root)
+    }
+
     /// Шлях від кореня колекції (порожній — сам корінь). `None` — шлях поза колекцією або в
     /// її службовій теці. Посилання не розкриваються.
     #[must_use]

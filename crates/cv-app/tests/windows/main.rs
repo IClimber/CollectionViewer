@@ -3,6 +3,9 @@
 #![allow(clippy::unwrap_used, missing_docs)]
 
 mod dialogs;
+mod files;
+mod model;
 mod screen;
 mod style;
 mod widgets;
+mod window;

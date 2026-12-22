@@ -62,6 +62,7 @@ pub fn init(theme: Theme) {
 
     // Стандартна тема GTK, а не системна: під стилями програми вона всюди має бути однаковою.
     gtk::Settings::for_display(&display).set_gtk_theme_name(Some("Default"));
+    gtk::IconTheme::for_display(&display).add_resource_path(&format!("{RESOURCES}/icons"));
     add_fonts();
     set_theme(theme);
     let (tokens, components) = (gtk::CssProvider::new(), gtk::CssProvider::new());

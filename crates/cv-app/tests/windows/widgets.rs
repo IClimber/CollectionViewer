@@ -182,6 +182,7 @@ fn suggestions_that_start_with_the_text_come_first() {
 #[gtk::test]
 fn typed_and_suggested_tags_are_added() {
     let tags = Tags::open();
+    tags.screen.click(&tags.field);
 
     tags.screen.type_text("new tag");
     tags.screen.press(key::ENTER);
@@ -194,12 +195,15 @@ fn typed_and_suggested_tags_are_added() {
     assert_eq!(tags.field.chosen(), ["work_1", "new tag", "sea"]);
 
     tags.screen.type_text("home");
+    settle(&tags.popup());
     let row = descendants(tags.popup().upcast_ref())
         .into_iter()
         .find(|widget| widget.is::<gtk::Label>() && widget.is_mapped())
         .unwrap();
     tags.screen.click(&row);
-    assert_eq!(tags.field.chosen().last().unwrap(), "homework");
+    assert!(wait_until(
+        || tags.field.chosen().last().unwrap() == "homework"
+    ));
     assert_eq!(tags.suggestions(), [""; 0]);
 }
 

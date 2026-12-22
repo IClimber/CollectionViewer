@@ -257,19 +257,22 @@ fn scale_to(image: &Image, max_pixels: f64) -> Option<f64> {
     (pixels > max_pixels).then(|| (max_pixels / pixels).sqrt())
 }
 
+/// Край квадрата зі стороною `side`, середина якого в `center` або якнайближче до неї.
+fn edge(center: f32, side: c_int, limit: c_int) -> c_int {
+    // Половина округлюється до парного: від рамки залежить аватарка.
+    (center - side as f32 / 2.0)
+        .clamp(0.0, (limit - side) as f32)
+        .round_ties_even() as c_int
+}
+
 /// Квадрат навколо обличчя, що не виходить за межі фото. Рамка — у точках фото.
 fn avatar(photo: &Image, bounds: Bounds) -> Result<Vec<u8>> {
     let (width, height) = photo.size();
     let wanted = bounds.width.max(bounds.height) * AVATAR_SCALE;
     let side = (wanted.min(width.min(height) as f32) as c_int).max(1);
-    // Половина округлюється до парного: від рамки залежить аватарка.
-    let edge = |start: f32, length: f32, limit: c_int| {
-        let edge = start + length / 2.0 - side as f32 / 2.0;
-        edge.clamp(0.0, (limit - side) as f32).round_ties_even() as c_int
-    };
     let corner = (
-        edge(bounds.x, bounds.width, width),
-        edge(bounds.y, bounds.height, height),
+        edge(bounds.x + bounds.width / 2.0, side, width),
+        edge(bounds.y + bounds.height / 2.0, side, height),
     );
     photo
         .square(corner, side)?

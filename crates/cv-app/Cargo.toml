@@ -13,11 +13,18 @@ name = "collection-viewer"
 path = "src/main.rs"
 
 [dependencies]
+cv-collection.workspace = true
 cv-core.workspace = true
+cv-desktop.workspace = true
+cv-fileops.workspace = true
+cv-media.workspace = true
 futures-channel.workspace = true
+futures-util.workspace = true
 gtk.workspace = true
-log.workspace = true
+log = { workspace = true, features = ["std"] }
 pango.workspace = true
+rayon.workspace = true
+tempfile.workspace = true
 
 [build-dependencies]
 glib-build-tools.workspace = true

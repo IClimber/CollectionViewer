@@ -1,0 +1,502 @@
+//! Перехід по теках: читання, історія, оновлення.
+
+use std::path::Path;
+use std::sync::Arc;
+use std::time::SystemTime;
+
+use cv_core::cancel::Cancel;
+use cv_core::history::History;
+use cv_core::path;
+use cv_core::progress::Progress;
+use gtk::gio;
+use gtk::prelude::*;
+use gtk::subclass::prelude::*;
+
+use super::MainWindow;
+use crate::dialogs;
+use crate::files::FileModel;
+use crate::files::listing::{self, Filter, Order, Update};
+
+const EMPTY_FOLDER: &str = "This directory is empty.";
+
+/// Тека, яка зараз читається.
+#[derive(Debug)]
+pub(super) struct Loading {
+    directory: String,
+    cancel: Arc<Cancel>,
+}
+
+/// Прочитана тека.
+struct Loaded {
+    update: Update,
+    order: Order,
+    /// Коли її востаннє змінили перед читанням: пізніша зміна могла в нього й не потрапити.
+    modified: Option<SystemTime>,
+}
+
+fn modified(directory: &str) -> Option<SystemTime> {
+    Path::new(directory).metadata().ok()?.modified().ok()
+}
+
+impl MainWindow {
+    /// Тека, яку показано або яка лишилася під результатами пошуку.
+    #[must_use]
+    pub fn directory(&self) -> String {
+        self.imp().directory.borrow().clone()
+    }
+
+    /// Файли, які зараз на екрані: теки чи знайдені.
+    #[must_use]
+    pub fn shown_files(&self) -> FileModel {
+        self.results_on_screen().map_or_else(
+            || self.imp().folder.clone(),
+            |results| results.files.clone(),
+        )
+    }
+
+    /// Показує першу теку. Якщо її немає — корінь і повідомлення про це.
+    pub fn start(&self, directory: &str) {
+        let directory = path::normalize(directory, "/");
+        self.spawn(async move |window| {
+            if !window.open_directory(&directory).await {
+                window.open_directory("/").await;
+            }
+            window.layout().files.grab_focus();
+        });
+    }
+
+    /// Відкриває теку й додає її в історію. `false` — не відкрилася, і чому, вже сказано.
+    pub async fn open_directory(&self, directory: &str) -> bool {
+        let is_shown = self.show_directory(directory).await;
+        if is_shown {
+            let mut history = self.imp().history.borrow_mut();
+            if history.current().map(String::as_str) != Some(directory) {
+                history.add(directory.to_owned());
+            }
+        }
+        self.update_commands();
+        is_shown
+    }
+
+    /// Показує теку, не чіпаючи історії.
+    async fn show_directory(&self, directory: &str) -> bool {
+        if let Some(collection) = self.host().collection()
+            && collection.place().relative(directory).is_none()
+        {
+            let root = collection.place().root();
+            self.show_error(&format!(
+                "\"{directory}\" is outside the open collection \"{root}\". \
+                 Close the collection to browse other folders."
+            ))
+            .await;
+            return false;
+        }
+        match self.load(directory).await {
+            Ok(loaded) => {
+                self.show_loaded(directory, loaded);
+                true
+            }
+            Err(error) => {
+                // Лишилася попередня тека, а її тим часом могли змінити.
+                if self.imp().loading.borrow().is_none() && self.imp().is_reload_due.take() {
+                    self.reload();
+                }
+                if !matches!(error, listing::Error::Cancelled) {
+                    self.show_error(&error.to_string()).await;
+                }
+                false
+            }
+        }
+    }
+
+    /// Чого у списках не показувати.
+    pub(super) fn filter(&self) -> Filter {
+        let collection = self.host().collection();
+        Filter {
+            with_hidden: self.settings().show_hidden_files,
+            excluded: collection.map(|collection| collection.place().service_directory()),
+        }
+    }
+
+    /// Читає теку у фоні. Нове читання скасовує те, що йде.
+    async fn load(&self, directory: &str) -> Result<Loaded, listing::Error> {
+        let imp = self.imp();
+        self.cancel_loading();
+        let cancel = Arc::new(Cancel::new());
+        imp.loading.replace(Some(Loading {
+            directory: directory.to_owned(),
+            cancel: Arc::clone(&cancel),
+        }));
+
+        let filter = self.filter();
+        let order = Order::of(&self.settings());
+        let is_same = *imp.directory.borrow() == directory && imp.order.get() == Some(order);
+        let shown = is_same.then(|| imp.folder.entries());
+        let title = format!("Loading contents of \"{}\"", path::file_name(directory));
+        let reading = gio::spawn_blocking({
+            let (directory, cancel) = (directory.to_owned(), Arc::clone(&cancel));
+            move || {
+                let modified = modified(&directory);
+                let entries = listing::read_sorted(&directory, &filter, order, &cancel)?;
+                let update = match shown {
+                    Some(shown) => Update::between(&shown, entries, order),
+                    None => Update::Whole(entries),
+                };
+                Ok(Loaded {
+                    update,
+                    order,
+                    modified,
+                })
+            }
+        });
+        let progress = Arc::new(Progress::new());
+        progress.report(None, directory);
+        let result =
+            dialogs::with_progress(self.upcast_ref(), &title, &progress, &cancel, reading).await;
+
+        let is_latest = imp
+            .loading
+            .borrow()
+            .as_ref()
+            .is_some_and(|latest| Arc::ptr_eq(&latest.cancel, &cancel));
+        if !is_latest {
+            return Err(listing::Error::Cancelled);
+        }
+        imp.loading.replace(None);
+        result.unwrap_or_else(|_| {
+            Err(listing::Error::Io(
+                directory.to_owned(),
+                std::io::Error::other("the reading failed unexpectedly"),
+            ))
+        })
+    }
+
+    pub(super) fn cancel_loading(&self) {
+        if let Some(loading) = self.imp().loading.take() {
+            loading.cancel.cancel();
+        }
+    }
+
+    fn show_loaded(&self, directory: &str, loaded: Loaded) {
+        let imp = self.imp();
+        let files = &self.layout().files;
+        let is_same = *imp.directory.borrow() == directory;
+        let had_focus = self.is_focus_in_files();
+        self.leave_search();
+
+        match loaded.update {
+            Update::Patches(patches) => imp.folder.update(patches),
+            // Ті самі назви лишаються виділеними, а прокрутка — на місці.
+            Update::Whole(entries) if is_same => {
+                let offset = files.scroll_offset();
+                imp.folder.replace_same(entries);
+                files.restore_scroll(offset);
+            }
+            // Нова тека відкривається з початку.
+            Update::Whole(entries) => {
+                files.reveal(0, false);
+                imp.folder.replace(entries);
+            }
+        }
+        if had_focus && !self.is_focus_in_files() {
+            files.grab_focus();
+        }
+
+        imp.directory.replace(directory.to_owned());
+        imp.order.set(Some(loaded.order));
+        imp.modified.set(loaded.modified);
+        imp.is_reload_due.set(false);
+        self.show_state();
+    }
+
+    /// Показує на панелях те, що зараз на екрані: теку чи знайдене.
+    pub(super) fn show_state(&self) {
+        self.show_location();
+        self.show_message();
+        self.show_chip();
+        self.update_status();
+        self.update_commands();
+    }
+
+    /// Пояснює порожній список.
+    pub(super) fn show_message(&self) {
+        let message = match self.results_on_screen() {
+            Some(results) => Self::nothing_found(&results),
+            None if self.imp().folder.n_items() == 0 && !self.directory().is_empty() => {
+                EMPTY_FOLDER
+            }
+            None => "",
+        };
+        self.layout().files.show_message(message);
+    }
+
+    /// Чи клавіатура зараз у списку файлів.
+    pub(super) fn is_focus_in_files(&self) -> bool {
+        self.is_focus_in(&self.layout().files.list())
+    }
+
+    /// Чи клавіатура зараз у цьому віджеті або в чомусь усередині, як-от у його меню.
+    pub(super) fn is_focus_in(&self, widget: &impl IsA<gtk::Widget>) -> bool {
+        gtk::prelude::GtkWindowExt::focus(self)
+            .is_some_and(|focus| &focus == widget.upcast_ref() || focus.is_ancestor(widget))
+    }
+
+    /// Пише, де ми зараз: у полі шляху (під час пошуку там його стан), у підказці пошуку, на
+    /// бічній панелі. Доки ми там само, поле шляху, у якому клавіатура, не чіпається: у ньому
+    /// можуть набирати.
+    pub(super) fn show_location(&self) {
+        let directory = self.directory();
+        let layout = self.layout();
+        let place = (directory.clone(), self.is_searching());
+        let is_new = self.imp().written_place.replace(place.clone()) != place;
+        if is_new || !self.is_focus_in(&layout.path) {
+            self.write_location();
+        }
+        let place = format!("Search {}", path::file_name(&directory));
+        layout.search.input().set_placeholder_text(Some(&place));
+        self.show_open_place();
+    }
+
+    /// Пише в полі шляху теку чи стан пошуку, навіть якщо там уже набрано щось інше.
+    pub(super) fn write_location(&self) {
+        let path = &self.layout().path;
+        match self.results_on_screen() {
+            Some(results) => path.set_text(&results.status.borrow()),
+            None => path.set_text(&self.directory()),
+        }
+    }
+
+    /// Перечитує теку: змінюються лише рядки, що справді змінилися.
+    pub(super) fn reload(&self) {
+        self.spawn(async |window| window.reload_now().await);
+    }
+
+    /// Перечитує теку й чекає, доки вона покажеться. Якщо саме відкривається інша, не заважає їй.
+    pub(super) async fn reload_now(&self) {
+        let directory = self.directory();
+        if self.is_searching() || directory.is_empty() {
+            return;
+        }
+        let is_leaving = self
+            .imp()
+            .loading
+            .borrow()
+            .as_ref()
+            .is_some_and(|loading| loading.directory != directory);
+        if is_leaving {
+            self.imp().is_reload_due.set(true);
+        } else {
+            self.show_directory(&directory).await;
+        }
+    }
+
+    /// Те саме, але з новими мініатюрами: файл міг замінитися таким самим за розміром і часом.
+    pub(super) fn reload_fully(&self) {
+        self.layout().files.refresh();
+        self.reload();
+    }
+
+    /// Перечитує теку, якщо її змінили.
+    pub(super) fn refresh_if_changed(&self) {
+        let imp = self.imp();
+        let is_loading = imp.loading.borrow().is_some();
+        let is_dragging = self.layout().files.dragged_with().is_some();
+        if self.is_searching() || is_loading || is_dragging {
+            return;
+        }
+        let (directory, shown) = (self.directory(), imp.modified.get());
+        self.spawn(async move |window| {
+            let changed = gio::spawn_blocking({
+                let directory = directory.clone();
+                move || modified(&directory)
+            })
+            .await;
+            // Теку, якої вже немає, лишаємо показаною.
+            let Ok(Some(changed)) = changed else {
+                return;
+            };
+            let is_there = window.directory() == directory && !window.is_searching();
+            let is_loading = window.imp().loading.borrow().is_some();
+            if Some(changed) == shown
+                || window.imp().modified.get() != shown
+                || !is_there
+                || is_loading
+            {
+                return;
+            }
+            match window.load(&directory).await {
+                Ok(loaded) => window.show_loaded(&directory, loaded),
+                Err(error) => {
+                    // Про це ніхто не просив, тож і повідомлення немає; знову — після нової зміни.
+                    log::warn!("Failed to refresh: {error}");
+                    if window.directory() == directory {
+                        window.imp().modified.set(Some(changed));
+                    }
+                }
+            }
+        });
+    }
+
+    /// Чи є куди повернутися: до попередньої теки або до теки під результатами пошуку.
+    pub(super) fn can_go_back(&self) -> bool {
+        self.is_searching() || self.has_way_back()
+    }
+
+    pub(super) fn has_way_back(&self) -> bool {
+        self.imp().history.borrow().previous().is_some()
+    }
+
+    pub(super) fn can_go_forward(&self) -> bool {
+        self.imp().history.borrow().next().is_some()
+    }
+
+    /// Назад; із результатів пошуку — до теки під ними.
+    pub async fn go_back(&self) {
+        if self.is_searching() {
+            self.close_search().await;
+            return;
+        }
+        let left = self.directory();
+        self.travel(1, Direction::Back).await;
+        self.select_path(&left);
+    }
+
+    /// Вперед.
+    pub async fn go_forward(&self) {
+        self.travel(1, Direction::Forward).await;
+    }
+
+    /// Переходить на `steps` тек історії. Теки, яких уже немає, з неї зникають.
+    pub(super) async fn travel(&self, steps: usize, direction: Direction) {
+        let history = &self.imp().history;
+        loop {
+            let target = direction.nth(&history.borrow(), steps).cloned();
+            let Some(target) = target else {
+                break;
+            };
+            let is_there = gio::spawn_blocking({
+                let target = target.clone();
+                move || Path::new(&target).is_dir()
+            })
+            .await
+            .unwrap_or(false);
+            if is_there {
+                // Доки тека не відкрилася, історія стоїть на показаній.
+                if self.show_directory(&target).await {
+                    direction.go(&mut history.borrow_mut(), steps);
+                }
+                break;
+            }
+            direction.forget(&mut history.borrow_mut(), steps);
+        }
+        self.update_commands();
+    }
+
+    /// На теку вище; вище кореня колекції піднятися не можна.
+    pub async fn go_up(&self) {
+        let left = self.directory();
+        let is_root = self
+            .host()
+            .collection()
+            .is_some_and(|collection| collection.place().relative(&left).as_deref() == Some(""));
+        let parent = path::parent(&left).to_owned();
+        if is_root || parent.is_empty() {
+            return;
+        }
+        if self.open_directory(&parent).await {
+            self.select_path(&left);
+        }
+    }
+
+    /// Виділяє файл за цим шляхом, якщо він на екрані, і прокручує до нього.
+    pub(super) fn select_path(&self, file: &str) {
+        if let Some(position) = self.shown_files().position_of(file) {
+            self.layout().files.select_only(position);
+        }
+    }
+
+    /// Відкриває теку, де лежить файл, і виділяє його там.
+    pub(super) async fn show_in_folder(&self, file: &str) {
+        if self.open_directory(path::parent(file)).await {
+            self.select_path(file);
+        }
+    }
+}
+
+/// Куди йти історією.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Direction {
+    Back,
+    Forward,
+}
+
+impl Direction {
+    /// Тека за `steps` кроків звідси.
+    fn nth(self, history: &History<String>, steps: usize) -> Option<&String> {
+        let skipped = steps.checked_sub(1)?;
+        match self {
+            Self::Back => history.back().nth(skipped),
+            Self::Forward => history.forward().nth(skipped),
+        }
+    }
+
+    fn go(self, history: &mut History<String>, steps: usize) {
+        for _ in 0..steps {
+            match self {
+                Self::Back => history.move_back(),
+                Self::Forward => history.move_forward(),
+            }
+        }
+    }
+
+    /// Прибирає з історії теку за `steps` кроків звідси.
+    fn forget(self, history: &mut History<String>, steps: usize) {
+        self.go(history, steps);
+        // Тепер історія стоїть на теці перед прибраною.
+        history.remove_current();
+        match self {
+            Self::Back => Self::Forward.go(history, steps),
+            Self::Forward => Self::Back.go(history, steps - 1),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn history(items: &[&str], back: usize) -> History<String> {
+        let mut history = History::new();
+        for item in items {
+            history.add((*item).to_owned());
+        }
+        Direction::Back.go(&mut history, back);
+        history
+    }
+
+    #[test]
+    fn forgotten_folders_leave_the_history_where_it_was() {
+        let around = |history: &History<String>| {
+            let current = history.current().unwrap_or(&String::new()).clone();
+            (
+                history.back().cloned().collect::<String>(),
+                current,
+                history.forward().cloned().collect::<String>(),
+            )
+        };
+        let of = |back: &str, current: &str, forward: &str| {
+            (back.to_owned(), current.to_owned(), forward.to_owned())
+        };
+
+        let mut history = history(&["a", "b", "c", "d", "e"], 2);
+        assert_eq!(around(&history), of("ba", "c", "de"));
+        Direction::Back.forget(&mut history, 2);
+        assert_eq!(around(&history), of("b", "c", "de"));
+        Direction::Back.forget(&mut history, 1);
+        assert_eq!(around(&history), of("", "c", "de"));
+        Direction::Forward.forget(&mut history, 2);
+        assert_eq!(around(&history), of("", "c", "d"));
+        Direction::Forward.forget(&mut history, 1);
+        assert_eq!(around(&history), of("", "c", ""));
+    }
+}

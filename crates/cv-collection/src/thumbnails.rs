@@ -1,10 +1,11 @@
 //! Черга мініатюр, які треба показати.
 //!
-//! Мініатюри робляться у власних потоках, остання замовлена — першою: це те, що зараз на
-//! екрані, а не прокручене раніше. Хто не дочекався, той просто забуває про замовлення
-//! ([`Request`]), і коли мініатюра більше нікому не потрібна, вона не робиться.
+//! Мініатюри робляться у власних потоках, і першою — та, що найближче до середини екрана: список
+//! готує плитки з великим запасом, тож порядок замовлень нічого не каже про те, що видно. Хто не
+//! дочекався, той просто забуває про замовлення ([`Request`]), і коли мініатюра більше нікому не
+//! потрібна, вона не робиться.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::io;
 use std::num::NonZero;
@@ -105,17 +106,20 @@ struct Shared<S: Source> {
 }
 
 struct State<T> {
-    /// Файли, останній замовлений — у кінці. Замовлений знову лишається й нижче, де його вже
-    /// пропустять.
-    order: Vec<String>,
     /// Замовлене, доки не зроблене.
     orders: HashMap<String, Order<T>>,
+    /// Ніким уже не чекане й не розпочате.
+    forgotten: HashSet<String>,
+    /// Номер у списку того, що посередині екрана.
+    centre: u32,
     is_stopped: bool,
     running: usize,
 }
 
 struct Order<T> {
     waiting: Vec<oneshot::Sender<Option<T>>>,
+    /// Номер у списку, де файл показують.
+    position: u32,
     is_started: bool,
 }
 
@@ -129,8 +133,9 @@ impl<S: Source> Queue<S> {
         let queue = Self(Arc::new(Shared {
             source,
             state: Mutex::new(State {
-                order: Vec::new(),
                 orders: HashMap::new(),
+                forgotten: HashSet::new(),
+                centre: 0,
                 is_stopped: false,
                 running: 0,
             }),
@@ -145,25 +150,26 @@ impl<S: Source> Queue<S> {
         Ok(queue)
     }
 
-    /// Замовляє мініатюру файла. Поки вона робиться, усі, хто її просив, дістануть ту саму, а
-    /// готова не запам'ятовується: файл міг змінитися.
-    pub fn request(&self, path: &str) -> Request<S::Thumbnail> {
+    /// Замовляє мініатюру файла, який стоїть у списку під номером `position`. Поки вона робиться,
+    /// усі, хто її просив, дістануть ту саму, а готова не запам'ятовується: файл міг змінитися.
+    pub fn request(&self, path: &str, position: u32) -> Request<S::Thumbnail> {
         let (sender, receiver) = oneshot::channel();
         let mut state = lock(&self.0.state);
+        state.forgotten.remove(path);
         let order = state
             .orders
             .entry(path.to_owned())
-            .or_insert_with(|| Order {
-                waiting: Vec::new(),
-                is_started: false,
-            });
+            .or_insert_with(|| Order::new(position));
         order.waiting.push(sender);
-        if !order.is_started {
-            state.order.push(path.to_owned());
-            drop(state);
-            self.0.changed.notify_one();
-        }
+        order.position = position;
+        drop(state);
+        self.0.changed.notify_one();
         Request(receiver)
+    }
+
+    /// Каже, який номер списку тепер посередині екрана.
+    pub fn look_at(&self, centre: u32) {
+        lock(&self.0.state).centre = centre;
     }
 }
 
@@ -173,8 +179,8 @@ impl<S: Source> Drop for Queue<S> {
     fn drop(&mut self) {
         let mut state = lock(&self.0.state);
         state.is_stopped = true;
-        state.order.clear();
         state.orders.clear();
+        state.forgotten.clear();
         self.0.changed.notify_all();
         let stopped = self
             .0
@@ -211,23 +217,17 @@ impl<S: Source> Shared<S> {
         }
     }
 
-    /// Файл, який замовили останнім; чекає, доки такий буде. `None` — чергу зупинено.
+    /// Файл, мініатюру якого робити далі; чекає, доки такий буде. `None` — чергу зупинено.
     fn next(&self) -> Option<String> {
         let mut state = lock(&self.state);
         while !state.is_stopped {
-            let Some(path) = state.order.pop() else {
-                state = self
-                    .changed
-                    .wait(state)
-                    .unwrap_or_else(PoisonError::into_inner);
-                continue;
-            };
-            if let Some(order) = state.orders.get_mut(&path)
-                && !order.is_started
-            {
-                order.is_started = true;
+            if let Some(path) = state.start_nearest() {
                 return Some(path);
             }
+            state = self
+                .changed
+                .wait(state)
+                .unwrap_or_else(PoisonError::into_inner);
         }
         None
     }
@@ -256,9 +256,48 @@ impl<S: Source> Shared<S> {
 }
 
 impl<T> State<T> {
+    /// Береться за найближче до середини екрана з того, чого чекають, а коли не чекають нічого —
+    /// із забутого.
+    fn start_nearest(&mut self) -> Option<String> {
+        // Забуте відкладається, щоб не переглядати його щоразу: під час прокрутки його тисячі.
+        let forgotten = self
+            .orders
+            .extract_if(|_, order| !order.is_started && !order.is_awaited());
+        self.forgotten.extend(forgotten.map(|(path, _)| path));
+
+        let centre = self.centre;
+        let nearest = self
+            .orders
+            .iter_mut()
+            .filter(|(_, order)| !order.is_started)
+            .min_by_key(|(_, order)| order.position.abs_diff(centre));
+        if let Some((path, order)) = nearest {
+            order.is_started = true;
+            return Some(path.clone());
+        }
+        let path = self.forgotten.iter().next()?.clone();
+        self.forgotten.remove(&path);
+        let mut order = Order::new(centre);
+        order.is_started = true;
+        self.orders.insert(path.clone(), order);
+        Some(path)
+    }
+
     fn is_awaited(&self, path: &str) -> bool {
-        self.orders
-            .get(path)
-            .is_some_and(|order| order.waiting.iter().any(|sender| !sender.is_canceled()))
+        self.orders.get(path).is_some_and(Order::is_awaited)
+    }
+}
+
+impl<T> Order<T> {
+    fn new(position: u32) -> Self {
+        Self {
+            waiting: Vec::new(),
+            position,
+            is_started: false,
+        }
+    }
+
+    fn is_awaited(&self) -> bool {
+        self.waiting.iter().any(|sender| !sender.is_canceled())
     }
 }

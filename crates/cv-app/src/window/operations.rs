@@ -1,0 +1,447 @@
+//! Файлові операції: створення, перейменування, видалення, архіви, запуск.
+
+use std::cell::Cell;
+use std::collections::HashSet;
+use std::path::Path;
+use std::sync::Arc;
+
+use cv_core::fs::LocalEntryLookup;
+use cv_core::name::check::check_new_entry_name;
+use cv_core::name::generate::{self, available_name, available_names};
+use cv_core::name::tags::split_name;
+use cv_core::path;
+use cv_desktop::programs;
+use cv_fileops::archive;
+use cv_fileops::error::Error;
+use cv_fileops::operation::FileOperation;
+use gtk::prelude::*;
+use gtk::{gio, glib};
+
+use super::{FAILED_UNEXPECTEDLY, MainWindow};
+use crate::dialogs::{self, InputRequest};
+use crate::files::Entry;
+
+/// Назва архіву з кількох файлів.
+const ARCHIVE_NAME: &str = "Archive";
+
+fn paths(entries: &[Entry]) -> Vec<String> {
+    entries.iter().map(Entry::path).collect()
+}
+
+impl MainWindow {
+    fn selected(&self) -> Vec<Entry> {
+        self.shown_files().selected_entries()
+    }
+
+    /// Файл, про який питають, коли виділено кілька: той, що з клавіатурою, інакше останній.
+    pub(super) fn main_selected(&self) -> Option<Entry> {
+        let position = self.layout().files.main_selected(gtk::Bitset::maximum)?;
+        self.shown_files().entry(position)
+    }
+
+    /// Шлях файла, про який питають, а без нього — самої теки.
+    pub(super) fn main_path(&self) -> String {
+        self.main_selected()
+            .map_or_else(|| self.directory(), |entry| entry.path())
+    }
+
+    /// Відкриває виділене: теку — тут, файли — у їхніх програмах. Кілька відкриваються лише
+    /// тоді, коли серед них немає тек.
+    pub(super) async fn open_selected(&self) {
+        let entries = self.selected();
+        match entries.as_slice() {
+            [entry] if entry.is_directory() => {
+                self.open_directory(&entry.path()).await;
+            }
+            entries if entries.iter().any(Entry::is_directory) => {}
+            entries => {
+                for entry in entries {
+                    self.open_file(&entry.path()).await;
+                }
+            }
+        }
+    }
+
+    /// Програму запускає, решту відкриває в тому, чим її заведено відкривати.
+    pub(super) async fn open_file(&self, file: &str) {
+        let path = Path::new(file).to_owned();
+        if programs::is_program(&path) {
+            if let Err(error) = programs::run(&path) {
+                self.show_error(&error.to_string()).await;
+            }
+            return;
+        }
+        let launcher = gtk::FileLauncher::new(Some(&gio::File::for_path(path)));
+        if let Err(error) = launcher.launch_future(Some(self)).await
+            && !error.matches(gtk::DialogError::Dismissed)
+        {
+            let text = format!("Could not open \"{}\": {error}", path::file_name(file));
+            self.show_error(&text).await;
+        }
+    }
+
+    pub(super) async fn open_in_editor(&self) {
+        let (editor, arguments) = {
+            let settings = self.settings();
+            (
+                settings.notepad_app.clone(),
+                settings.notepad_app_args.clone(),
+            )
+        };
+        for entry in self.selected() {
+            if entry.is_directory() {
+                continue;
+            }
+            if let Err(error) = programs::open_in_editor(&editor, &arguments, &entry.path()) {
+                self.show_error(&error.to_string()).await;
+                return;
+            }
+        }
+    }
+
+    pub(super) async fn open_terminal(&self) {
+        let opened = {
+            let settings = self.settings();
+            programs::open_terminal(
+                &settings.terminal,
+                &settings.terminal_args,
+                &self.directory(),
+            )
+        };
+        if let Err(error) = opened {
+            self.show_error(&error.to_string()).await;
+        }
+    }
+
+    /// Ctrl+P у результатах: тека, де лежить знайдене.
+    pub(super) async fn open_selected_location(&self) {
+        if let [entry] = self.selected().as_slice() {
+            self.show_in_folder(&entry.path()).await;
+        }
+    }
+
+    /// Питає назву (вільна вже вписана) і лише тоді створює файл чи теку.
+    pub(super) async fn create_entry(&self, is_directory: bool) {
+        let directory = self.directory();
+        let name = {
+            let settings = self.settings();
+            let name = if is_directory {
+                &settings.new_directory_name
+            } else {
+                &settings.new_file_name
+            };
+            available_name(&LocalEntryLookup, Path::new(&directory), name, is_directory)
+        };
+        let extension = split_name(&name, is_directory).extension;
+        let selected = name.chars().count() - extension.chars().count();
+        let (title, label) = if is_directory {
+            ("New folder", "Folder name")
+        } else {
+            ("New file", "File name")
+        };
+        let request = InputRequest {
+            title,
+            label,
+            text: &name,
+            selected: Some(selected),
+            confirm: "Create",
+            check: Some(Arc::new({
+                let directory = directory.clone();
+                move |name: &str| {
+                    let directory = Path::new(&directory);
+                    check_new_entry_name(&LocalEntryLookup, directory, name, is_directory)
+                }
+            })),
+        };
+        let Some(name) = dialogs::input(self.upcast_ref(), request).await else {
+            return;
+        };
+        let path = path::combine(&directory, name.trim());
+        let title = if is_directory {
+            "Creating a new directory"
+        } else {
+            "Creating a new file"
+        };
+        let operation = move || {
+            let name = name.trim();
+            if is_directory {
+                FileOperation::create_directory(&directory, name)
+            } else {
+                FileOperation::create_file(&directory, name)
+            }
+        };
+        if self.perform(title, operation).await {
+            self.select_path(&path);
+        }
+    }
+
+    /// Показує під списком поле з новою назвою виділеного.
+    pub(super) fn ask_new_name(&self) {
+        let Some(entry) = self.main_selected() else {
+            return;
+        };
+        let layout = self.layout();
+        let input = layout.new_name.input();
+        let stem = split_name(entry.name(), entry.is_directory()).stem;
+        layout.rename_bar.set_visible(true);
+        input.grab_focus();
+        let stem_length = i32::try_from(stem.chars().count()).unwrap_or(-1);
+        // Кілька файлів дістають спільну назву, і розширення в кожного лишається своє.
+        if self.shown_files().selected_count() == 1 {
+            input.set_text(entry.name());
+            input.select_region(0, stem_length);
+        } else {
+            input.set_text(stem);
+            input.select_region(0, -1);
+        }
+    }
+
+    pub(super) fn hide_new_name(&self) {
+        self.layout().rename_bar.set_visible(false);
+    }
+
+    /// Перейменовує виділене: один файл — так, як написано, кілька — за цим зразком.
+    pub(super) async fn rename_selected(&self, name: &str) {
+        let name = name.trim();
+        match self.selected().as_slice() {
+            [] => {}
+            [entry] if entry.name() == name => {}
+            [entry] => {
+                let title = format!("Renaming {}", entry.name());
+                let names = vec![(entry.path(), name.to_owned())];
+                self.rename(&title, names).await;
+            }
+            entries => {
+                let directories = entries.iter().filter(|entry| entry.is_directory()).count();
+                if directories != 0 && directories != entries.len() {
+                    self.show_error("Selected entries are not of the same type.")
+                        .await;
+                    return;
+                }
+                let (selected, name) = (entries.to_vec(), name.to_owned());
+                let names = gio::spawn_blocking(move || {
+                    let items: Vec<_> = selected
+                        .iter()
+                        .map(|entry| generate::Entry {
+                            directory: Path::new(entry.directory()),
+                            name: entry.name(),
+                            is_directory: entry.is_directory(),
+                        })
+                        .collect();
+                    available_names(&LocalEntryLookup, &items, &name)
+                })
+                .await;
+                match names {
+                    Ok(Ok(names)) => {
+                        let names = paths(entries).into_iter().zip(names).collect();
+                        self.rename("Renaming multiple files", names).await;
+                    }
+                    Ok(Err(error)) => self.show_error(&error.to_string()).await,
+                    Err(_) => self.show_error(FAILED_UNEXPECTEDLY).await,
+                }
+            }
+        }
+    }
+
+    /// Дає файлам нові назви й лишає їх виділеними, у теці чи серед знайденого.
+    pub(super) async fn rename(&self, title: &str, names: Vec<(String, String)>) -> bool {
+        let renamed: HashSet<String> = names.iter().map(|(_, name)| name.clone()).collect();
+        let directory = self.directory();
+        let is_done = self
+            .perform(title, move || FileOperation::rename(names))
+            .await;
+        if is_done && !self.is_searching() && self.directory() == directory {
+            let files = self.shown_files();
+            files.select_where(|entry| renamed.contains(entry.name()));
+            let selected = files.selected_positions();
+            if !selected.is_empty() {
+                self.layout().files.reveal(selected.minimum(), true);
+            }
+        }
+        is_done
+    }
+
+    /// Після згоди видаляє виділене: назавжди чи в кошик.
+    pub(super) async fn delete_selected(&self, is_permanent: bool) {
+        let entries = self.selected();
+        let subject = match entries.as_slice() {
+            [] => return,
+            [entry] => format!("\"{}\"", entry.name()),
+            entries => format!("{} items", entries.len()),
+        };
+        let (title, question, progress) = if is_permanent {
+            (
+                "Delete",
+                format!("Are you sure you want to permanently delete {subject}?"),
+                "Deleting files",
+            )
+        } else {
+            (
+                "Move to trash",
+                format!("Are you sure you want to move {subject} to the trash?"),
+                "Moving to trash",
+            )
+        };
+        if dialogs::confirm(self.upcast_ref(), title, &question).await {
+            self.perform(progress, move || {
+                let paths = paths(&entries);
+                Ok(if is_permanent {
+                    FileOperation::delete(paths)
+                } else {
+                    FileOperation::trash(paths)
+                })
+            })
+            .await;
+        }
+    }
+
+    pub(super) async fn create_shortcut(&self) {
+        if let Some(entry) = self.main_selected() {
+            self.perform("Creating shortcut", move || {
+                Ok(FileOperation::shortcut(entry.path()))
+            })
+            .await;
+        }
+    }
+
+    pub(super) async fn archive(&self) {
+        let (entries, directory) = (self.selected(), self.directory());
+        let name = match entries.as_slice() {
+            [] => return,
+            [entry] if entry.is_directory() => entry.name().to_owned(),
+            [entry] => entry
+                .name()
+                .strip_suffix(path::extension(entry.name()))
+                .unwrap_or(entry.name())
+                .to_owned(),
+            _ => ARCHIVE_NAME.to_owned(),
+        };
+        self.change_files("Archiving files", move |job| {
+            let packed = job.with_context(|context| {
+                archive::pack(&paths(&entries), &directory, &name, context)
+            });
+            packed.err().into_iter().collect()
+        })
+        .await;
+    }
+
+    pub(super) async fn extract(&self) {
+        let (entries, directory) = (self.selected(), self.directory());
+        if let Some(entry) = entries
+            .iter()
+            .find(|entry| entry.is_directory() || !archive::is_archive(&entry.path()))
+        {
+            let text = format!("Entry \"{}\" is not an archive.", entry.name());
+            self.show_error(&text).await;
+            return;
+        }
+        self.change_files("Extracting archive", move |job| {
+            let unpacked = entries.iter().map(|entry| {
+                job.with_context(|context| archive::unpack(&entry.path(), &directory, context))
+            });
+            unpacked.filter_map(Result::err).collect()
+        })
+        .await;
+    }
+
+    pub(super) async fn undo(&self) {
+        let errors = self
+            .run("Undoing operation", |job| {
+                job.with_context(|context| job.history().undo(context))
+            })
+            .await;
+        self.finish_undo(errors.flatten()).await;
+    }
+
+    pub(super) async fn redo(&self) {
+        let errors = self
+            .run("Redoing operation", |job| {
+                job.with_context(|context| job.history().redo(context))
+            })
+            .await;
+        self.finish_undo(errors.flatten()).await;
+    }
+
+    async fn finish_undo(&self, errors: Option<Vec<Error>>) {
+        let Some(errors) = errors else {
+            return;
+        };
+        self.reload_now().await;
+        if self.settings().show_undo_redo_error_dialogs {
+            self.show_errors(&errors).await;
+        }
+    }
+
+    /// Властивості всього виділеного одним вікном.
+    pub(super) fn show_properties(&self) {
+        let (entries, limit) = (self.selected(), self.size_unit_limit());
+        dialogs::properties::show(self.upcast_ref(), &entries, self.pictures(), limit);
+    }
+
+    pub(super) async fn edit_settings(&self) {
+        let current = self.settings().clone();
+        if let Some(changed) = dialogs::settings::edit(self.upcast_ref(), &current).await {
+            self.set_settings(changed);
+        }
+    }
+
+    /// Поле нової назви: Enter перейменовує, Escape й перехід деінде — ні.
+    pub(super) fn connect_new_name(&self) {
+        let input = self.layout().new_name.input();
+        input.connect_activate(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |input| {
+                let name = input.text();
+                window.layout().files.grab_focus();
+                window.hide_new_name();
+                window.spawn(async move |window| window.rename_selected(&name).await);
+            }
+        ));
+        self.connect_escape(input, |window| {
+            window.layout().files.grab_focus();
+            window.hide_new_name();
+        });
+        self.connect_leave(input, Self::hide_new_name);
+    }
+
+    /// Клавіатура пішла з поля до іншого віджета вікна. Меню самого поля й чуже вікно — це ще не
+    /// «пішла»: туди ходять по текст, який сюди вставлять.
+    pub(super) fn connect_leave(&self, input: &gtk::Text, leave: fn(&Self)) {
+        let was_inside = Cell::new(false);
+        self.connect_focus_widget_notify(glib::clone!(
+            #[weak]
+            input,
+            move |window| {
+                // Без фокуса вікно лишається на мить, доки він переходить.
+                if gtk::prelude::GtkWindowExt::focus(window).is_none() {
+                    return;
+                }
+                let is_inside = window.is_focus_in(&input);
+                if was_inside.replace(is_inside) && !is_inside {
+                    leave(window);
+                }
+            }
+        ));
+    }
+
+    /// Escape у полі вводу.
+    pub(super) fn connect_escape(&self, input: &gtk::Text, leave: fn(&Self)) {
+        let keys = gtk::EventControllerKey::new();
+        keys.connect_key_pressed(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, key, _, _| {
+                if key == gtk::gdk::Key::Escape {
+                    leave(&window);
+                    glib::Propagation::Stop
+                } else {
+                    glib::Propagation::Proceed
+                }
+            }
+        ));
+        input.add_controller(keys);
+    }
+}

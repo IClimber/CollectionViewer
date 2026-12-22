@@ -5,14 +5,18 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use cv_app::dialogs::{self, InputRequest, SHOW_DELAY};
-use cv_app::widgets::label;
+use cv_app::widgets::{Choice, label};
 use cv_core::cancel::Cancel;
 use cv_core::name::check::InputCheck;
 use cv_core::progress::Progress;
+use cv_core::settings::{DisplayMode, Settings, SortBy};
+use cv_fileops::transfer::Conflict;
 use gtk::glib;
 use gtk::prelude::*;
 
-use crate::screen::{Screen, button, find, key, pause, settle, wait_until, with_class};
+use crate::screen::{
+    Screen, button, descendants, dialog_of, find, key, pause, settle, wait_until, with_class,
+};
 
 /// Відкритий діалог і те, що він відповів.
 struct Asked<T> {
@@ -50,12 +54,7 @@ impl<T: 'static> Asked<T> {
     }
 
     fn find_dialog(&self) -> Option<gtk::Window> {
-        gtk::Window::list_toplevels()
-            .into_iter()
-            .filter_map(|widget| widget.downcast::<gtk::Window>().ok())
-            .find(|window| {
-                window.transient_for().as_ref() == Some(&self.owner) && window.is_mapped()
-            })
+        dialog_of(&self.owner)
     }
 
     fn answered(&self) -> T {
@@ -357,4 +356,102 @@ fn nothing_is_asked_after_the_owner_is_closed() {
     asked.owner.destroy();
 
     assert!(!asked.answered());
+}
+
+fn some_settings() -> Settings {
+    Settings {
+        display_mode: DisplayMode::IconView,
+        sorting_mode: SortBy::Type,
+        file_size_unit_limit: 1000,
+        quick_access: vec!["/pinned".to_owned()],
+        ..Settings::defaults(&cv_desktop::programs::platform_defaults())
+    }
+}
+
+fn settings_window(settings: &Settings) -> Asked<Option<Settings>> {
+    let settings = settings.clone();
+    Asked::ask(|owner| async move { dialogs::settings::edit(&owner, &settings).await })
+}
+
+#[gtk::test]
+fn saving_untouched_settings_changes_nothing() {
+    let settings = some_settings();
+    let asked = settings_window(&settings);
+    asked.dialog();
+    asked.screen.press(key::ENTER);
+    assert_eq!(asked.answered(), Some(settings));
+
+    let asked = settings_window(&some_settings());
+    asked.dialog();
+    asked.screen.press(key::ESCAPE);
+    assert_eq!(asked.answered(), None);
+}
+
+#[gtk::test]
+fn chosen_settings_are_the_answer() {
+    let settings = some_settings();
+    let asked = settings_window(&settings);
+    let dialog = asked.dialog();
+    // Перше поле вікна — назва нового зображення; заборонене в назвах не пишеться.
+    find::<gtk::Text>(&dialog).grab_focus();
+    asked.screen.press_with(&[key::CTRL], u32::from('a'));
+    asked.screen.type_text("a/b");
+    let mode: Choice = find(&dialog);
+    assert_eq!(mode.selected(), 1);
+    asked.screen.click(&mode.first_child().unwrap());
+    let limit: gtk::SpinButton = find(&dialog);
+    let minus = with_class(&limit, "down");
+    let plus = with_class(&limit, "up");
+    asked.screen.click(&plus);
+    asked.screen.click(&plus);
+    asked.screen.click(&minus);
+    asked.screen.click(&button(&dialog, "Save"));
+    let expected = Settings {
+        new_image_name: "ab".to_owned(),
+        display_mode: DisplayMode::ListView,
+        file_size_unit_limit: 1001,
+        ..settings
+    };
+    assert_eq!(asked.answered(), Some(expected));
+}
+
+#[gtk::test]
+fn reset_settings_are_shown_and_saved_only_by_the_button() {
+    let settings = some_settings();
+    let asked = settings_window(&settings);
+    let dialog = asked.dialog();
+    asked.screen.click(&button(&dialog, "Reset to defaults"));
+    assert_eq!(find::<Choice>(&dialog).selected(), 0);
+    asked.screen.click(&button(&dialog, "Save"));
+    let expected = Settings {
+        // Цього у вікні немає.
+        quick_access: settings.quick_access,
+        ..Settings::defaults(&cv_desktop::programs::platform_defaults())
+    };
+    assert_eq!(asked.answered(), Some(expected));
+}
+
+#[gtk::test]
+fn every_button_of_the_conflict_dialog_has_its_answer() {
+    for (text, expected) in [
+        ("Cancel", None),
+        ("Skip", Some(Conflict::Skip)),
+        ("Keep both", Some(Conflict::KeepBoth)),
+        ("Replace", Some(Conflict::Replace)),
+    ] {
+        let asked = Asked::ask(|owner| async move {
+            let names: Vec<_> = (1..=7).map(|index| format!("{index}.jpg")).collect();
+            dialogs::conflict(&owner, "Trips", &names).await
+        });
+        let dialog = asked.dialog();
+        let texts: Vec<_> = descendants(dialog.upcast_ref())
+            .into_iter()
+            .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+            .map(|label| label.text().to_string())
+            .collect();
+        assert!(texts.contains(&"5.jpg".to_owned()) && !texts.contains(&"6.jpg".to_owned()));
+        assert!(texts.contains(&"…and 2 more".to_owned()), "{texts:?}");
+        asked.screen.click(&button(&dialog, text));
+        assert_eq!(asked.answered(), expected);
+    }
 }

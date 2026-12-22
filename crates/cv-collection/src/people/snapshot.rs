@@ -141,18 +141,17 @@ impl Snapshot {
 
     /// Чого тут немає, те пропускається.
     pub(super) fn changes(&self, moved: &Moved) -> Changes {
-        let persons = |ids: &[i64]| {
-            ids.iter()
-                .filter_map(|&id| find(&self.persons, id))
-                .collect()
-        };
         Changes {
             faces: moved
                 .faces
                 .iter()
                 .filter_map(|&id| find(&self.ids, id))
                 .collect(),
-            weakened: persons(&moved.weakened),
+            weakened: moved
+                .weakened
+                .iter()
+                .filter_map(|&id| find(&self.persons, id))
+                .collect(),
             ..Changes::default()
         }
     }

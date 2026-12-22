@@ -41,12 +41,10 @@ impl GroupingSettings {
 
     pub(super) fn read(connection: &Connection) -> Result<Self> {
         let default = Self::default();
-        let number = |key| -> Result<Option<u8>> {
-            Ok(read(connection, key)?.and_then(|value| value.parse().ok()))
-        };
         Ok(Self {
-            strictness: number(STRICTNESS_KEY)?.unwrap_or(default.strictness),
-            min_group_size: number(MIN_GROUP_SIZE_KEY)?.unwrap_or(default.min_group_size),
+            strictness: read_number(connection, STRICTNESS_KEY)?.unwrap_or(default.strictness),
+            min_group_size: read_number(connection, MIN_GROUP_SIZE_KEY)?
+                .unwrap_or(default.min_group_size),
         })
     }
 
@@ -83,6 +81,10 @@ impl GroupingSettings {
     fn stamp(self) -> String {
         format!("{}/{}", self.strictness, self.min_group_size)
     }
+}
+
+fn read_number(connection: &Connection, key: &str) -> Result<Option<u8>> {
+    Ok(read(connection, key)?.and_then(|value| value.parse().ok()))
 }
 
 /// Від якої схожості двоє облич можуть бути однією людиною.

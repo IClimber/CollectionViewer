@@ -81,6 +81,7 @@ fn child() {
         trash: &FakeTrash::new(),
         cancel: &Cancel::new(),
         report: &report,
+        gone: &|_, _| (),
         size_unit_limit: 4096,
     };
     let mut operation = operation(&scenario, &root, &other);

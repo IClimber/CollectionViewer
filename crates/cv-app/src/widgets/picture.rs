@@ -259,7 +259,8 @@ impl Picture {
         Self::new(SIZE_ICON)
     }
 
-    fn new(size: i32) -> Self {
+    /// Порожнє місце під зображення з такою стороною.
+    pub(crate) fn new(size: i32) -> Self {
         let picture: Self = glib::Object::builder()
             .property("halign", gtk::Align::Center)
             .property("valign", gtk::Align::Center)
@@ -275,6 +276,12 @@ impl Picture {
         avatar.add_css_class("avatar");
         avatar.set_overflow(gtk::Overflow::Hidden);
         avatar
+    }
+
+    /// Зображення, яке показано.
+    #[must_use]
+    pub fn paintable(&self) -> Option<gdk::Paintable> {
+        self.imp().paintable.borrow().clone()
     }
 
     /// Показує інше зображення; `None` — жодного.

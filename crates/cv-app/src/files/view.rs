@@ -1,0 +1,794 @@
+//! Список файлів на екрані: рядками або плитками, з виділенням мишею й клавіатурою.
+//!
+//! Рядки є лише для того, що видно (і трохи навколо), і лише для них читається те, чого не
+//! видно з назви: розмір, дата, значок і мініатюра.
+
+use std::borrow::Cow;
+use std::cell::Cell;
+use std::rc::Rc;
+
+use cv_core::settings::{DisplayMode, SortBy};
+use gtk::prelude::*;
+use gtk::subclass::prelude::*;
+use gtk::{gdk, glib};
+
+use super::model::FileModel;
+use super::pictures::Pictures;
+use super::{Entry, FileItem, file_list};
+use crate::tokens::{SIZE_ICON, SIZE_THUMB};
+use crate::widgets::entry::{FileRow, FileTile, set_hidden_item};
+use crate::widgets::{Picture, point, spot};
+
+/// Сторона значка на плитці.
+const TILE_ICON: i32 = 128;
+
+/// Що з налаштувань видно в рядках.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Look {
+    /// Чи показувати в назві теги.
+    pub with_tags: bool,
+    /// До скількох одиниць розміру лишатися в них.
+    pub size_unit_limit: u64,
+}
+
+impl Look {
+    /// Назва так, як її видно.
+    pub(super) fn name(self, entry: &Entry) -> Cow<'_, str> {
+        if self.with_tags {
+            entry.name().into()
+        } else {
+            entry.name_without_tags().into()
+        }
+    }
+}
+
+mod imp {
+    use std::cell::{Cell, OnceCell, RefCell};
+    use std::collections::HashMap;
+    use std::rc::Rc;
+    use std::sync::OnceLock;
+
+    use gtk::glib::subclass::Signal;
+    use gtk::prelude::*;
+    use gtk::subclass::prelude::*;
+    use gtk::{gdk, glib};
+
+    use super::{DisplayMode, Look, Pictures};
+    use crate::files::FileModel;
+    use crate::files::tiles::TileArea;
+    use crate::files::type_ahead::Typed;
+    use crate::widgets::{entry::FileHeader, floating_hint, message, stack};
+
+    /// Показаний рядок і те, що для нього ще вантажиться.
+    #[derive(Debug)]
+    pub(super) struct Shown {
+        pub(super) item: gtk::ListItem,
+        pub(super) loading: glib::JoinHandle<()>,
+    }
+
+    #[derive(Debug)]
+    pub struct FileView {
+        pub(super) header: FileHeader,
+        pub(super) message: gtk::Label,
+        pub(super) scroller: gtk::ScrolledWindow,
+        pub(in crate::files) hint: gtk::Label,
+        pub(super) list: gtk::ListView,
+        pub(super) grid: gtk::GridView,
+        tiles: TileArea,
+        pub(super) mode: Cell<DisplayMode>,
+        pub(in crate::files) look: Cell<Look>,
+        pub(super) pictures: OnceCell<Rc<Pictures>>,
+        /// Показане зараз, за віджетом усередині рядка.
+        pub(super) shown: RefCell<HashMap<gtk::Widget, Shown>>,
+        /// Виділення, яке натискання відклало до відпускання: рядок і чи з Ctrl.
+        pub(super) deferred: Cell<Option<(u32, bool)>>,
+        /// Останнє натискання: файл із кнопкою й час.
+        pub(super) last_press: Cell<Option<((u32, u32), u32)>>,
+        pub(super) click: gtk::GestureClick,
+        pub(super) drag: gtk::DragSource,
+        /// Кнопка, якою взялися за файли: коли перетягування почалося, GTK її вже не каже.
+        pub(super) pressed_with: Cell<u32>,
+        /// Кнопка, якою зараз тягнуть файли звідси.
+        pub(super) dragged_with: Cell<Option<u32>>,
+        pub(in crate::files) typed: Typed,
+    }
+
+    impl Default for FileView {
+        fn default() -> Self {
+            let list = gtk::ListView::builder().css_classes(["files"]).build();
+            let grid = gtk::GridView::builder()
+                .css_classes(["files", "tiles"])
+                .build();
+            for widget in [list.upcast_ref::<gtk::Widget>(), grid.upcast_ref()] {
+                widget.set_vexpand(true);
+            }
+            Self {
+                header: FileHeader::default(),
+                message: message("", &["info", "muted"]),
+                scroller: gtk::ScrolledWindow::builder()
+                    .hscrollbar_policy(gtk::PolicyType::Never)
+                    .vexpand(true)
+                    .build(),
+                hint: floating_hint(""),
+                tiles: TileArea::new(&grid),
+                list,
+                grid,
+                mode: Cell::new(DisplayMode::ListView),
+                look: Cell::new(Look {
+                    with_tags: true,
+                    size_unit_limit: 4096,
+                }),
+                pictures: OnceCell::new(),
+                shown: RefCell::default(),
+                deferred: Cell::new(None),
+                last_press: Cell::new(None),
+                click: gtk::GestureClick::builder()
+                    .button(0)
+                    .propagation_phase(gtk::PropagationPhase::Capture)
+                    .build(),
+                drag: gtk::DragSource::new(),
+                pressed_with: Cell::new(0),
+                dragged_with: Cell::new(None),
+                typed: Typed::default(),
+            }
+        }
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for FileView {
+        const NAME: &'static str = "CvFileView";
+        type Type = super::FileView;
+        type ParentType = gtk::Box;
+    }
+
+    impl ObjectImpl for FileView {
+        fn signals() -> &'static [Signal] {
+            static SIGNALS: OnceLock<Vec<Signal>> = OnceLock::new();
+            SIGNALS.get_or_init(|| {
+                vec![
+                    Signal::builder("open-entry").build(),
+                    Signal::builder("show-menu")
+                        .param_types([gdk::Rectangle::static_type()])
+                        .build(),
+                ]
+            })
+        }
+
+        fn constructed(&self) {
+            self.parent_constructed();
+            let view = self.obj();
+            view.set_orientation(gtk::Orientation::Vertical);
+
+            self.message.set_visible(false);
+            self.hint.set_visible(false);
+            self.hint.add_css_class("type-ahead");
+            let overlay = gtk::Overlay::builder().child(&self.scroller).build();
+            overlay.add_overlay(&self.hint);
+            let header = stack(gtk::Orientation::Vertical, &["file-header-place"]);
+            header.append(self.header.widget());
+            view.append(&header);
+            view.append(&self.message);
+            view.append(&overlay);
+
+            self.list
+                .set_factory(Some(&view.factory(DisplayMode::ListView)));
+            self.grid
+                .set_factory(Some(&view.factory(DisplayMode::IconView)));
+            view.connect_pointer();
+            view.connect_drag();
+            view.watch_scrolling();
+            self.show_list(None);
+        }
+
+        fn dispose(&self) {
+            for (_, shown) in self.shown.take() {
+                shown.loading.abort();
+            }
+        }
+    }
+
+    impl WidgetImpl for FileView {
+        fn grab_focus(&self) -> bool {
+            self.obj().list().grab_focus()
+        }
+    }
+    impl BoxImpl for FileView {}
+
+    impl FileView {
+        /// Показує список поточного вигляду. Інший від'єднано від моделі: інакше він тримав би
+        /// власні рядки.
+        pub(super) fn show_list(&self, model: Option<&FileModel>) {
+            self.list.set_model(None::<&gtk::NoSelection>);
+            self.grid.set_model(None::<&gtk::NoSelection>);
+            let is_list = self.mode.get() == DisplayMode::ListView;
+            let child: &gtk::Widget = if is_list {
+                self.list.upcast_ref()
+            } else {
+                self.tiles.upcast_ref()
+            };
+            if self.scroller.child().as_ref() != Some(child) {
+                self.scroller.set_child(Some(child));
+            }
+            if is_list {
+                self.list.set_model(model);
+            } else {
+                self.grid.set_model(model);
+            }
+            if let Some(place) = self.header.widget().parent() {
+                place.set_visible(is_list);
+            }
+        }
+    }
+}
+
+glib::wrapper! {
+    /// Список файлів із заголовками стовпців, повідомленням і набраними літерами поверх.
+    ///
+    /// Сигнали: `open-entry` — двічі клацнули по файлу; `show-menu` — попросили контекстне меню
+    /// біля цього місця (файл під ним уже виділено).
+    pub struct FileView(ObjectSubclass<imp::FileView>)
+        @extends gtk::Box, gtk::Widget,
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget, gtk::Orientable;
+}
+
+impl FileView {
+    /// Порожній список, що бере зображення з `pictures`.
+    #[must_use]
+    pub fn new(pictures: &Rc<Pictures>) -> Self {
+        let view: Self = glib::Object::new();
+        let _ = view.imp().pictures.set(Rc::clone(pictures));
+        view
+    }
+
+    /// Файли, які зараз показано.
+    #[must_use]
+    pub fn model(&self) -> Option<FileModel> {
+        let imp = self.imp();
+        match imp.mode.get() {
+            DisplayMode::ListView => imp.list.model(),
+            DisplayMode::IconView => imp.grid.model(),
+        }
+        .and_downcast()
+    }
+
+    /// Показує інші файли з їхнім виділенням.
+    pub fn set_model(&self, model: &FileModel) {
+        self.imp().show_list(Some(model));
+    }
+
+    /// Показує файли рядками чи плитками.
+    pub fn set_mode(&self, mode: DisplayMode) {
+        let model = self.model();
+        if self.imp().mode.replace(mode) != mode {
+            self.imp().show_list(model.as_ref());
+        }
+    }
+
+    /// Позначає стовпець, за яким упорядковано.
+    pub fn set_sorting(&self, sorted_by: SortBy, is_reversed: bool) {
+        self.imp().header.set_sorting(sorted_by, is_reversed);
+    }
+
+    /// Змінює те, що видно в рядках.
+    pub fn set_look(&self, look: Look) {
+        if self.imp().look.replace(look) != look {
+            self.refresh();
+        }
+    }
+
+    /// Наново заповнює показані рядки, з мініатюрами.
+    pub fn refresh(&self) {
+        let items: Vec<_> = {
+            let shown = self.imp().shown.borrow();
+            shown.values().map(|shown| shown.item.clone()).collect()
+        };
+        for item in items {
+            self.unbind(&item);
+            self.bind(&item);
+        }
+    }
+
+    /// Рядок із повідомленням над списком; порожній не показується.
+    pub fn show_message(&self, text: &str) {
+        crate::widgets::show_text(&self.imp().message, text);
+    }
+
+    /// Список, який зараз показано.
+    #[must_use]
+    pub fn list(&self) -> gtk::Widget {
+        let imp = self.imp();
+        match imp.mode.get() {
+            DisplayMode::ListView => imp.list.clone().upcast(),
+            DisplayMode::IconView => imp.grid.clone().upcast(),
+        }
+    }
+
+    /// Виділений рядок, у якого клавіатура, а якщо вона деінде — той, який `other` вибере серед
+    /// виділених.
+    pub(crate) fn main_selected(&self, other: fn(&gtk::Bitset) -> u32) -> Option<u32> {
+        let selected = self.model()?.selected_positions();
+        self.focused_position()
+            .filter(|position| selected.contains(*position))
+            .or_else(|| (!selected.is_empty()).then(|| other(&selected)))
+    }
+
+    /// Прокручує до рядка; `focus` дає йому клавіатуру.
+    pub fn reveal(&self, position: u32, focus: bool) {
+        let imp = self.imp();
+        let flags = if focus {
+            gtk::ListScrollFlags::FOCUS
+        } else {
+            gtk::ListScrollFlags::NONE
+        };
+        // GTK вважає номер за списком помилкою програми.
+        if self.model().is_none_or(|model| position >= model.n_items()) {
+            return;
+        }
+        match imp.mode.get() {
+            DisplayMode::ListView => imp.list.scroll_to(position, flags, None),
+            DisplayMode::IconView => imp.grid.scroll_to(position, flags, None),
+        }
+    }
+
+    /// Виділяє лише цей рядок, прокручує до нього й дає йому клавіатуру: далі стрілки рахують
+    /// від нього.
+    pub fn select_only(&self, position: u32) {
+        self.select_by_rules(position, false, false);
+        self.reveal(position, true);
+    }
+
+    /// Виділення за правилами GTK, із пам'яттю про рядок, від якого тягнеться проміжок.
+    fn select_by_rules(&self, position: u32, modify: bool, extend: bool) {
+        let arguments = (position, modify, extend).to_variant();
+        if let Err(error) = self
+            .list()
+            .activate_action("list.select-item", Some(&arguments))
+        {
+            log::warn!("Failed to select an item: {error}");
+        }
+    }
+
+    /// Рядок, у якого зараз клавіатура.
+    #[must_use]
+    pub fn focused_position(&self) -> Option<u32> {
+        let focus = self.root()?.focus()?;
+        let cell = focus.first_child().unwrap_or(focus);
+        self.position_of_cell(&cell)
+    }
+
+    /// Віджет файла під цією точкою списку.
+    fn cell_at(&self, x: f64, y: f64) -> Option<gtk::Widget> {
+        let picked = self.list().pick(x, y, gtk::PickFlags::DEFAULT)?;
+        let shown = self.imp().shown.borrow();
+        std::iter::successors(Some(picked), gtk::Widget::parent)
+            .find(|widget| shown.contains_key(widget))
+    }
+
+    fn position_of_cell(&self, cell: &gtk::Widget) -> Option<u32> {
+        let shown = self.imp().shown.borrow();
+        let position = shown.get(cell)?.item.position();
+        (position != gtk::INVALID_LIST_POSITION).then_some(position)
+    }
+
+    /// Де зараз прокрутка.
+    #[must_use]
+    pub fn scroll_offset(&self) -> f64 {
+        self.imp().scroller.vadjustment().value()
+    }
+
+    /// Прокручує туди, де була прокрутка, коли список уже розкладеться з новим вмістом.
+    pub fn restore_scroll(&self, offset: f64) {
+        // У цьому кадрі список ще тільки розкладеться.
+        let is_laid_out = Cell::new(false);
+        self.imp().scroller.add_tick_callback(move |scroller, _| {
+            if !is_laid_out.replace(true) {
+                return glib::ControlFlow::Continue;
+            }
+            scroller.vadjustment().set_value(offset);
+            glib::ControlFlow::Break
+        });
+    }
+
+    fn factory(&self, mode: DisplayMode) -> gtk::SignalListItemFactory {
+        let factory = gtk::SignalListItemFactory::new();
+        factory.connect_setup(move |_, item| {
+            let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
+                return;
+            };
+            match mode {
+                DisplayMode::ListView => item.set_child(Some(&FileRow::default())),
+                DisplayMode::IconView => item.set_child(Some(&FileTile::default())),
+            }
+        });
+        factory.connect_bind(glib::clone!(
+            #[weak(rename_to = view)]
+            self,
+            move |_, item| {
+                if let Some(item) = item.downcast_ref() {
+                    view.bind(item);
+                }
+            }
+        ));
+        factory.connect_unbind(glib::clone!(
+            #[weak(rename_to = view)]
+            self,
+            move |_, item| {
+                if let Some(item) = item.downcast_ref() {
+                    view.unbind(item);
+                }
+            }
+        ));
+        factory
+    }
+
+    fn bind(&self, item: &gtk::ListItem) {
+        let (Some(file), Some(cell)) = (item.item().and_downcast::<FileItem>(), item.child())
+        else {
+            return;
+        };
+        self.fill(file.entry(), &cell);
+        let loading = glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = view)]
+            self,
+            #[weak]
+            item,
+            async move { view.load(&item, &file).await }
+        ));
+        let shown = imp::Shown {
+            item: item.clone(),
+            loading,
+        };
+        self.imp().shown.borrow_mut().insert(cell, shown);
+    }
+
+    fn unbind(&self, item: &gtk::ListItem) {
+        let Some(cell) = item.child() else {
+            return;
+        };
+        if let Some(shown) = self.imp().shown.borrow_mut().remove(&cell) {
+            shown.loading.abort();
+        }
+        if let Some((picture, _)) = picture_of(&cell) {
+            picture.set_paintable(None);
+        }
+    }
+
+    /// Показує те, що відомо й без диска.
+    fn fill(&self, entry: &Entry, cell: &gtk::Widget) {
+        let name = self.imp().look.get().name(entry);
+        if let Some(row) = cell.downcast_ref::<FileRow>() {
+            row.set_name(&name);
+            self.fill_details(entry, row);
+        } else if let Some(tile) = cell.downcast_ref::<FileTile>() {
+            tile.set_name(&name);
+        }
+        cell.set_tooltip_text(Some(entry.name()));
+        set_hidden_item(cell, entry.is_hidden());
+        if let (Some((picture, size)), Some(pictures)) =
+            (picture_of(cell), self.imp().pictures.get())
+        {
+            picture.set_link(entry.is_link());
+            if !Pictures::has_thumbnail(entry) {
+                picture.set_paintable(Some(pictures.icon(entry, size)));
+            }
+        }
+    }
+
+    fn fill_details(&self, entry: &Entry, row: &FileRow) {
+        let (modified, size) = entry
+            .known_details()
+            .map_or_else(Default::default, |details| {
+                let size = if entry.is_directory() {
+                    String::new()
+                } else {
+                    cv_core::size::format(details.size, self.imp().look.get().size_unit_limit)
+                };
+                (crate::time::short(details.modified), size)
+            });
+        row.set_details(&modified, &entry.kind(), &size);
+    }
+
+    /// Дочитує з диска решту.
+    async fn load(&self, item: &gtk::ListItem, file: &FileItem) {
+        let (Some(pictures), Some(cell)) = (self.imp().pictures.get(), item.child()) else {
+            return;
+        };
+        let Some((picture, size)) = picture_of(&cell) else {
+            return;
+        };
+        let entry = file.entry();
+        let position = item.position();
+        let row = cell.downcast_ref::<FileRow>();
+        let needs_details = row.is_some() && entry.known_details().is_none();
+        let has_thumbnail = Pictures::has_thumbnail(entry);
+        let needs_icon = !has_thumbnail && !entry.is_directory();
+
+        // Замовляється все одразу: потоки в них різні.
+        let facts = (needs_details || needs_icon).then(|| pictures.facts(entry, position));
+        let thumbnail = has_thumbnail.then(|| pictures.thumbnail(entry, position));
+        if let Some(facts) = facts
+            && let Some(facts) = facts.await
+        {
+            entry.set_details(facts.details);
+            if let Some(model) = self.model() {
+                model.set_details(item.position(), entry, facts.details);
+            }
+            if let Some(row) = row {
+                self.fill_details(entry, row);
+            }
+            if needs_icon && let Some(icon) = pictures.icon_from(&facts, size) {
+                picture.set_paintable(Some(icon));
+            }
+        }
+        if let Some(thumbnail) = thumbnail {
+            let thumbnail = thumbnail.await;
+            picture.set_paintable(Some(
+                thumbnail.map_or_else(|| pictures.icon(entry, size), Cast::upcast),
+            ));
+        }
+    }
+
+    /// Каже завантажувачу, що зараз посередині екрана.
+    fn watch_scrolling(&self) {
+        let adjustment = self.imp().scroller.vadjustment();
+        for signal in ["value-changed", "changed"] {
+            adjustment.connect_local(
+                signal,
+                false,
+                glib::clone!(
+                    #[weak(rename_to = view)]
+                    self,
+                    #[upgrade_or]
+                    None,
+                    move |_| {
+                        view.look_at_centre();
+                        None
+                    }
+                ),
+            );
+        }
+    }
+
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    fn look_at_centre(&self) {
+        let imp = self.imp();
+        let (Some(pictures), Some(model)) = (imp.pictures.get(), self.model()) else {
+            return;
+        };
+        let adjustment = imp.scroller.vadjustment();
+        let whole = adjustment.upper();
+        if whole > 0.0 {
+            let part = (adjustment.value() + adjustment.page_size() / 2.0) / whole;
+            pictures.look_at((part * f64::from(model.n_items())) as u32);
+        }
+    }
+
+    /// Клацання списку вирішує програма, а не GTK: натиснуте на виділеному може бути початком
+    /// перетягування, і тоді виділення має лишитися.
+    fn connect_pointer(&self) {
+        let imp = self.imp();
+        // Жест один на обидва списки: він на прокрутці, а смуга прокрутки бере своє сама.
+        imp.scroller.add_controller(imp.click.clone());
+        imp.click.connect_pressed(glib::clone!(
+            #[weak(rename_to = view)]
+            self,
+            move |click, _, x, y| view.press(click, x, y)
+        ));
+        imp.click.connect_released(glib::clone!(
+            #[weak(rename_to = view)]
+            self,
+            move |click, _, x, y| view.release(click, x, y)
+        ));
+        imp.click.connect_cancel(glib::clone!(
+            #[weak(rename_to = view)]
+            self,
+            move |_, _| view.imp().deferred.set(None)
+        ));
+    }
+
+    /// Файли тягнуть звідси будь-якою з двох кнопок; тягнеться все виділене.
+    fn connect_drag(&self) {
+        let imp = self.imp();
+        let source = &imp.drag;
+        source.set_button(0);
+        source.set_actions(gdk::DragAction::COPY | gdk::DragAction::MOVE);
+        source.set_propagation_phase(gtk::PropagationPhase::Capture);
+        source.connect_prepare(glib::clone!(
+            #[weak(rename_to = view)]
+            self,
+            #[upgrade_or]
+            None,
+            move |source, x, y| view.prepare_drag(source, x, y)
+        ));
+        source.connect_drag_begin(glib::clone!(
+            #[weak(rename_to = view)]
+            self,
+            move |_, _| {
+                view.imp()
+                    .dragged_with
+                    .set(Some(view.imp().pressed_with.get()));
+                // Те, що під мишею, почали тягнути: виділення лишається, як було.
+                view.imp().deferred.set(None);
+            }
+        ));
+        source.connect_drag_end(glib::clone!(
+            #[weak(rename_to = view)]
+            self,
+            move |_, _, _| view.imp().dragged_with.set(None)
+        ));
+        imp.scroller.add_controller(source.clone());
+        source.group_with(&imp.click);
+    }
+
+    fn prepare_drag(
+        &self,
+        source: &gtk::DragSource,
+        x: f64,
+        y: f64,
+    ) -> Option<gdk::ContentProvider> {
+        let button = source.current_button();
+        if button != gdk::BUTTON_PRIMARY && button != gdk::BUTTON_SECONDARY {
+            return None;
+        }
+        let (_, cell) = self.entry_under(x, y)?;
+        let selected = self.model()?.selected_entries();
+        if selected.is_empty() {
+            return None;
+        }
+        self.imp().pressed_with.set(button);
+        source.set_icon(Some(&gtk::WidgetPaintable::new(Some(&cell))), 0, 0);
+        Some(gdk::ContentProvider::for_value(
+            &file_list(&selected).to_value(),
+        ))
+    }
+
+    /// Якою кнопкою миші звідси зараз тягнуть файли; `None` — не тягнуть.
+    pub(crate) fn dragged_with(&self) -> Option<u32> {
+        self.imp().dragged_with.get()
+    }
+
+    /// Файл і його віджет під цією точкою прокрутки.
+    pub(crate) fn entry_under(&self, x: f64, y: f64) -> Option<(Entry, gtk::Widget)> {
+        let (x, y) = self.in_list(x, y)?;
+        let cell = self.cell_at(x, y)?;
+        let entry = self.model()?.entry(self.position_of_cell(&cell)?)?;
+        Some((entry, cell))
+    }
+
+    /// Точка прокрутки в координатах списку.
+    fn in_list(&self, x: f64, y: f64) -> Option<(f64, f64)> {
+        let scroller = &self.imp().scroller;
+        let point = scroller.compute_point(&self.list(), &point(x, y))?;
+        Some((f64::from(point.x()), f64::from(point.y())))
+    }
+
+    /// Чи це друге натискання поспіль на тому самому файлі. Жест GTK рахує їх і сам, але збивається,
+    /// коли щойно клацнули деінде.
+    fn is_double_press(&self, click: &gtk::GestureClick, position: u32) -> bool {
+        let time = click.current_event_time();
+        let this = (position, click.current_button());
+        let limit = u32::try_from(self.settings().gtk_double_click_time()).unwrap_or(0);
+        let last_press = &self.imp().last_press;
+        let is_double = last_press
+            .take()
+            .is_some_and(|(last, at)| last == this && time.wrapping_sub(at) <= limit);
+        if !is_double {
+            last_press.set(Some((this, time)));
+        }
+        is_double
+    }
+
+    fn press(&self, click: &gtk::GestureClick, x: f64, y: f64) {
+        let button = click.current_button();
+        if button != gdk::BUTTON_PRIMARY && button != gdk::BUTTON_SECONDARY {
+            return;
+        }
+        // Повзунок лежить поверх списку: клацання по ньому — його.
+        let is_on_scrollbar = self
+            .imp()
+            .scroller
+            .pick(x, y, gtk::PickFlags::DEFAULT)
+            .and_then(|picked| picked.ancestor(gtk::Scrollbar::static_type()))
+            .is_some();
+        if is_on_scrollbar {
+            return;
+        }
+        let (Some((x, y)), Some(model)) = (self.in_list(x, y), self.model()) else {
+            return;
+        };
+        click.set_state(gtk::EventSequenceState::Claimed);
+        self.imp().deferred.set(None);
+
+        let cell = self.cell_at(x, y);
+        let position = cell.as_ref().and_then(|cell| self.position_of_cell(cell));
+        let Some(position) = position else {
+            self.imp().last_press.set(None);
+            model.unselect_all();
+            self.list().grab_focus();
+            return;
+        };
+        let is_double = self.is_double_press(click, position);
+        let keys = click.current_event_state();
+        let (modify, extend) = (
+            keys.contains(gdk::ModifierType::CONTROL_MASK),
+            keys.contains(gdk::ModifierType::SHIFT_MASK),
+        );
+        if let Some(row) = cell.and_then(|cell| cell.parent()) {
+            row.grab_focus();
+        }
+        if button == gdk::BUTTON_SECONDARY {
+            if !model.is_selected(position) {
+                self.select_by_rules(position, false, false);
+            }
+        } else if is_double && !modify && !extend {
+            self.select_by_rules(position, false, false);
+            self.emit_by_name::<()>("open-entry", &[]);
+        } else if model.is_selected(position) && !extend {
+            self.imp().deferred.set(Some((position, modify)));
+        } else {
+            self.select_by_rules(position, modify, extend);
+        }
+    }
+
+    fn release(&self, click: &gtk::GestureClick, x: f64, y: f64) {
+        if click.current_button() == gdk::BUTTON_SECONDARY {
+            self.emit_by_name::<()>("show-menu", &[&spot(x, y)]);
+        } else if let Some((position, modify)) = self.imp().deferred.take() {
+            self.select_by_rules(position, modify, false);
+        }
+    }
+
+    /// Двічі клацнули по файлу.
+    pub fn connect_open_entry(&self, handler: impl Fn(&Self) + 'static) {
+        self.connect_closure(
+            "open-entry",
+            false,
+            glib::closure_local!(move |view: &Self| handler(view)),
+        );
+    }
+
+    /// Просять контекстне меню виділеного (або самої теки, якщо нічого не виділено).
+    pub fn connect_show_menu(&self, handler: impl Fn(&Self, &gdk::Rectangle) + 'static) {
+        self.connect_closure(
+            "show-menu",
+            false,
+            glib::closure_local!(move |view: &Self, place: gdk::Rectangle| handler(view, &place)),
+        );
+    }
+
+    /// Де меню, викликане з клавіатури: біля рядка з клавіатурою або на початку списку.
+    #[must_use]
+    pub fn keyboard_menu_place(&self) -> gdk::Rectangle {
+        let scroller = &self.imp().scroller;
+        self.root()
+            .and_then(|root| root.focus())
+            .filter(|focus| focus.is_ancestor(&self.list()))
+            .and_then(|focus| focus.compute_bounds(scroller))
+            .map_or_else(
+                || spot(0.0, 0.0),
+                |bounds| {
+                    let inside = f64::from(SIZE_ICON);
+                    spot(
+                        f64::from(bounds.x()) + inside,
+                        f64::from(bounds.y()) + inside,
+                    )
+                },
+            )
+    }
+
+    /// Віджет, відносно якого рахується місце меню.
+    #[must_use]
+    pub fn menu_parent(&self) -> gtk::Widget {
+        self.imp().scroller.clone().upcast()
+    }
+}
+
+/// Місце під зображення в рядку чи плитці й розмір значка в ньому.
+fn picture_of(cell: &gtk::Widget) -> Option<(Picture, i32)> {
+    if let Some(row) = cell.downcast_ref::<FileRow>() {
+        Some((row.picture().clone(), SIZE_ICON))
+    } else {
+        let tile = cell.downcast_ref::<FileTile>()?;
+        Some((tile.picture().clone(), TILE_ICON.min(SIZE_THUMB)))
+    }
+}

@@ -338,13 +338,20 @@ dependencies = [
 name = "cv-app"
 version = "0.1.0"
 dependencies = [
+ "cv-collection",
  "cv-core",
+ "cv-desktop",
+ "cv-fileops",
+ "cv-media",
  "futures-channel",
+ "futures-util",
  "gdk4-x11",
  "glib-build-tools",
  "gtk4",
  "log",
  "pango",
+ "rayon",
+ "tempfile",
  "x11rb",
 ]
 
@@ -384,6 +391,7 @@ dependencies = [
  "cv-fileops",
  "gio",
  "log",
+ "serde_json",
  "tempfile",
 ]
 

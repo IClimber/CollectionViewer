@@ -3,10 +3,14 @@
 //! Кожен діалог — функція, що повертає відповідь, коли вікно закрили. Вікно модальне й
 //! прив'язане до того, з якого його відкрили.
 
+mod conflict;
 mod frame;
 mod input;
 mod progress;
+pub mod properties;
+pub mod settings;
 
+pub use conflict::conflict;
 pub use frame::{Dialog, Reply};
 pub use input::{InputRequest, input, password};
 pub use progress::{SHOW_DELAY, with_progress};

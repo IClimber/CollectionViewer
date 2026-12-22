@@ -8,6 +8,7 @@ pub mod choice;
 pub mod clamp;
 pub mod entry;
 pub mod face_photo;
+pub mod form;
 pub mod glyph;
 pub mod picture;
 pub mod search_chip;
@@ -73,6 +74,18 @@ pub fn message(text: &str, classes: &[&str]) -> gtk::Label {
 pub(crate) fn show_text(label: &gtk::Label, text: &str) {
     label.set_label(text);
     label.set_visible(!text.is_empty());
+}
+
+/// Точка, яку події дають дробовими числами.
+#[allow(clippy::cast_possible_truncation)]
+pub(crate) fn point(x: f64, y: f64) -> gtk::graphene::Point {
+    gtk::graphene::Point::new(x as f32, y as f32)
+}
+
+/// Місце в один піксель: біля нього відкривається меню.
+#[allow(clippy::cast_possible_truncation)]
+pub(crate) fn spot(x: f64, y: f64) -> gtk::gdk::Rectangle {
+    gtk::gdk::Rectangle::new(x as i32, y as i32, 1, 1)
 }
 
 /// Ставить чи знімає клас стилю.

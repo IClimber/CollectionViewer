@@ -106,7 +106,6 @@ impl SearchChip {
         let imp = self.imp();
         let text = format!("{query} · {found}");
         imp.text.set_label(&text);
-        imp.show.set_tooltip_text(Some(&text));
         imp.search.set_visible(current);
         set_class(self, "on", current);
     }
