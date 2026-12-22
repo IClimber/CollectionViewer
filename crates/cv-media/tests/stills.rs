@@ -59,16 +59,28 @@ fn thumbnails_and_hashes_are_as_expected() {
 #[test]
 fn a_video_is_seen_by_its_frame() {
     let videos = root().join("corpora/videos");
-    for name in ["long.mp4", "rotated clip.mp4", "twelve.webm"] {
+    // У `short.mp4` немає першої секунди, з якої береться кадр: він дає перший.
+    for name in ["long.mp4", "rotated clip.mp4", "twelve.webm", "short.mp4"] {
         let still = Still::of(&videos.join(name)).unwrap();
         let preview = still.preview(Encoding::Stored).unwrap();
         assert_eq!(preview.p_hash.unwrap(), still.p_hash().unwrap(), "{name}");
     }
-    // У `short.mp4` немає першої секунди, з якої береться кадр.
-    for name in ["broken.mp4", "short.mp4"] {
-        let error = Still::of(&videos.join(name)).unwrap_err();
-        assert!(matches!(error, Error::Video(_)), "{error}");
-    }
+    let error = Still::of(&videos.join("broken.mp4")).unwrap_err();
+    assert!(matches!(error, Error::Video(_)), "{error}");
+}
+
+#[test]
+fn a_video_shorter_than_its_sound_is_seen_by_its_first_frame() {
+    let directory = tempfile::tempdir().unwrap();
+    let video = directory.path().join("sound.mp4");
+    let made = std::process::Command::new("ffmpeg")
+        .args(["-v", "error", "-f", "lavfi", "-i", "testsrc=duration=3"])
+        .args(["-f", "lavfi", "-i", "sine=duration=20"])
+        .arg(&video)
+        .status()
+        .unwrap();
+    assert!(made.success());
+    assert!(Still::of(&video).unwrap().p_hash().is_ok());
 }
 
 #[test]

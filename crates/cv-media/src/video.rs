@@ -55,10 +55,24 @@ struct Format {
 
 impl Frame {
     pub(crate) fn take(video: &Path) -> Result<Self> {
-        let place = place(&probe(video)?)
-            .ok_or_else(|| Error::Video("there is no video in it, or it is too short".into()))?;
+        let place =
+            place(&probe(video)?).ok_or_else(|| Error::Video("there is no video in it".into()))?;
+        match Self::at(video, &place) {
+            // Відео вже скінчилося: воно коротше за секунду чи за свій звук.
+            Err(Error::Video(_)) if place.second > 0.0 => Self::at(
+                video,
+                &Place {
+                    second: 0.0,
+                    ..place
+                },
+            ),
+            result => result,
+        }
+    }
+
+    fn at(video: &Path, place: &Place) -> Result<Self> {
         let frame = Self(tempfile::tempdir()?);
-        let output = run("ffmpeg", &frame_arguments(video, &place, &frame.path()))?;
+        let output = run("ffmpeg", &frame_arguments(video, place, &frame.path()))?;
         if output.status.success() && frame.path().exists() {
             Ok(frame)
         } else {
@@ -90,8 +104,7 @@ fn probe(video: &Path) -> Result<Probe> {
     serde_json::from_slice(&output.stdout).map_err(|error| Error::Video(error.to_string()))
 }
 
-/// `None` — у файлі немає відео, лише звук чи щось інше, або там, де брати кадр, воно вже
-/// скінчилося.
+/// `None` — у файлі немає відео, лише звук чи щось інше.
 fn place(probe: &Probe) -> Option<Place> {
     let video = probe.streams.iter().find(|stream| stream.is("video"))?;
     let whole = seconds(probe.format.duration.as_ref());
@@ -108,7 +121,7 @@ fn place(probe: &Probe) -> Option<Place> {
     } else {
         EARLY.min(longest)
     };
-    (second <= video.length(whole)).then_some(Place {
+    Some(Place {
         second,
         stream: video.index,
     })
@@ -219,14 +232,5 @@ mod tests {
             place_in(vec![stream(0, "video", None)], "12.0"),
             Some((8.0, 0))
         );
-    }
-
-    #[test]
-    fn a_video_that_ends_too_early_has_no_frame() {
-        let with_long_sound = vec![
-            stream(0, "video", Some("5.0")),
-            stream(1, "audio", Some("60.0")),
-        ];
-        assert_eq!(place_in(with_long_sound, "60.0"), None);
     }
 }
