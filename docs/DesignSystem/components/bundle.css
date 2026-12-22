@@ -160,9 +160,10 @@ button.fs-field .value { flex: 1; min-width: 0; overflow: hidden; text-overflow:
 .fs-tr.is-renamed .fs-field { margin-left: calc(-1 * (var(--space-2) + var(--border-1))); }
 
 /* Link emblem */
-.fs-emblem { position: absolute; right: calc(var(--space-1) * -1); bottom: calc(var(--space-1) * -1); width: var(--size-control-sm); height: var(--size-control-sm); display: grid; place-items: center; border: var(--border-1) solid var(--line-strong); border-radius: var(--radius-sm); background: var(--bg-raised); color: var(--text); line-height: 0; }
+.fs-emblem { position: absolute; right: var(--space-2); bottom: var(--space-2); width: var(--size-control); height: var(--size-control); display: grid; place-items: center; border: var(--border-1) solid var(--line-strong); border-radius: var(--radius-sm); background: var(--bg-raised); color: var(--text); line-height: 0; }
 .fs-emblem.sm { width: var(--space-3); height: var(--space-3); right: calc(var(--border-2) * -1); bottom: calc(var(--border-2) * -1); }
-.fs-emblem svg { width: 70%; height: 70%; fill: currentColor; }
+.fs-emblem svg { width: 80%; height: 80%; fill: currentColor; }
+.fs-emblem.sm svg { width: 70%; height: 70%; }
 
 /* Status line */
 .fs-status { height: var(--size-status); flex: none; display: flex; align-items: center; gap: var(--space-3); padding: 0 var(--space-3); border-top: var(--border-1) solid var(--line); font-size: 12px; line-height: 16px; color: var(--text-muted); }

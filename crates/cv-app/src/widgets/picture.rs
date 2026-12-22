@@ -80,20 +80,21 @@ mod imp {
     use gtk::{gdk, glib, graphene, gsk};
 
     use super::{draw, draw_rounded, fit};
-    use crate::tokens::{BORDER_2, SIZE_CONTROL_SM, SPACE_1, SPACE_3};
+    use crate::tokens::{BORDER_2, SIZE_CONTROL, SPACE_2, SPACE_3};
 
     /// Стрілка посилання на полі 16×16 (`LinkEmblem` у дизайн-системі).
     const LINK_ARROW: &str = "M 2,13 C 2,7 5,5 9,5 L 9,2 L 14,7 L 9,12 L 9,9 C 6,9 4,10 2,13 Z";
     const LINK_ARROW_FIELD: f32 = 16.0;
-    /// Частка позначки, яку займає стрілка.
-    const LINK_ARROW_PART: f32 = 0.7;
 
     thread_local! {
         static ARROW: Option<gsk::Path> = gsk::Path::parse(LINK_ARROW).ok();
     }
 
     #[derive(Debug, Default)]
-    pub struct Emblem;
+    pub struct Emblem {
+        /// Частка позначки, яку займає стрілка.
+        arrow_part: Cell<f32>,
+    }
 
     #[glib::object_subclass]
     impl ObjectSubclass for Emblem {
@@ -113,8 +114,9 @@ mod imp {
         fn snapshot(&self, snapshot: &gtk::Snapshot) {
             let widget = self.obj();
             let (width, height) = (widget.width() as f32, widget.height() as f32);
-            let scale = width * LINK_ARROW_PART / LINK_ARROW_FIELD;
-            let margin = (1.0 - LINK_ARROW_PART) / 2.0;
+            let part = self.arrow_part.get();
+            let scale = width * part / LINK_ARROW_FIELD;
+            let margin = (1.0 - part) / 2.0;
             snapshot.translate(&graphene::Point::new(width * margin, height * margin));
             snapshot.scale(scale, scale);
             ARROW.with(|arrow| {
@@ -195,12 +197,12 @@ mod imp {
             };
             // На плитці — у куті самого зображення, у рядку — у куті місця під значок.
             let whole = graphene::Rect::new(0.0, 0.0, width as f32, height as f32);
-            let (size, outside, corner) = if self.is_thumbnail() {
-                (SIZE_CONTROL_SM, SPACE_1, self.place().unwrap_or(whole))
-            } else {
-                (SPACE_3, BORDER_2, whole)
+            let (size, arrow_part, inside, corner) = match self.kind.get() {
+                Kind::Thumbnail => (SIZE_CONTROL, 0.8, SPACE_2, self.place().unwrap_or(whole)),
+                Kind::Icon => (SPACE_3, 0.7, -BORDER_2, whole),
             };
-            let shift = (outside - size) as f32;
+            emblem.imp().arrow_part.set(arrow_part);
+            let shift = -(inside + size) as f32;
             let corner = corner.bottom_right();
             let position = graphene::Point::new(corner.x() + shift, corner.y() + shift);
             emblem.measure(gtk::Orientation::Horizontal, -1);

@@ -8,10 +8,11 @@ use cv_app::tokens::{
 };
 use cv_app::widgets::entry::{FileRow, FileTile, PersonTile};
 use cv_app::widgets::{
-    Choice, Size, StatusBar, TagField, TextField, button, icon, icon_button, label, primary_button,
-    select, stack,
+    Choice, Picture, Size, StatusBar, TagField, TextField, button, icon, icon_button, label,
+    primary_button, select, stack,
 };
 use gtk::prelude::*;
+use gtk::{gdk, graphene};
 
 use crate::screen::{Screen, settle};
 
@@ -61,6 +62,26 @@ fn controls_have_the_heights_of_the_design() {
         );
     }
     assert_eq!(size_of(&StatusBar::default()).1, SIZE_STATUS);
+}
+
+#[gtk::test]
+fn the_link_mark_is_large_on_a_tile_and_small_in_a_row() {
+    for (picture, mark) in [
+        // Зображення 200×100 стоїть посередині місця 200×200.
+        (
+            Picture::thumbnail(),
+            graphene::Rect::new(160.0, 110.0, 32.0, 32.0),
+        ),
+        (Picture::icon(), graphene::Rect::new(10.0, 10.0, 12.0, 12.0)),
+    ] {
+        picture.set_link(true);
+        picture.set_paintable(Some(gdk::Paintable::new_empty(200, 100)));
+        let window = Screen::get().show(&picture);
+        settle(&window);
+        let emblem = picture.first_child().unwrap();
+        assert_eq!(emblem.compute_bounds(&picture), Some(mark));
+        window.destroy();
+    }
 }
 
 #[gtk::test]
