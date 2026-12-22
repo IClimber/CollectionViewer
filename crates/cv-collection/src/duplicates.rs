@@ -7,8 +7,6 @@
 mod close;
 mod index;
 
-use std::sync::Mutex;
-
 use cv_core::cancel::{Cancel, Cancelled};
 use cv_media::kind::MediaKind;
 use rayon::prelude::*;
@@ -16,7 +14,8 @@ use rayon::prelude::*;
 use crate::collection::Collection;
 use crate::element::{Element, for_each_file};
 use crate::error::Result;
-use crate::lock;
+use crate::number;
+use crate::progress::Progress;
 use index::{HammingIndex, Match, Request, Stop};
 
 /// Скільки пар блок може тримати в пам'яті: коли їх більше, він ділиться навпіл.
@@ -76,7 +75,7 @@ fn find_in(
     cancel: &Cancel,
     progress: &(dyn Fn(f64) + Sync),
 ) -> std::result::Result<Groups, Cancelled> {
-    let progress = Progress::new(count, progress);
+    let progress = Progress::new(progress);
     let mut builder = Builder::new(count, options);
     let mut start = 0;
     // Блоки ростуть, поки пар мало: у більшому більше хешів читають той самий кошик разом.
@@ -84,7 +83,7 @@ fn find_in(
     while start < count && !builder.found.is_truncated {
         cancel.check()?;
         let end = (start + size).min(count);
-        let leaders: Vec<u32> = (index_of(start)..index_of(end))
+        let leaders: Vec<u32> = (number(start)..number(end))
             .filter(|&leader| builder.can_lead(leader))
             .collect();
         let request = Request {
@@ -96,7 +95,7 @@ fn find_in(
                 usize::MAX
             },
             cancel,
-            progress: &|done| progress.report(start, end, done),
+            progress: &|done| progress.report(share(start, end, count, done)),
         };
         let matches = match index.search(&request, |leader, other| builder.can_join(leader, other))
         {
@@ -114,7 +113,7 @@ fn find_in(
         if matches.len() < max_matches / 4 {
             size = (2 * (end - start)).min(count);
         }
-        progress.report(start, end, 1.0);
+        progress.report(share(start, end, count, 1.0));
         start = end;
     }
     Ok(builder.found)
@@ -184,10 +183,10 @@ impl Collection {
     }
 }
 
-/// Номери файлів — 32-бітні: стільки їх у колекції не буває.
-#[allow(clippy::cast_possible_truncation)]
-fn index_of(position: usize) -> u32 {
-    position as u32
+/// Яку частку пошуку серед `count` файлів зроблено, коли від блоку `start..end` зроблено `done`.
+#[allow(clippy::cast_precision_loss)]
+fn share(start: usize, end: usize, count: usize, done: f64) -> f64 {
+    (start as f64 + (end - start) as f64 * done) / count as f64
 }
 
 /// Групи, складені досі. Поки блок шукається паралельно, вони не міняються.
@@ -256,7 +255,7 @@ impl Builder {
             }
         }
 
-        let number = index_of(self.found.groups.len());
+        let number = number(self.found.groups.len());
         for &file in &group {
             self.groups_of[file as usize].push(number);
         }
@@ -275,40 +274,6 @@ fn have_common(mut first: &[u32], mut second: &[u32]) -> bool {
         }
     }
     false
-}
-
-/// Поступ усього пошуку, складений із поступу блоків. Звіти йдуть із різних потоків, і
-/// запізнілі пропускаються.
-struct Progress<'a> {
-    count: usize,
-    report: &'a (dyn Fn(f64) + Sync),
-    reported: Mutex<Option<u32>>,
-}
-
-impl<'a> Progress<'a> {
-    fn new(count: usize, report: &'a (dyn Fn(f64) + Sync)) -> Self {
-        Self {
-            count,
-            report,
-            reported: Mutex::default(),
-        }
-    }
-
-    /// Зроблено частку `done` блоку від `start` до `end`.
-    #[allow(
-        clippy::cast_precision_loss,
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss
-    )]
-    fn report(&self, start: usize, end: usize, done: f64) {
-        let done = (start as f64 + (end - start) as f64 * done) / self.count as f64;
-        let percent = Some((done * 100.0) as u32);
-        let mut reported = lock(&self.reported);
-        if percent > *reported {
-            *reported = percent;
-            (self.report)(done);
-        }
-    }
 }
 
 #[cfg(test)]

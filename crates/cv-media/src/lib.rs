@@ -6,10 +6,11 @@
 //! libvips вантажиться з першим зображенням. У програмі з вікнами це має бути після
 //! ініціалізації GTK: у libvips власний `GLib`, і системний мусить з'явитися раніше за нього.
 
+mod beside;
 mod cosines;
 pub mod error;
+pub mod faces;
 pub mod kind;
-mod library;
 pub mod p_hash;
 mod reduce;
 pub mod still;

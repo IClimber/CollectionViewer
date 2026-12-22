@@ -81,6 +81,18 @@ impl Cache {
         Ok(())
     }
 
+    /// Кладе аватарку на її місце. Не вдалося — вона створиться з фото, коли знадобиться.
+    pub(crate) fn put_avatar(&self, face: i64, avatar: &[u8]) -> io::Result<()> {
+        let path = self.avatar(face);
+        create_parent(&path)?;
+        self.write_temporary(avatar)?.persist(path)?;
+        Ok(())
+    }
+
+    fn delete_avatar(&self, face: i64) {
+        remove(&self.avatar(face), "avatar");
+    }
+
     /// Приводить кеш до щойно записаної зміни індексу.
     pub(crate) fn apply(&self, changes: &CacheChanges) {
         for change in &changes.thumbnails {
@@ -102,19 +114,31 @@ impl Cache {
                 }
             }
         }
+        for (face, avatar) in &changes.faces.written {
+            if let Err(error) = self.put_avatar(*face, avatar) {
+                log::error!("Failed to write the avatar {face}: {error}");
+                // Стара, від попереднього пошуку, показувала б інше.
+                self.delete_avatar(*face);
+            }
+        }
         for &(from, to) in &changes.faces.copied {
             if let Err(error) = copy_existing(&self.avatar(from), &self.avatar(to)) {
                 log::error!("Failed to copy the avatar {from}: {error}");
             }
         }
         for &face in &changes.faces.deleted {
-            remove(&self.avatar(face), "avatar");
+            self.delete_avatar(face);
         }
     }
 
     fn delete_thumbnail(&self, relative: &str) {
         remove(&self.thumbnail(relative), "thumbnail");
     }
+}
+
+/// Чи є цей файл кешу. Порожній не рахується: такими вони бувають після втрати живлення.
+pub(crate) fn is_ready(path: &Path) -> bool {
+    path.metadata().is_ok_and(|data| data.len() > 0)
 }
 
 /// Видаляє файл чи теку; чого немає, того не треба.

@@ -21,12 +21,20 @@ struct Library {
     sha256: &'static str,
 }
 
-const LIBRARIES: [Library; 1] = [Library {
-    file: "libvips.so.42",
-    package: "https://api.nuget.org/v3-flatcontainer/netvips.native.linux-x64/8.18.2/netvips.native.linux-x64.8.18.2.nupkg",
-    member: "runtimes/linux-x64/native/libvips.so.42",
-    sha256: "c116580a80aa1c4e6ca1409c9ccd4dcac3157e3ee7575502c05e4018f4918e0a",
-}];
+const LIBRARIES: [Library; 2] = [
+    Library {
+        file: "libvips.so.42",
+        package: "https://api.nuget.org/v3-flatcontainer/netvips.native.linux-x64/8.18.2/netvips.native.linux-x64.8.18.2.nupkg",
+        member: "runtimes/linux-x64/native/libvips.so.42",
+        sha256: "c116580a80aa1c4e6ca1409c9ccd4dcac3157e3ee7575502c05e4018f4918e0a",
+    },
+    Library {
+        file: "libonnxruntime.so",
+        package: "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.31.0/microsoft.ml.onnxruntime.1.31.0.nupkg",
+        member: "runtimes/linux-x64/native/libonnxruntime.so",
+        sha256: "469849977cb60744ea160927e1a3a0643fd4c55c0aff743251c6d293402e334e",
+    },
+];
 
 /// Кладе в `lib/` усе, чого там бракує.
 pub(crate) fn fetch() -> Result<(), String> {

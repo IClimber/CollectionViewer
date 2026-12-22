@@ -12,7 +12,7 @@ use rusqlite::{Connection, Transaction, params};
 use disk::State;
 pub use disk::{Disk, SERVICE_DIRECTORY};
 
-use crate::database::{resume_name_trigger, suspend_name_trigger};
+use crate::database::{json, resume_name_trigger, suspend_name_trigger};
 use crate::element::{Element, ElementKind, IN_SUBTREE};
 use crate::error::{Error, Result};
 use crate::tags::TagIds;
@@ -29,6 +29,14 @@ pub struct FaceChanges {
     pub copied: Vec<(i64, i64)>,
     /// У фото з обличчями тепер інші шляхи.
     pub moved: bool,
+    /// Обличчя, знайдені скануванням, і їхні аватарки.
+    pub written: Vec<(i64, Vec<u8>)>,
+}
+
+impl FaceChanges {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.deleted.is_empty() && self.copied.is_empty() && !self.moved && self.written.is_empty()
+    }
 }
 
 /// Що зробити з мініатюрами, коли транзакцію записано. Шлях теки означає мініатюри всього, що
@@ -564,9 +572,4 @@ impl<'a> Indexer<'a> {
             .exists([relative])?;
         Ok(exists)
     }
-}
-
-/// Числа як масив JSON для `json_each`: так їх кількість у запиті не обмежена.
-fn json(ids: &[i64]) -> String {
-    serde_json::Value::from(ids).to_string()
 }

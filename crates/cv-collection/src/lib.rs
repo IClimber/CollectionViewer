@@ -15,7 +15,9 @@ pub mod index;
 mod journal;
 pub mod media;
 pub mod operation;
+pub mod people;
 pub mod place;
+mod progress;
 pub mod search;
 pub mod tags;
 pub mod thumbnails;
@@ -28,6 +30,12 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 /// відкотилася, а решта значень під замками цієї бібліотеки міняється за один крок.
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Номер у ряду. Вони 32-бітні: стільки файлів чи облич у колекції не буває.
+#[allow(clippy::cast_possible_truncation)]
+fn number(position: usize) -> u32 {
+    position as u32
 }
 
 /// Чи означає помилка, що за шляхом нічого немає.

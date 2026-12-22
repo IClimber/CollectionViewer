@@ -34,7 +34,7 @@ fn tags_names_and_folders_find_what_is_expected() {
                 tags: &strings(&case["tags"]),
                 name: case["text"].as_str().unwrap(),
                 folder: case["parent"].as_str().unwrap_or_default(),
-                similar: None,
+                ..Search::default()
             },
         );
         found.sort();

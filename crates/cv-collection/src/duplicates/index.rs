@@ -13,7 +13,7 @@ use cv_core::cancel::{Cancel, Cancelled};
 use rayon::prelude::*;
 
 use super::close::next_close;
-use super::index_of;
+use crate::number;
 
 /// Скільки бітів щонайбільше має частина, для якої початки кошиків лежать таблицею (64 МБ).
 /// Ширша шукає свій кошик серед ключів, які справді є.
@@ -145,7 +145,7 @@ impl<F: Fn(u32, u32) -> bool + Sync> Search<'_, F> {
                 hash,
                 self.index.max_distance,
                 |at| {
-                    let index = index_of(after + at);
+                    let index = number(after + at);
                     if (self.can_join)(leader, index) {
                         matches.push(self.pair(leader, index));
                     }
@@ -357,7 +357,7 @@ fn in_table(keys: &[u64], width: u32) -> (Vec<u32>, Buckets) {
     let mut indices = vec![0; keys.len()];
     for (index, &key) in keys.iter().enumerate() {
         let start = &mut starts[as_position(key)];
-        indices[*start as usize] = index_of(index);
+        indices[*start as usize] = number(index);
         *start += 1;
     }
     // Тепер `starts[key]` — кінець кошика, тобто початок наступного.
@@ -368,13 +368,13 @@ fn in_table(keys: &[u64], width: u32) -> (Vec<u32>, Buckets) {
 
 /// Номери хешів за ключами, коли ключі заширокі для таблиці.
 fn sorted(keys: &[u64]) -> (Vec<u32>, Buckets) {
-    let mut indices: Vec<u32> = (0..index_of(keys.len())).collect();
+    let mut indices: Vec<u32> = (0..number(keys.len())).collect();
     indices.par_sort_unstable_by_key(|&index| (keys[index as usize], index));
 
     let (mut present, mut starts) = (Vec::new(), vec![0]);
     for bucket in indices.chunk_by(|&a, &b| keys[a as usize] == keys[b as usize]) {
         present.push(keys[bucket[0] as usize]);
-        starts.push(starts[starts.len() - 1] + index_of(bucket.len()));
+        starts.push(starts[starts.len() - 1] + number(bucket.len()));
     }
     let buckets = Buckets::Sorted {
         keys: present,

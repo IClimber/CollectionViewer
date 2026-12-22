@@ -1,12 +1,14 @@
-//! Мініатюри, `p_hash` і дублікати колекції.
+//! Мініатюри, `p_hash`, обличчя й дублікати колекції.
 
 use std::error::Error;
+use std::sync::Arc;
 use std::time::Instant;
 
 use clap::{Args, ValueEnum};
+use cv_collection::collection::Collection;
 use cv_collection::duplicates::{Grouping, Options};
 use cv_collection::host::Host;
-use cv_collection::media;
+use cv_collection::media::{self, FindFaces};
 use cv_core::cancel::Cancel;
 
 use crate::files::Here;
@@ -33,26 +35,50 @@ enum GroupingArgument {
     AllPairs,
 }
 
-pub(crate) fn scan(root: &str) -> Result<Vec<String>, Box<dyn Error>> {
-    let root = &Here::current()?.full(root);
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub(crate) enum Faces {
+    /// Там, де їх ще не шукали
+    Missing,
+    /// На всіх файлах наново
+    Again,
+}
+
+/// Відкриває колекцію в теці `root`, як її записано в команді.
+pub(crate) fn open(host: &Host, root: &str) -> Result<Arc<Collection>, Box<dyn Error>> {
+    let root = Here::current()?.full(root);
+    Ok(host.open(&root, false, &Cancel::new(), &mut |_| ())?)
+}
+
+pub(crate) fn scan(root: &str, faces: Option<Faces>) -> Result<Vec<String>, Box<dyn Error>> {
     let host = Host::new();
-    let collection = host.open(root, false, &Cancel::new(), &mut |_| ())?;
+    let collection = open(&host, root)?;
+    let root = collection.place().root();
+    let find_faces = match faces {
+        None => FindFaces::Nowhere,
+        Some(Faces::Missing) => FindFaces::WhereMissing,
+        Some(Faces::Again) => FindFaces::Everywhere,
+    };
     let started = Instant::now();
-    media::scan(&collection, root, &Cancel::new(), &|_, _| {})?;
+    media::scan(&collection, root, find_faces, &Cancel::new(), &|_, _| {})?;
     println!("Час: {:.3} с", started.elapsed().as_secs_f64());
     let files = collection.media_files(root)?;
     host.close()?;
-    Ok(files
-        .into_iter()
-        .filter(|file| !file.has_p_hash)
-        .map(|file| format!("Без p_hash: {}", file.path))
-        .collect())
+    let mut problems = Vec::new();
+    for file in files {
+        if !file.has_p_hash {
+            problems.push(format!("Без p_hash: {}", file.path));
+        }
+        if faces.is_some() && !file.has_faces {
+            problems.push(format!("Обличчя не шукалися: {}", file.path));
+        }
+    }
+    Ok(problems)
 }
 
 pub(crate) fn duplicates(arguments: &Duplicates) -> Result<Vec<String>, Box<dyn Error>> {
-    let root = &Here::current()?.full(&arguments.root);
     let host = Host::new();
-    let collection = host.open(root, false, &Cancel::new(), &mut |_| ())?;
+    let collection = open(&host, &arguments.root)?;
+    let root = collection.place().root();
     let options = Options {
         max_distance: arguments.distance,
         grouping: match arguments.grouping {

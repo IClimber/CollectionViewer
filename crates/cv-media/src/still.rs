@@ -13,6 +13,8 @@ use crate::vips::Image;
 pub const THUMBNAIL_SIZE: i32 = 200;
 
 const JPEG_QUALITY: i32 = 85;
+/// Зображення, на якому показують обличчя, не більше за квадрат із такою стороною.
+const LARGE_PREVIEW_SIZE: i32 = 640;
 
 /// Зображення, на яке дивляться замість файла: він сам або кадр відео.
 #[derive(Debug)]
@@ -41,6 +43,10 @@ pub struct Preview {
 }
 
 impl Still {
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
+    }
+
     /// Зображення файла `path`; з відео дістається кадр.
     ///
     /// # Errors
@@ -74,6 +80,15 @@ impl Still {
     /// Зображення не прочитати.
     pub fn thumbnail(&self, encoding: Encoding) -> Result<Vec<u8>> {
         encode(&reduce::thumbnail(&self.path)?, encoding)
+    }
+
+    /// Файл PNG, на якому вже видно обличчя.
+    ///
+    /// # Errors
+    ///
+    /// Зображення не прочитати.
+    pub fn large_preview(&self) -> Result<Vec<u8>> {
+        reduce::shrunk(&self.path, LARGE_PREVIEW_SIZE)?.to_png()
     }
 
     /// Мініатюра й хеш. Більшість зображень для цього читається лише раз; і мініатюра, і хеш

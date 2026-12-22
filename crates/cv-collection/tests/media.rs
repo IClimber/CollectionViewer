@@ -10,7 +10,7 @@ use std::sync::Mutex;
 use cv_collection::database::Database;
 use cv_collection::duplicates::{Duplicates, Grouping, Options, find};
 use cv_collection::error::Error;
-use cv_collection::media::{self, MediaFile, Sample};
+use cv_collection::media::{self, FindFaces, MediaFile, Sample};
 use cv_core::cancel::Cancel;
 use cv_fixtures::{copy_collection, expected_json, root, strings};
 
@@ -21,16 +21,12 @@ const PHOTO: &str = "images/rgb-1024x640-40.jpg";
 const OTHER_PHOTO: &str = "images/127x129.tif";
 const VIDEO: &str = "videos/middle.mp4";
 
-fn put(app: &App, corpus: &str, relative: &str) {
-    fs::copy(root().join("corpora").join(corpus), app.path(relative)).unwrap();
-}
-
 /// Колекція, у якій кожен із файлів `(назва, файл корпусу)` справжній.
 fn collection_of(files: &[(&str, &str)]) -> App {
     let names: Vec<&str> = files.iter().map(|&(name, _)| name).collect();
     let app = App::closed(&names);
     for (name, corpus) in files {
-        put(&app, corpus, name);
+        app.put(name, corpus);
     }
     app.open();
     app
@@ -50,8 +46,19 @@ fn p_hash_of(name: &str) -> i64 {
 }
 
 fn scan(app: &App, directory: &str) {
+    scan_with(app, directory, FindFaces::Nowhere);
+}
+
+fn scan_with(app: &App, directory: &str, find_faces: FindFaces) {
     let directory = app.path(directory);
-    media::scan(&app.collection(), &directory, &Cancel::new(), &|_, _| {}).unwrap();
+    media::scan(
+        &app.collection(),
+        &directory,
+        find_faces,
+        &Cancel::new(),
+        &|_, _| {},
+    )
+    .unwrap();
 }
 
 fn thumbnail(app: &App, relative: &str) -> Option<Vec<u8>> {
@@ -99,7 +106,7 @@ fn a_shown_thumbnail_is_stored_with_its_p_hash() {
 #[test]
 fn a_thumbnail_seen_through_a_link_belongs_to_the_real_file() {
     let app = App::closed(&["1/1.1/a.jpg", "2/x", "3/x"]);
-    put(&app, PHOTO, "1/1.1/a.jpg");
+    app.put("1/1.1/a.jpg", PHOTO);
     symlink(app.path("1/1.1"), app.path("2/1.1")).unwrap();
     symlink(app.path("1/1.1"), app.path("3/y")).unwrap();
     app.open();
@@ -171,6 +178,57 @@ fn a_scan_creates_only_what_is_missing() {
 }
 
 #[test]
+fn a_scan_looks_for_faces_only_where_asked() {
+    const CREW: &str = "faces/apollo11-crew.jpg";
+    let app = collection_of(&[
+        ("new.jpg", CREW),
+        ("ready.jpg", CREW),
+        ("empty.jpg", PHOTO),
+        ("clip.mp4", VIDEO),
+    ]);
+    app.write("broken.jpg");
+    let scanned = || -> Vec<String> {
+        app.strings("SELECT full_path FROM elements WHERE faces_version = 1 ORDER BY full_path")
+    };
+    let faces = |name: &str| {
+        app.strings(&format!(
+            "SELECT CAST(f.id AS TEXT) FROM faces f JOIN elements e ON e.id = f.element_id
+             WHERE e.full_path = '{name}' ORDER BY f.id"
+        ))
+    };
+    scan(&app, "");
+    assert_eq!(scanned(), [""; 0]);
+
+    // Мініатюри вже є, але обличчя ще не шукалися.
+    scan_with(&app, "", FindFaces::WhereMissing);
+    assert_eq!(scanned(), ["clip.mp4", "empty.jpg", "new.jpg", "ready.jpg"]);
+    let found = faces("new.jpg");
+    assert_eq!(found.len(), 3);
+    assert_eq!(faces("empty.jpg"), [""; 0]);
+
+    app.database().execute("DELETE FROM faces", []).unwrap();
+    scan_with(&app, "", FindFaces::WhereMissing);
+    assert_eq!(faces("new.jpg"), [""; 0]);
+    scan_with(&app, "", FindFaces::Everywhere);
+    let again = faces("new.jpg");
+    assert_eq!(again.len(), 3);
+    // Знайдені ще раз — ті самі.
+    scan_with(&app, "", FindFaces::Everywhere);
+    assert_eq!(faces("new.jpg"), again);
+
+    // Файл без мініатюри отримує все за один раз.
+    app.create("late.jpg");
+    app.put("late.jpg", CREW);
+    app.host
+        .sync(&app.path(""), &Cancel::new(), &mut |_| ())
+        .unwrap();
+    scan_with(&app, "", FindFaces::WhereMissing);
+    assert_eq!(faces("late.jpg").len(), 3);
+    assert!(p_hash(&app, "late.jpg").is_some());
+    assert!(app.has(".collection/thubmnails/late.jpg"));
+}
+
+#[test]
 fn a_cancelled_scan_keeps_what_is_done() {
     let names: Vec<String> = (0..40).map(|number| format!("{number}.jpg")).collect();
     let files: Vec<(&str, &str)> = names.iter().map(|name| (name.as_str(), PHOTO)).collect();
@@ -178,11 +236,17 @@ fn a_cancelled_scan_keeps_what_is_done() {
 
     let cancel = Cancel::new();
     let reports = Mutex::new(BTreeSet::new());
-    let scanned = media::scan(&app.collection(), &app.path(""), &cancel, &|done, total| {
-        assert_eq!(total, 40);
-        reports.lock().unwrap().insert(done);
-        cancel.cancel();
-    });
+    let scanned = media::scan(
+        &app.collection(),
+        &app.path(""),
+        FindFaces::Nowhere,
+        &cancel,
+        &|done, total| {
+            assert_eq!(total, 40);
+            reports.lock().unwrap().insert(done);
+            cancel.cancel();
+        },
+    );
 
     assert!(matches!(scanned, Err(Error::Cancelled)));
     let done = app.strings("SELECT full_path FROM elements WHERE p_hash IS NOT NULL");
@@ -202,6 +266,7 @@ fn media_files_are_taken_from_the_index_of_the_folder() {
         expected.map(|(relative, has_p_hash)| MediaFile {
             path: app.path(relative),
             has_p_hash,
+            has_faces: false,
         })
     );
     let everywhere = app.collection().media_files(&app.path("")).unwrap();
@@ -291,7 +356,7 @@ fn what_the_sample_lacks_is_created_in_the_collection() {
 #[test]
 fn the_sample_of_a_file_outside_the_index_changes_nothing() {
     let app = App::of(&["broken.jpg"]);
-    put(&app, PHOTO, "unindexed.jpg");
+    app.put("unindexed.jpg", PHOTO);
 
     assert_eq!(sample(&app, "unindexed.jpg").p_hash, p_hash_of(PHOTO));
     assert!(!app.has(".collection/thubmnails/unindexed.jpg"));

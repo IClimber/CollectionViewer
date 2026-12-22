@@ -6,6 +6,9 @@
 
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
+pub mod faces;
+pub mod random;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 

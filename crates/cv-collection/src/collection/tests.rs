@@ -130,7 +130,7 @@ fn a_copy_that_was_not_written_does_not_get_the_data_of_the_file_it_replaced() {
     assert!(
         broken
             .collection
-            .commit_media(&broken.path("x.jpg"), stamp, None, Some(42))
+            .commit_media(&broken.path("x.jpg"), stamp, with_p_hash(42))
             .unwrap()
     );
     assert_eq!(broken.element("x.jpg").unwrap().p_hash, Some(42));
@@ -210,7 +210,7 @@ fn a_p_hash_that_was_not_written_does_not_break_the_change_after_it() {
     let stamp = FileStamp::of(Path::new(&broken.path("a.jpg"))).unwrap();
     broken
         .collection
-        .commit_media(&broken.path("a.jpg"), stamp, None, Some(1))
+        .commit_media(&broken.path("a.jpg"), stamp, with_p_hash(1))
         .unwrap();
     broken.fail_next(1);
     broken.rename("a.jpg", "b.jpg");
@@ -220,4 +220,11 @@ fn a_p_hash_that_was_not_written_does_not_break_the_change_after_it() {
         broken.host.sync("/", &Cancel::new(), &mut |_| ()),
         Err(Error::Outside(_))
     ));
+}
+
+fn with_p_hash(p_hash: i64) -> Computed<'static> {
+    Computed {
+        p_hash: Some(p_hash),
+        ..Computed::default()
+    }
 }

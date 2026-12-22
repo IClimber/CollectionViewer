@@ -15,8 +15,8 @@ use std::sync::OnceLock;
 
 use libloading::os::unix::{Library, RTLD_LOCAL, RTLD_NOW};
 
+use crate::beside;
 use crate::error::{Error, Result};
-use crate::library;
 
 const FILE_NAME: &str = "libvips.so.42";
 /// `dlfcn.h`: бібліотека бере свої символи раніше за чужі. Інакше її `GLib` узяв би дані
@@ -26,6 +26,7 @@ const RTLD_DEEPBIND: c_int = 0x8;
 // Значення переліків із заголовків libvips 8.18.
 const FORMAT_UCHAR: c_int = 0;
 const ACCESS_SEQUENTIAL: c_int = 1;
+const KEEP_NONE: c_int = 0;
 const KEEP_ICC: c_int = 8;
 const TRUE: c_int = 1;
 
@@ -34,6 +35,8 @@ const TRUE: c_int = 1;
 pub(crate) enum Fit {
     /// Вписується, зберігаючи пропорції.
     Inside = 0,
+    /// Те саме, але менше за квадрат лишається як є.
+    Shrunk = 2,
     /// Займає його весь.
     Whole = 3,
 }
@@ -73,6 +76,10 @@ pub(crate) struct Vips {
     colourspace: UnaryInt,
     cast: UnaryInt,
     flatten: Unary,
+    resize: unsafe extern "C" fn(Object, *mut Object, f64, ...) -> c_int,
+    extract_band: UnaryInt,
+    extract_area:
+        unsafe extern "C" fn(Object, *mut Object, c_int, c_int, c_int, c_int, ...) -> c_int,
     jpegload: FromFile,
     new_from_file: unsafe extern "C" fn(*const c_char, ...) -> Object,
     find_load: unsafe extern "C" fn(*const c_char) -> *const c_char,
@@ -144,7 +151,7 @@ impl Vips {
     }
 
     fn open() -> std::result::Result<Self, String> {
-        let path = library::find(FILE_NAME).map_err(|error| error.to_string())?;
+        let path = beside::library(FILE_NAME).map_err(|error| error.to_string())?;
         // SAFETY: це libvips, яка йде разом із програмою; завантаження лише готує її дані.
         let library = unsafe { Library::open(Some(&path), RTLD_NOW | RTLD_LOCAL | RTLD_DEEPBIND) }
             .map_err(|error| error.to_string())?;
@@ -157,6 +164,9 @@ impl Vips {
             colourspace: symbol(&library, c"vips_colourspace")?,
             cast: symbol(&library, c"vips_cast")?,
             flatten: symbol(&library, c"vips_flatten")?,
+            resize: symbol(&library, c"vips_resize")?,
+            extract_band: symbol(&library, c"vips_extract_band")?,
+            extract_area: symbol(&library, c"vips_extract_area")?,
             jpegload: symbol(&library, c"vips_jpegload")?,
             new_from_file: symbol(&library, c"vips_image_new_from_file")?,
             find_load: symbol(&library, c"vips_foreign_find_load")?,
@@ -384,6 +394,23 @@ impl Image {
         })
     }
 
+    /// Файл JPEG, у якому лишаються тільки точки.
+    pub(crate) fn to_bare_jpeg(&self, quality: c_int) -> Result<Vec<u8>> {
+        // SAFETY: те саме.
+        self.vips.saved(|bytes, length| unsafe {
+            (self.vips.jpegsave)(
+                self.object,
+                bytes,
+                length,
+                c"Q".as_ptr(),
+                quality,
+                c"keep".as_ptr(),
+                KEEP_NONE,
+                END,
+            )
+        })
+    }
+
     /// Файл PNG; з описового в ньому лишається тільки профіль кольорів.
     pub(crate) fn to_png(&self) -> Result<Vec<u8>> {
         // SAFETY: те саме.
@@ -420,6 +447,33 @@ impl Image {
                 fit as c_int,
                 END,
             )
+        })
+    }
+
+    /// Зменшене чи збільшене у `scale` разів.
+    pub(crate) fn scaled(&self, scale: f64) -> Result<Self> {
+        // SAFETY: образ живий, список параметрів закінчує NULL.
+        self.vips
+            .made(|out| unsafe { (self.vips.resize)(self.object, out, scale, END) })
+    }
+
+    /// Квадрат зі стороною `side`, лівий верхній кут якого — (`left`, `top`).
+    pub(crate) fn square(&self, (left, top): (c_int, c_int), side: c_int) -> Result<Self> {
+        // SAFETY: те саме.
+        self.vips.made(|out| unsafe {
+            (self.vips.extract_area)(self.object, out, left, top, side, side, END)
+        })
+    }
+
+    /// Не більше трьох смуг: самі кольори.
+    pub(crate) fn in_three_bands(self) -> Result<Self> {
+        if self.bands() <= 3 {
+            return Ok(self);
+        }
+        let count: c_int = 3;
+        // SAFETY: те саме; за назвою параметра йде ціле число.
+        self.vips.made(|out| unsafe {
+            (self.vips.extract_band)(self.object, out, 0, c"n".as_ptr(), count, END)
         })
     }
 

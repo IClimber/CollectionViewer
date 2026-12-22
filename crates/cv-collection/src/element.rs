@@ -102,13 +102,11 @@ impl Element {
     }
 }
 
-/// Ставить файлам пораховані `p_hash`; яких в індексі вже немає, ті пропускаються.
-pub(crate) fn set_p_hashes(connection: &Connection, p_hashes: &[(String, i64)]) -> Result<()> {
-    let mut update = connection
-        .prepare_cached("UPDATE elements SET p_hash = ? WHERE full_path = ? AND type = ?")?;
-    for (path, p_hash) in p_hashes {
-        update.execute(params![p_hash, path, ElementKind::File])?;
-    }
+/// Ставить файлові порахований `p_hash`; якого в індексі вже немає, той пропускається.
+pub(crate) fn set_p_hash(connection: &Connection, path: &str, p_hash: i64) -> Result<()> {
+    connection
+        .prepare_cached("UPDATE elements SET p_hash = ? WHERE full_path = ? AND type = ?")?
+        .execute(params![p_hash, path, ElementKind::File])?;
     Ok(())
 }
 

@@ -1,9 +1,15 @@
 //! Пошук елементів колекції.
 
+use std::collections::HashMap;
+
+use cv_media::faces::Vector;
 use rusqlite::types::ToSql;
 use rusqlite::{Connection, Result, params_from_iter};
 
+use crate::database::json;
 use crate::element::{COLUMNS, Element, UNDER};
+use crate::people::read::photos_with_faces;
+use crate::people::threshold;
 
 /// Індекс назв складається з трійок символів: коротший текст він не знаходить.
 const NAME_INDEX_MIN_CHARS: usize = 3;
@@ -19,6 +25,19 @@ pub struct Search<'a> {
     pub folder: &'a str,
     /// Схожість на зображення; тоді найсхожіші йдуть першими.
     pub similar: Option<Similar>,
+    /// Люди, кожна з яких має бути на фото.
+    pub persons: &'a [i64],
+    /// Обличчя, на які схожі мають бути на фото; тоді найсхожіші йдуть першими.
+    pub faces: Option<LikeFaces<'a>>,
+}
+
+/// Схожість на обличчя.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LikeFaces<'a> {
+    /// На кожне з них на фото має бути схоже.
+    pub vectors: &'a [Vector],
+    /// Те саме, що [`crate::people::GroupingSettings::strictness`].
+    pub strictness: u8,
 }
 
 /// Схожість на зображення.
@@ -31,7 +50,7 @@ pub struct Similar {
 }
 
 impl Search<'_> {
-    /// Знайдені елементи; без [`Search::similar`] — у довільному порядку.
+    /// Знайдені елементи; без [`Search::similar`] і [`Search::faces`] — у довільному порядку.
     ///
     /// # Errors
     ///
@@ -62,6 +81,23 @@ impl Search<'_> {
             parameters.push(Box::new(self.name));
         }
 
+        for person in self.persons {
+            conditions.push("id IN (SELECT element_id FROM faces WHERE person_id = ?)");
+            parameters.push(Box::new(person));
+        }
+
+        let photos = match &self.faces {
+            Some(faces) => {
+                photos_with_faces(connection, faces.vectors, threshold(faces.strictness))?
+            }
+            None => HashMap::new(),
+        };
+        if self.faces.is_some() {
+            let ids: Vec<i64> = photos.keys().copied().collect();
+            conditions.push("id IN (SELECT value FROM json_each(?))");
+            parameters.push(Box::new(json(&ids)));
+        }
+
         let mut order = "";
         if let Some(similar) = &self.similar {
             conditions.push("p_hash IS NOT NULL AND hamming_distance(p_hash, ?) <= ?");
@@ -77,9 +113,17 @@ impl Search<'_> {
         } else {
             format!("WHERE {}", conditions.join(" AND "))
         };
-        connection
+        let mut found = connection
             .prepare(&format!("SELECT {COLUMNS} FROM elements {filter} {order}"))?
             .query_map(params_from_iter(&parameters), Element::from_row)?
-            .collect()
+            .collect::<Result<Vec<Element>>>()?;
+        if self.faces.is_some() {
+            found.sort_by(|a, b| {
+                photos[&b.id]
+                    .total_cmp(&photos[&a.id])
+                    .then_with(|| a.path.cmp(&b.path))
+            });
+        }
+        Ok(found)
     }
 }

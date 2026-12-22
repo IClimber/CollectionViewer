@@ -1,7 +1,10 @@
 [alias]
 xtask = "run --quiet --package xtask --"
 
-# Нативні бібліотеки: у готовій програмі вони лежать у `lib/` поруч із нею, а тут їх кладе
-# `cargo xtask libs`.
+# У готовій програмі `lib/` з нативними бібліотеками й `models/` з моделями лежать поруч із нею.
+# Тут бібліотеки кладе `cargo xtask libs`. Телеметрію ONNX Runtime програма вимикає в `main`, а в
+# тестів `main` чужий.
 [env]
 CV_LIB_DIR = { value = "lib", relative = true }
+CV_MODELS_DIR = { value = "models", relative = true }
+ORT_DISABLE_TELEMETRY = "1"

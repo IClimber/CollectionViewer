@@ -136,3 +136,8 @@ impl BulkDatabase {
 fn close(connection: Connection) -> Result<()> {
     connection.close().map_err(|(_, error)| error.into())
 }
+
+/// Числа як масив JSON для `json_each`: так їх кількість у запиті не обмежена.
+pub(crate) fn json(ids: &[i64]) -> String {
+    serde_json::Value::from(ids).to_string()
+}

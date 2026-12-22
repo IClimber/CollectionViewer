@@ -64,9 +64,12 @@ pub fn assert_matches_disk(connection: &Connection, root: &Path) {
 /// Запускає в окремому процесі тест `child` цього самого файла й каже, чи дійшов він до
 /// кінця: інакше він мав убити себе сам.
 pub fn run_child(variables: &[(&str, &str)]) -> bool {
+    // Убитий процес своїх тимчасових тек не прибирає, тож вони лежать у нашій.
+    let temporary = tempfile::tempdir().unwrap();
     let output = Command::new(std::env::current_exe().unwrap())
         .args(["--exact", "child", "--test-threads=1"])
         .envs(variables.iter().copied())
+        .env("TMPDIR", temporary.path())
         .output()
         .unwrap();
     assert!(
@@ -84,7 +87,7 @@ pub mod app {
     use std::path::{Path, PathBuf};
     use std::sync::Arc;
 
-    use cv_collection::collection::{Collection, FileStamp};
+    use cv_collection::collection::{Collection, Computed, FileStamp};
     use cv_collection::element::Element;
     use cv_collection::error::{Error, Result};
     use cv_collection::host::Host;
@@ -133,6 +136,12 @@ pub mod app {
                 self.root.path().join(relative)
             };
             path.into_os_string().into_string().unwrap()
+        }
+
+        /// Кладе за цим шляхом справжній файл із корпусу.
+        pub fn put(&self, relative: &str, corpus: &str) {
+            let corpus = cv_fixtures::root().join("corpora").join(corpus);
+            fs::copy(corpus, self.path(relative)).unwrap();
         }
 
         pub fn write(&self, relative: &str) {
@@ -260,9 +269,13 @@ pub mod app {
             thumbnail: &str,
             p_hash: i64,
         ) -> bool {
-            let thumbnail = Some(thumbnail.as_bytes());
+            let computed = Computed {
+                thumbnail: Some(thumbnail.as_bytes()),
+                p_hash: Some(p_hash),
+                faces: None,
+            };
             self.collection()
-                .commit_media(&self.path(relative), stamp, thumbnail, Some(p_hash))
+                .commit_media(&self.path(relative), stamp, computed)
                 .unwrap()
         }
 

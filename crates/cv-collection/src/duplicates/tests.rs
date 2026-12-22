@@ -1,8 +1,12 @@
 #![allow(clippy::unwrap_used)]
 
 use std::collections::BTreeSet;
+use std::sync::Mutex;
+
+use cv_fixtures::random::Random;
 
 use super::*;
+use crate::lock;
 
 fn options(max_distance: u32, grouping: Grouping) -> Options {
     Options {
@@ -72,29 +76,13 @@ fn by_definition(hashes: &[u64], options: Options) -> Groups {
     }
 }
 
-/// Найпростіший генератор випадкових чисел: тести мають щоразу отримувати ті самі.
-struct Random(u64);
-
-impl Random {
-    fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mixed = (self.0 ^ self.0 >> 30).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        let mixed = (mixed ^ mixed >> 27).wrapping_mul(0x94D0_49BB_1331_11EB);
-        mixed ^ mixed >> 31
-    }
-
-    fn below(&mut self, limit: u64) -> u64 {
-        self.next() % limit
-    }
-}
-
 /// Як справжні: старший біт завжди 1, а серед поодиноких є купки схожих, що відрізняються від
 /// спільної середини щонайбільше на `max_flips` бітів.
 fn clustered(count: usize, max_flips: u32, seed: u64) -> Vec<u64> {
-    let mut random = Random(seed);
+    let mut random = Random::new(seed);
     let mut hashes = Vec::new();
     while hashes.len() < count {
-        let center = random.next() | 1 << 63;
+        let center = random.number() | 1 << 63;
         let size = if random.below(4) == 0 {
             2 + random.below(10)
         } else {

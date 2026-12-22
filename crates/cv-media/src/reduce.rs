@@ -22,6 +22,11 @@ pub(crate) fn thumbnail(path: &Path) -> Result<Image> {
     in_colour(Vips::load()?.thumbnail(path, THUMBNAIL_SIZE, Fit::Inside)?)
 }
 
+/// Зображення, не більше за квадрат зі стороною `side`; менше лишається як є.
+pub(crate) fn shrunk(path: &Path, side: c_int) -> Result<Image> {
+    in_colour(Vips::load()?.thumbnail(path, side, Fit::Shrunk)?)
+}
+
 /// Семпл оригіналу, з якого рахується `p_hash`. Пропорції не зберігаються.
 pub(crate) fn sample(path: &Path) -> Result<Box<Sample>> {
     to_sample(&Vips::load()?.thumbnail(path, SAMPLE_SIDE, Fit::Whole)?)

@@ -13,15 +13,18 @@ use std::thread;
 use std::time::{Duration, SystemTime};
 
 use cv_core::cancel::Cancel;
+use cv_media::faces::Face;
 use rusqlite::Connection;
 
-use crate::cache::Cache;
+use crate::cache::{self, Cache};
 use crate::database::{BulkDatabase, Database};
 use crate::element::{self, Element};
 use crate::error::{Error, Result};
-use crate::index::{Disk, Indexer, Step};
+use crate::index::{CacheChanges, Disk, Indexer, Step};
 use crate::journal::{self, Journal, Pending};
 use crate::lock;
+use crate::people::People;
+use crate::people::faces;
 use crate::place::Place;
 use crate::search::Search;
 use crate::tags;
@@ -41,14 +44,34 @@ pub struct Collection {
     /// `None` — колекцію закрито.
     database: Mutex<Option<Database>>,
     journal: Journal,
+    people: People,
 }
 
-/// Пораховане під час сканування, що ще не записано.
+/// Що сканування порахувало для файла.
+#[derive(Debug, Default)]
+pub struct Computed<'a> {
+    /// Вміст файла мініатюри.
+    pub thumbnail: Option<&'a [u8]>,
+    /// Перцептивний хеш.
+    pub p_hash: Option<i64>,
+    /// Усі обличчя файла: вони замінять знайдені раніше.
+    pub faces: Option<Vec<Face>>,
+}
+
+/// Пораховане під час сканування, що ще не записано; шляхи — від кореня колекції.
 #[derive(Debug, Default)]
 struct Writer {
-    p_hashes: Vec<(String, i64)>,
+    pending: Vec<Scanned>,
     is_flush_scheduled: bool,
     is_closed: bool,
+}
+
+/// Пораховане для одного файла.
+#[derive(Debug)]
+struct Scanned {
+    path: String,
+    p_hash: Option<i64>,
+    faces: Option<Vec<Face>>,
 }
 
 /// Розмір і час зміни файла: за ними видно, що за шляхом досі той самий файл.
@@ -102,6 +125,7 @@ impl Collection {
             cache,
             with_hidden: AtomicBool::new(with_hidden),
             writer: Mutex::default(),
+            people: People::default(),
         })
     }
 
@@ -146,11 +170,14 @@ impl Collection {
         self.cache.avatar(face)
     }
 
-    /// Чи є мініатюра файла. Порожня не рахується: такою вона буває після втрати живлення.
+    pub(crate) fn people(&self) -> &People {
+        &self.people
+    }
+
+    /// Чи є мініатюра файла.
     pub(crate) fn has_thumbnail(&self, path: &str) -> bool {
         self.thumbnail(path)
-            .and_then(|thumbnail| thumbnail.metadata().ok())
-            .is_some_and(|data| data.len() > 0)
+            .is_some_and(|thumbnail| cache::is_ready(&thumbnail))
     }
 
     /// Шлях теки в індексі; тека-посилання — це тека, до якої воно веде. Посилання за межі
@@ -163,7 +190,7 @@ impl Collection {
 
     // ---- Читання ----
 
-    /// Те саме, що [`Collection::read`], але бачить і щойно пораховані `p_hash`.
+    /// Те саме, що [`Collection::read`], але бачить і щойно пораховане.
     pub(crate) fn read_current<T>(
         &self,
         read: impl FnOnce(&Connection) -> rusqlite::Result<T>,
@@ -172,7 +199,10 @@ impl Collection {
         self.read(read)
     }
 
-    fn read<T>(&self, read: impl FnOnce(&Connection) -> rusqlite::Result<T>) -> Result<T> {
+    pub(crate) fn read<T>(
+        &self,
+        read: impl FnOnce(&Connection) -> rusqlite::Result<T>,
+    ) -> Result<T> {
         let database = lock(&self.database);
         let database = database.as_ref().ok_or(Error::Closed)?;
         Ok(read(database.connection())?)
@@ -197,7 +227,7 @@ impl Collection {
             return Ok(None);
         };
         let mut writer = lock(&self.writer);
-        if writer.p_hashes.iter().any(|(path, _)| *path == relative) {
+        if writer.pending.iter().any(|file| file.path == relative) {
             self.write_scan_results(&mut writer);
         }
         drop(writer);
@@ -225,7 +255,10 @@ impl Collection {
     // ---- Запис ----
 
     /// Записи, які не міняють індекс, однією транзакцією.
-    fn transaction<T>(&self, change: impl FnOnce(&Connection) -> rusqlite::Result<T>) -> Result<T> {
+    pub(crate) fn transaction<T>(
+        &self,
+        change: impl FnOnce(&Connection) -> rusqlite::Result<T>,
+    ) -> Result<T> {
         let mut database = lock(&self.database);
         let database = database.as_mut().ok_or(Error::Closed)?;
         let transaction = database.connection_mut().transaction()?;
@@ -250,21 +283,41 @@ impl Collection {
             let result = change(&mut indexer)?;
             (result, indexer.commit()?)
         };
-        self.cache.apply(&changes);
+        self.follow(&changes);
         Ok(result)
+    }
+
+    /// Приводить решту до щойно записаної транзакції.
+    fn follow(&self, changes: &CacheChanges) {
+        self.cache.apply(changes);
+        if !changes.faces.is_empty() {
+            self.people.mark_changed();
+        }
     }
 
     /// Окремою транзакцією, щоб невдала зміна не забрала з собою пораховане для інших файлів.
     /// Чого записати не вдалося, те порахується знову: лишати його не можна, бо шляхи далі
     /// можуть дістатися іншим файлам.
     fn write_scan_results(&self, writer: &mut Writer) {
-        if writer.p_hashes.is_empty() {
+        if writer.pending.is_empty() {
             return;
         }
-        let p_hashes = std::mem::take(&mut writer.p_hashes);
-        let written = self.transaction(|database| element::set_p_hashes(database, &p_hashes));
-        if let Err(error) = written {
-            log::error!("Failed to write the pending p_hash values: {error}");
+        let pending = std::mem::take(&mut writer.pending);
+        let written = self.transaction(|database| {
+            let mut changes = CacheChanges::default();
+            for file in pending {
+                if let Some(p_hash) = file.p_hash {
+                    element::set_p_hash(database, &file.path, p_hash)?;
+                }
+                if let Some(found) = file.faces {
+                    faces::replace(database, &file.path, found, &mut changes.faces)?;
+                }
+            }
+            Ok(changes)
+        });
+        match written {
+            Ok(changes) => self.follow(&changes),
+            Err(error) => log::error!("Failed to write the results of a scan: {error}"),
         }
     }
 
@@ -273,24 +326,24 @@ impl Collection {
         self.write_scan_results(&mut lock(&self.writer));
     }
 
-    /// Кладе готову мініатюру в кеш, а `p_hash` в індекс, лише якщо за шляхом досі той самий
-    /// файл, з якого їх рахували. Файл, перейменований чи видалений посеред роботи, не лишить
+    /// Кладе пораховане в колекцію, лише якщо за шляхом досі той самий файл, з якого його
+    /// рахували. Файл, перейменований чи видалений посеред роботи, не лишить
     /// мініатюру за старим шляхом і не віддасть її іншому, що зайняв його назву.
     ///
-    /// `thumbnail` — вміст файла мініатюри. Каже, чи прийнято результат.
+    /// Каже, чи прийнято результат.
     ///
     /// # Errors
     ///
-    /// Мініатюру не вдалося записати; тоді й `p_hash` не записується.
+    /// Мініатюру не вдалося записати; тоді не записується й решта.
     pub fn commit_media(
         self: &Arc<Self>,
         path: &str,
         stamp: FileStamp,
-        thumbnail: Option<&[u8]>,
-        p_hash: Option<i64>,
+        computed: Computed<'_>,
     ) -> io::Result<bool> {
         // До замка: запис на диск не має затримувати решту змін.
-        let thumbnail = thumbnail
+        let thumbnail = computed
+            .thumbnail
             .map(|thumbnail| self.cache.write_temporary(thumbnail))
             .transpose()?;
         let mut writer = lock(&self.writer);
@@ -304,10 +357,25 @@ impl Collection {
         if let Some(thumbnail) = thumbnail {
             self.cache.put_thumbnail(thumbnail, &relative)?;
         }
-        if let Some(p_hash) = p_hash {
-            writer.p_hashes.push((relative, p_hash));
+        if computed.p_hash.is_some() || computed.faces.is_some() {
+            writer.pending.push(Scanned {
+                path: relative,
+                p_hash: computed.p_hash,
+                faces: computed.faces,
+            });
             self.schedule_flush(&mut writer);
         }
+        Ok(true)
+    }
+
+    /// Кладе аватарку, створену наново. `false` — колекцію закрито або обличчя вже немає.
+    pub(crate) fn write_avatar(&self, face: i64, avatar: &[u8]) -> Result<bool> {
+        // Під замком: інакше аватарка могла б з'явитися після видалення обличчя.
+        let writer = lock(&self.writer);
+        if writer.is_closed || !self.read(|database| faces::exists(database, face))? {
+            return Ok(false);
+        }
+        self.cache.put_avatar(face, avatar)?;
         Ok(true)
     }
 
@@ -330,7 +398,7 @@ impl Collection {
         match spawned {
             Ok(_) => writer.is_flush_scheduled = true,
             // Запише наступна зміна, пошук або закриття колекції.
-            Err(error) => log::error!("Failed to schedule writing p_hash values: {error}"),
+            Err(error) => log::error!("Failed to schedule writing the results of a scan: {error}"),
         }
     }
 

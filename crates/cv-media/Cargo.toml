@@ -12,6 +12,7 @@ workspace = true
 cv-core.workspace = true
 libc.workspace = true
 libloading.workspace = true
+ort.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true

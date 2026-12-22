@@ -17,6 +17,7 @@ rustix.workspace = true
 zip.workspace = true
 
 [dev-dependencies]
+cv-fixtures.workspace = true
 proptest.workspace = true
 rusqlite.workspace = true
 rustix = { workspace = true, features = ["process"] }

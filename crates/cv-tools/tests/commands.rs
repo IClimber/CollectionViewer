@@ -94,3 +94,48 @@ fn verification_sees_what_differs_and_changes_nothing() {
     assert_eq!(errors.lines().count(), 2);
     assert_eq!(fs::read(&database).unwrap(), before);
 }
+
+#[test]
+fn faces_are_found_and_grouped() {
+    let root = tempfile::tempdir().unwrap();
+    let photo = cv_fixtures::root().join("corpora/faces/armstrong-1969.jpg");
+    for name in ["1.jpg", "2.jpg", "3.jpg"] {
+        fs::copy(&photo, path(&root, name)).unwrap();
+    }
+
+    // Телеметрію вимикає сама програма, а не її оточення.
+    let scan = Command::new(env!("CARGO_BIN_EXE_cv-tools"))
+        .args(["scan", ".", "--faces", "missing"])
+        .current_dir(root.path())
+        .env_remove("ORT_DISABLE_TELEMETRY")
+        .output()
+        .unwrap();
+    let errors = String::from_utf8_lossy(&scan.stderr);
+    assert!(scan.status.success(), "{errors}");
+
+    let grouped = succeeds(&root, &["group", "."]);
+    assert!(grouped.starts_with("Людей: 1;"), "{grouped}");
+    let people = succeeds(&root, &["people", "."]);
+    assert!(people.contains("без імені; фото: 3;"), "{people}");
+    succeeds(&root, &["scan", ".", "--faces", "again"]);
+    succeeds(&root, &["group", ".", "--new"]);
+    assert_eq!(succeeds(&root, &["people", "."]), people);
+}
+
+#[test]
+fn a_scan_that_cannot_look_for_faces_still_does_the_rest() {
+    let root = tempfile::tempdir().unwrap();
+    let photo = cv_fixtures::root().join("corpora/faces/armstrong-1969.jpg");
+    fs::copy(&photo, path(&root, "a.jpg")).unwrap();
+
+    let scan = Command::new(env!("CARGO_BIN_EXE_cv-tools"))
+        .args(["scan", ".", "--faces", "missing"])
+        .current_dir(root.path())
+        .env("CV_MODELS_DIR", root.path())
+        .output()
+        .unwrap();
+    assert!(!scan.status.success());
+    let errors = String::from_utf8(scan.stderr).unwrap();
+    assert!(errors.contains("Failed to look for faces"), "{errors}");
+    assert!(path(&root, ".collection/thubmnails/a.jpg").exists());
+}
