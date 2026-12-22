@@ -635,8 +635,7 @@ fn pinned_folders_open_move_and_are_saved() {
         shown.click(&[], name);
         shown.command("add-to-quick-access");
     }
-    let pinned = || shown.window.settings().quick_access.clone();
-    assert_eq!(pinned(), [shown.path("one"), shown.path("two")]);
+    assert_eq!(shown.saved_places(), [shown.path("one"), shown.path("two")]);
     let two = shown.path("two");
     assert!(wait_until(|| has_tooltip(&shown.window, &two)));
     shown.screen.click(&with_tooltip(&shown.window, &two));
@@ -649,14 +648,10 @@ fn pinned_folders_open_move_and_are_saved() {
 
     let action = shown.window.lookup_action("place-up").unwrap();
     action.activate(Some(&1_u32.to_variant()));
-    assert_eq!(pinned(), [shown.path("two"), shown.path("one")]);
+    assert_eq!(shown.saved_places(), [shown.path("two"), shown.path("one")]);
     let action = shown.window.lookup_action("place-remove").unwrap();
     action.activate(Some(&0_u32.to_variant()));
-    assert_eq!(pinned(), [shown.path("one")]);
-
-    shown.window.close();
-    let file = shown.own.path().join("settings.json");
-    assert!(fs::read_to_string(file).unwrap().contains("/one"));
+    assert_eq!(shown.saved_places(), [shown.path("one")]);
 }
 
 #[gtk::test]

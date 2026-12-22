@@ -203,17 +203,18 @@ impl MainWindow {
         })
     }
 
+    /// Міняє налаштування й одразу записує їх: збій програми зміни вже не губить.
     fn change_settings(&self, change: impl FnOnce(&mut Settings)) {
         if let Some(settings) = &mut *self.imp().settings.borrow_mut() {
             change(settings);
         }
+        self.save_settings();
     }
 
     /// Замінює налаштування: з діалогу вони діють одразу.
     pub fn set_settings(&self, settings: Settings) {
         let show_special = settings.show_special_folders != self.settings().show_special_folders;
         self.change_settings(|own| *own = settings);
-        self.save_settings();
         self.apply_settings();
         if show_special {
             self.fill_sidebar();
@@ -318,7 +319,7 @@ impl MainWindow {
         self.imp().refresh_timer.replace(Some(timer));
     }
 
-    /// Прощання: налаштування збережено, те, що вантажилося, спинено.
+    /// Прощання: те, що вантажилося й робилося, спинено.
     fn shut_down(&self) {
         let imp = self.imp();
         if let Some(timer) = imp.refresh_timer.take() {
@@ -326,7 +327,6 @@ impl MainWindow {
         }
         self.cancel_loading();
         self.forget_search();
-        self.save_settings();
         // Недороблене має прибрати за собою, а крок, що вже йде, — записати свою зміну; але вихід
         // через них не зависає.
         let deadline = Instant::now() + CLOSE_TIMEOUT;

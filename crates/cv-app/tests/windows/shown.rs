@@ -180,6 +180,11 @@ impl Shown {
         self.wait_found("Searching finished");
     }
 
+    /// Закріплене, яким його вже записано у файл налаштувань.
+    pub(crate) fn saved_places(&self) -> Vec<String> {
+        cv_app::config::load(&self.own.path().join("settings.json")).quick_access
+    }
+
     /// Написи рядка стану: скільки, що виділено, де.
     pub(crate) fn status(&self) -> String {
         settle(&self.window);
