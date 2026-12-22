@@ -625,6 +625,37 @@ fn the_folder_refreshes_itself() {
 }
 
 #[gtk::test]
+fn a_changed_refresh_works_at_once() {
+    let shown = Shown::new(&["a.txt"]);
+    // Довший проміжок і вимкнення спиняють попередній таймер.
+    for (is_on, interval, shows) in [
+        (true, 100, true),
+        (true, 60_000, false),
+        (true, 100, true),
+        (false, 100, false),
+    ] {
+        shown.window.set_settings(Settings {
+            automatic_refresh: is_on,
+            automatic_refresh_interval: interval,
+            ..settings()
+        });
+        // Нові налаштування й самі перечитують теку.
+        pause(Duration::from_millis(300));
+        create(shown.folder.path(), "b.txt");
+        if shows {
+            shown.wait_names("a.txt b.txt");
+        } else {
+            pause(Duration::from_millis(500));
+            assert_eq!(shown.names(), "a.txt");
+        }
+        fs::remove_file(shown.path("b.txt")).unwrap();
+        if shows {
+            shown.wait_names("a.txt");
+        }
+    }
+}
+
+#[gtk::test]
 fn a_folder_that_became_unreadable_refreshes_without_a_word() {
     let shown = Shown::with(
         &["dir/a.txt"],

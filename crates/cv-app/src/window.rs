@@ -216,6 +216,7 @@ impl MainWindow {
         let show_special = settings.show_special_folders != self.settings().show_special_folders;
         self.change_settings(|own| *own = settings);
         self.apply_settings();
+        self.start_refreshing();
         if show_special {
             self.fill_sidebar();
         }
@@ -290,8 +291,10 @@ impl MainWindow {
         self.show_error(&text).await;
     }
 
-    /// Час від часу показує, що змінилося в теці.
+    /// Час від часу показує, що змінилося в теці, якщо так кажуть налаштування. Попередній
+    /// таймер спиняється.
     fn start_refreshing(&self) {
+        self.stop_refreshing();
         let settings = self.settings();
         if !settings.automatic_refresh {
             return;
@@ -314,12 +317,16 @@ impl MainWindow {
         self.imp().refresh_timer.replace(Some(timer));
     }
 
+    fn stop_refreshing(&self) {
+        if let Some(timer) = self.imp().refresh_timer.take() {
+            timer.remove();
+        }
+    }
+
     /// Прощання: те, що вантажилося й робилося, спинено.
     fn shut_down(&self) {
         let imp = self.imp();
-        if let Some(timer) = imp.refresh_timer.take() {
-            timer.remove();
-        }
+        self.stop_refreshing();
         self.cancel_loading();
         self.forget_search();
         // Недороблене має прибрати за собою, а крок, що вже йде, — записати свою зміну; але вихід
