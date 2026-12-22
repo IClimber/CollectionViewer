@@ -387,6 +387,7 @@ fn some_settings() -> Settings {
         sorting_mode: SortBy::Type,
         file_size_unit_limit: 1000,
         quick_access: vec!["/pinned".to_owned()],
+        show_protected_files: true,
         ..Settings::defaults(&cv_desktop::programs::platform_defaults())
     }
 }
@@ -449,6 +450,7 @@ fn reset_settings_are_shown_and_saved_only_by_the_button() {
     let expected = Settings {
         // Цього у вікні немає.
         quick_access: settings.quick_access,
+        show_protected_files: settings.show_protected_files,
         ..Settings::defaults(&cv_desktop::programs::platform_defaults())
     };
     assert_eq!(asked.answered(), Some(expected));

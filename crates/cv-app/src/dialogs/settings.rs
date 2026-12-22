@@ -36,7 +36,6 @@ struct Fields {
     sorting_mode: gtk::DropDown,
     sort_reversed: gtk::CheckButton,
     show_special_folders: gtk::CheckButton,
-    show_protected_files: gtk::CheckButton,
     show_hidden_files: gtk::CheckButton,
     show_undo_redo_errors: gtk::CheckButton,
     sync_hidden_files: gtk::CheckButton,
@@ -97,7 +96,6 @@ impl Fields {
             sorting_mode: select(&sorts),
             sort_reversed: check_button("Reversed"),
             show_special_folders: check_button("Show special folders"),
-            show_protected_files: check_button("Show protected files"),
             show_hidden_files: check_button("Show hidden files"),
             show_undo_redo_errors: check_button("Show undo and redo errors"),
             sync_hidden_files: check_button("Index hidden files in collections"),
@@ -133,7 +131,6 @@ impl Fields {
 
         let display = Form::new();
         display.add("", &self.show_special_folders);
-        display.add("", &self.show_protected_files);
         display.add("", &self.show_hidden_files);
         add_card(&page, "File display", &display);
 
@@ -200,8 +197,6 @@ impl Fields {
         self.sort_reversed.set_active(settings.sort_reversed);
         self.show_special_folders
             .set_active(settings.show_special_folders);
-        self.show_protected_files
-            .set_active(settings.show_protected_files);
         self.show_hidden_files
             .set_active(settings.show_hidden_files);
         self.show_undo_redo_errors
@@ -241,7 +236,6 @@ impl Fields {
                 .unwrap_or_default(),
             sort_reversed: self.sort_reversed.is_active(),
             show_special_folders: self.show_special_folders.is_active(),
-            show_protected_files: self.show_protected_files.is_active(),
             show_hidden_files: self.show_hidden_files.is_active(),
             show_undo_redo_error_dialogs: self.show_undo_redo_errors.is_active(),
             sync_hidden_files: self.sync_hidden_files.is_active(),

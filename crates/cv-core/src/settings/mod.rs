@@ -129,7 +129,8 @@ pub struct Settings {
     pub sort_reversed: bool,
     /// Показувати особливі теки збоку.
     pub show_special_folders: bool,
-    /// Показувати захищені файли.
+    /// Показувати захищені системні файли Windows. На Linux таких немає, тож у вікні цього поля
+    /// теж немає: воно лише зберігається у файлі.
     pub show_protected_files: bool,
     /// Показувати приховані файли.
     pub show_hidden_files: bool,
