@@ -348,12 +348,17 @@ pub(crate) fn text_of(root: &gtk::Widget, class: &str) -> String {
     text.unwrap().text().unwrap_or_default().into()
 }
 
+/// Напис на кнопці, якщо він там є.
+pub(crate) fn caption(button: &impl IsA<gtk::Widget>) -> Option<glib::GString> {
+    all::<gtk::Label>(button).first().map(gtk::Label::label)
+}
+
 /// Кнопка з таким написом.
 pub(crate) fn button(root: &impl IsA<gtk::Widget>, text: &str) -> gtk::Button {
     descendants(root.upcast_ref())
         .into_iter()
         .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
-        .find(|button| button.label().is_some_and(|label| label == text))
+        .find(|button| caption(button).as_deref() == Some(text))
         .unwrap()
 }
 

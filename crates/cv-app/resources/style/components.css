@@ -496,7 +496,6 @@ choice > button:hover {
 
 choice > button:checked {
   background: var(--selection);
-  font-weight: var(--text-body-strong-weight);
 }
 
 choice.sm > button {

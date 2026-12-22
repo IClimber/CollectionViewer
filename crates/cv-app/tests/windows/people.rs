@@ -19,8 +19,8 @@ use gtk::{gdk, glib};
 use rusqlite::Connection;
 
 use crate::screen::{
-    all, button, choose, descendants, dialog_of, find, key, menu_item, menu_items, open_menu,
-    pause, popovers, says, settle, text_of, wait_until, with_class, with_tooltip,
+    all, button, caption, choose, descendants, dialog_of, find, key, menu_item, menu_items,
+    open_menu, pause, popovers, says, settle, text_of, wait_until, with_class, with_tooltip,
 };
 use crate::shown::{Shown, create};
 
@@ -311,7 +311,7 @@ impl Opened<'_> {
         let buttons = self.tabs().buttons();
         buttons
             .iter()
-            .map(|button| button.label().unwrap_or_default().into())
+            .map(|button| find::<gtk::Label>(button).label().into())
             .collect()
     }
 
@@ -384,9 +384,7 @@ impl Opened<'_> {
     fn press_button(&self, text: &str) {
         settle(&self.window);
         let mut buttons = all::<gtk::Button>(&self.window);
-        buttons.retain(|button| {
-            button.is_mapped() && button.label().is_some_and(|label| label == text)
-        });
+        buttons.retain(|button| button.is_mapped() && caption(button).as_deref() == Some(text));
         self.people.0.screen.click(&buttons[0]);
     }
 

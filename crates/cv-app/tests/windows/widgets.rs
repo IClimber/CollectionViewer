@@ -6,7 +6,7 @@ use cv_app::widgets::{Choice, FacePhoto, TagField, TextField, number_field, stac
 use gtk::prelude::*;
 use gtk::{gdk, glib, graphene};
 
-use crate::screen::{Screen, descendants, find, key, settle, wait_until, with_class};
+use crate::screen::{Screen, caption, descendants, find, key, settle, wait_until, with_class};
 
 struct Choices {
     screen: Rc<Screen>,
@@ -112,6 +112,48 @@ fn arrows_choose_the_neighbour_and_stop_at_the_ends() {
 
     assert_eq!(*choices.changes.borrow(), [1, 2, 1]);
     assert!(choices.choice.has_focus());
+}
+
+/// Вибраний напис жирніший, а перемикачі лишаються на місці.
+#[gtk::test]
+fn options_do_not_move_when_the_choice_changes() {
+    let choices = Choices::open();
+    let places = [0, 1, 2].map(|selected| {
+        choices.choice.set_selected(selected);
+        settle(&choices.window);
+        choices
+            .choice
+            .buttons()
+            .iter()
+            .map(|button| button.compute_bounds(&choices.window).unwrap())
+            .collect::<Vec<_>>()
+    });
+
+    assert_eq!(places[0], places[1]);
+    assert_eq!(places[0], places[2]);
+}
+
+/// Числа в написах міняються самі, зокрема й тоді, коли кнопку миші вже натиснуто.
+#[gtk::test]
+fn a_click_survives_new_texts() {
+    let choices = Choices::open();
+    choices.screen.point_at(&choices.choice.buttons()[1]);
+    choices.screen.button_down(1);
+    settle(&choices.window);
+
+    let texts = ["One · 1", "Two · 2", "Three · 3"].map(String::from);
+    choices.choice.set_texts(&texts);
+    settle(&choices.window);
+    choices.screen.button_up(1);
+    settle(&choices.window);
+
+    assert_eq!(choices.active(), [false, true, false]);
+    let shown = choices
+        .choice
+        .buttons()
+        .into_iter()
+        .map(|button| caption(&button).unwrap());
+    assert_eq!(shown.collect::<Vec<_>>(), texts);
 }
 
 struct Tags {

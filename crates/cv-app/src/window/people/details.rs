@@ -335,9 +335,7 @@ impl Details {
         let faces = format!("Faces · {}", grouped(self.faces.len().into()));
         self.faces_label.set_label(&faces);
         let suggestions = format!("Suggestions · {}", grouped(self.suggestions.len().into()));
-        for (button, text) in self.choice.buttons().iter().zip([faces, suggestions]) {
-            button.set_label(&text);
-        }
+        self.choice.set_texts(&[faces, suggestions]);
     }
 
     /// Де лежать фото виділених облич чи пропозиції, яка на екрані: в одного — його шлях, у

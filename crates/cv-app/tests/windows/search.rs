@@ -239,9 +239,9 @@ impl Opened {
 
     /// Напис над обличчями.
     fn hint(&self) -> String {
-        let stack: gtk::Stack = find(self.window());
-        let page = stack.child_by_name("face").unwrap();
-        find::<gtk::Label>(&page).label().into()
+        let stacks = self.all::<gtk::Stack>();
+        let page = stacks.iter().find_map(|stack| stack.child_by_name("face"));
+        find::<gtk::Label>(&page.unwrap()).label().into()
     }
 
     /// Обличчя під фото, які справді можна натиснути.

@@ -4,7 +4,7 @@ use gtk::glib;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 
-use super::Glyph;
+use super::{Glyph, label};
 
 /// Номер вибраного серед варіантів, перелічених у тому самому порядку.
 pub(crate) fn index_in<T: PartialEq>(options: &[T], chosen: &T) -> u32 {
@@ -17,6 +17,29 @@ pub(crate) fn index_in<T: PartialEq>(options: &[T], chosen: &T) -> u32 {
 /// Навпаки: варіант із цим номером.
 pub(crate) fn chosen_in<T: Copy>(options: &[T], index: u32) -> Option<T> {
     options.get(index as usize).copied()
+}
+
+/// Перемикач із написом.
+fn segment(text: &str) -> gtk::ToggleButton {
+    let button = gtk::ToggleButton::new();
+    set_text(&button, text);
+    button
+}
+
+/// Напис перемикача: у вибраного жирніший.
+///
+/// `Stack` бере місця на найширшу зі сторінок, тож від вибору перемикач не ширшає.
+fn set_text(button: &gtk::ToggleButton, text: &str) {
+    let pages = gtk::Stack::new();
+    pages.add_named(&gtk::Label::new(Some(text)), Some("other"));
+    pages.add_named(&label(text, &["text-strong"]), Some("chosen"));
+    button
+        .bind_property("active", &pages, "visible-child-name")
+        .transform_to(|_, is_active: bool| Some(if is_active { "chosen" } else { "other" }))
+        .sync_create()
+        .build();
+    button.set_child(Some(&pages));
+    button.update_property(&[gtk::accessible::Property::Label(text)]);
 }
 
 mod imp {
@@ -116,18 +139,14 @@ impl Choice {
     /// Варіанти зліва направо; спершу вибрано перший.
     #[must_use]
     pub fn new(options: &[&str]) -> Self {
-        Self::of(
-            options
-                .iter()
-                .map(|text| gtk::ToggleButton::with_label(text)),
-        )
+        Self::of(options.iter().map(|text| segment(text)))
     }
 
     /// Варіанти з підказками: напис і його підказка.
     #[must_use]
     pub fn with_tips(options: &[(&str, &str)]) -> Self {
         Self::of(options.iter().map(|(text, tip)| {
-            let button = gtk::ToggleButton::with_label(text);
+            let button = segment(text);
             button.set_tooltip_text(Some(tip));
             button
         }))
@@ -182,7 +201,14 @@ impl Choice {
         choice
     }
 
-    /// Перемикачі зліва направо.
+    /// Нові написи тих самих варіантів.
+    pub fn set_texts(&self, texts: &[String]) {
+        for (button, text) in self.imp().buttons.borrow().iter().zip(texts) {
+            set_text(button, text);
+        }
+    }
+
+    /// Перемикачі зліва направо; написи міняє `set_texts`.
     #[must_use]
     pub fn buttons(&self) -> Vec<gtk::ToggleButton> {
         self.imp().buttons.borrow().clone()
