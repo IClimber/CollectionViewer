@@ -7,6 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use crate::fs::EntryLookup;
+use crate::name::retag::tags_of;
 use crate::name::tags::{self, InvalidTag};
 
 /// Запис, який перейменовують за шаблоном.
@@ -115,6 +116,16 @@ pub fn copy_name(lookup: &impl EntryLookup, directory: &Path, entry: Entry<'_>) 
     available_name(lookup, directory, &base, entry.is_directory)
 }
 
+/// Нова назва для `name`, яку набрали, не бачачи її тегів: вони лишаються, а набрані додаються до
+/// них. З порожньої назви самі теги назви не роблять.
+pub fn with_tags_of(name: &str, typed: &str, is_directory: bool) -> Result<String, InvalidTag> {
+    if typed.is_empty() {
+        return Ok(String::new());
+    }
+    let all = tags_of([name, typed]);
+    tags::write_tags(typed, all.iter().map(String::as_str), is_directory)
+}
+
 /// Назви для групи записів за шаблоном перейменування.
 ///
 /// Кожен запис лишає своє розширення й свої теги; теги з шаблону додаються до них.
@@ -129,7 +140,6 @@ pub fn available_names(
     };
 
     let pattern_parts = tags::split_name(pattern, first.is_directory);
-    let pattern_tags = tags::parse_tags(pattern);
 
     // Основа залежить лише від того, чи збіглося розширення, тож обидва варіанти відомі
     // наперед.
@@ -149,13 +159,8 @@ pub fn available_names(
             &stem_with_extension
         };
 
-        let mut entry_tags = tags::parse_tags(entry.name);
-        for tag in &pattern_tags {
-            if !entry_tags.contains(tag) {
-                entry_tags.push(tag.clone());
-            }
-        }
-        let block = tags::format_tag_block(entry_tags.iter().map(String::as_str))?;
+        let all = tags_of([entry.name, pattern]);
+        let block = tags::format_tag_block(all.iter().map(String::as_str))?;
 
         for index in next_index.. {
             let candidate = tags::join_name(&format!("{stem} ({index})"), &block, parts.extension);
@@ -221,6 +226,29 @@ mod tests {
             "archive - Copy.tar.gz"
         );
         assert_eq!(with_suffix(".bashrc", " (1)", false), ".bashrc (1)");
+    }
+
+    #[test]
+    fn unseen_tags_stay_in_the_new_name() {
+        for (name, typed, is_directory, expected) in [
+            ("a {#sea #sun}.jpg", "b.jpg", false, "b {#sea #sun}.jpg"),
+            ("a {#sea}.jpg", "b.png", false, "b {#sea}.png"),
+            ("a {#sea}.jpg", "b", false, "b {#sea}"),
+            ("a {#sea}", "b.c", true, "b.c {#sea}"),
+            (
+                "a {#sea}.jpg",
+                "b {#sun #sea}.jpg",
+                false,
+                "b {#sea #sun}.jpg",
+            ),
+            ("{#sea}.jpg", "b.jpg", false, "b {#sea}.jpg"),
+            ("a {#sea}.jpg", "", false, ""),
+        ] {
+            assert_eq!(
+                with_tags_of(name, typed, is_directory),
+                Ok(expected.to_owned())
+            );
+        }
     }
 
     #[test]

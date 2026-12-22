@@ -27,8 +27,9 @@ impl MainWindow {
         click.connect_pressed(glib::clone!(
             #[weak(rename_to = window)]
             self,
-            move |click, _, _, _| {
+            move |click, _, x, y| {
                 window.layout().files.forget_typed();
+                window.leave_name_field(click, x, y);
                 // Бічні кнопки миші — назад і вперед.
                 let action = match click.current_button() {
                     8 => "win.go-back",
@@ -51,9 +52,25 @@ impl MainWindow {
         });
     }
 
+    /// Клацнули повз поле нової назви — воно закривається, навіть якщо там клавіатури ніхто не бере.
+    fn leave_name_field(&self, click: &gtk::GestureClick, x: f64, y: f64) {
+        let files = &self.layout().files;
+        let field = files.name_field();
+        // Меню самого поля — окрема поверхня.
+        let is_in_window =
+            click.current_event().and_then(|event| event.surface()) == self.surface();
+        let is_beside = self
+            .pick(x, y, gtk::PickFlags::DEFAULT)
+            .is_none_or(|picked| &picked != field && !picked.is_ancestor(field));
+        if field.is_visible() && is_in_window && is_beside {
+            files.grab_focus();
+        }
+    }
+
     /// Чи клавіатура в полі вводу.
     pub(super) fn is_typing_in_field(&self) -> bool {
-        gtk::prelude::GtkWindowExt::focus(self).is_some_and(|focus| focus.is::<gtk::Text>())
+        gtk::prelude::GtkWindowExt::focus(self)
+            .is_some_and(|focus| focus.is::<gtk::Text>() || focus.is::<gtk::TextView>())
     }
 
     fn type_key(&self, key: gdk::Key, held: gdk::ModifierType) -> glib::Propagation {

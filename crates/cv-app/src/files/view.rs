@@ -15,7 +15,7 @@ use super::model::FileModel;
 use super::pictures::Pictures;
 use super::{Entry, FileItem, file_list};
 use crate::tokens::SIZE_ICON;
-use crate::widgets::entry::{FileRow, FileTile, set_hidden_item};
+use crate::widgets::entry::{FileRow, FileTile, set_hidden_item, set_renamed_item};
 use crate::widgets::{Picture, cancel_drag_with_escape, has_keyboard, point, spot};
 
 mod imp {
@@ -31,6 +31,7 @@ mod imp {
 
     use super::{DisplayMode, Pictures};
     use crate::files::FileModel;
+    use crate::files::rename::Renaming;
     use crate::files::tiles::{TileArea, Tiles};
     use crate::files::type_ahead::Typed;
     use crate::widgets::{entry::FileHeader, floating_hint, has_keyboard, message, stack};
@@ -56,12 +57,12 @@ mod imp {
     pub struct FileView {
         pub(super) header: FileHeader,
         pub(super) message: gtk::Label,
-        pub(super) scroller: gtk::ScrolledWindow,
+        pub(in crate::files) scroller: gtk::ScrolledWindow,
         pub(in crate::files) hint: gtk::Label,
         pub(super) list: gtk::ListView,
         pub(super) grid: gtk::GridView,
         tiles: TileArea,
-        pub(super) mode: Cell<DisplayMode>,
+        pub(in crate::files) mode: Cell<DisplayMode>,
         /// Чи показувати в назвах теги.
         pub(in crate::files) with_tags: Cell<bool>,
         pub(super) pictures: OnceCell<Rc<Pictures>>,
@@ -78,6 +79,7 @@ mod imp {
         /// Кнопка, якою зараз тягнуть файли звідси.
         pub(super) dragged_with: Cell<Option<u32>>,
         pub(in crate::files) typed: Typed,
+        pub(in crate::files) renaming: Renaming,
         pub(super) placement: Cell<Option<Placement>>,
     }
 
@@ -115,6 +117,7 @@ mod imp {
                 pressed_with: Cell::new(0),
                 dragged_with: Cell::new(None),
                 typed: Typed::default(),
+                renaming: Renaming::default(),
                 placement: Cell::default(),
             }
         }
@@ -149,6 +152,9 @@ mod imp {
             self.hint.set_visible(false);
             self.hint.add_css_class("type-ahead");
             let overlay = gtk::Overlay::builder().child(&self.scroller).build();
+            // За краєм списку поля нової назви не видно.
+            overlay.set_overflow(gtk::Overflow::Hidden);
+            view.connect_name_field(&overlay);
             overlay.add_overlay(&self.hint);
             let header = stack(gtk::Orientation::Vertical, &["file-header-place"]);
             header.append(self.header.widget());
@@ -222,6 +228,8 @@ mod imp {
         /// Показує список поточного вигляду. Інший від'єднано від моделі: інакше він тримав би
         /// власні рядки.
         pub(super) fn show_list(&self, model: Option<&FileModel>) {
+            // Поле стояло над файлом попереднього списку.
+            self.obj().close_name_field();
             self.list.set_model(None::<&gtk::NoSelection>);
             self.grid.set_model(None::<&gtk::NoSelection>);
             let is_list = self.mode.get() == DisplayMode::ListView;
@@ -300,7 +308,10 @@ impl FileView {
     /// Показує в назвах теги чи ховає їх.
     pub fn set_with_tags(&self, with_tags: bool) {
         if self.imp().with_tags.replace(with_tags) != with_tags {
-            self.refresh();
+            self.keep_keyboard(|| {
+                self.close_name_field();
+                self.refresh();
+            });
         }
     }
 
@@ -391,8 +402,8 @@ impl FileView {
         }
     }
 
-    /// Міняє файли, лишаючи клавіатуру в списку: коли рядок, у якому вона була, зникає, GTK віддає
-    /// її сусідньому файлу або першій кнопці вікна.
+    /// Міняє файли, лишаючи клавіатуру в списку чи в полі нової назви: коли рядок, у якому вона
+    /// була, зникає, GTK віддає її сусідньому файлу або першій кнопці вікна.
     pub(crate) fn keep_keyboard(&self, change: impl FnOnce()) {
         let had_keyboard = has_keyboard(self);
         // На невиділений файл її перевели навмисно, з Ctrl.
@@ -401,7 +412,9 @@ impl FileView {
             .zip(self.focused_position())
             .is_some_and(|(model, position)| !model.is_selected(position));
         change();
-        if had_keyboard && !(is_moved_apart && has_keyboard(self)) {
+        self.follow_renamed();
+        let is_renaming = self.renamed_position().is_some();
+        if had_keyboard && !is_renaming && !(is_moved_apart && has_keyboard(self)) {
             self.grab_focus();
         }
     }
@@ -414,9 +427,12 @@ impl FileView {
         self.grab_focus();
     }
 
-    /// Рядок, у якого зараз клавіатура.
+    /// Рядок, у якого зараз клавіатура: сам файл чи поле його нової назви.
     #[must_use]
     pub fn focused_position(&self) -> Option<u32> {
+        if has_keyboard(self.name_field()) {
+            return self.renamed_position();
+        }
         let focus = self.root()?.focus()?;
         let cell = focus.first_child().unwrap_or(focus);
         self.position_of_cell(&cell)
@@ -453,6 +469,23 @@ impl FileView {
         let shown = self.imp().shown.borrow();
         let position = shown.get(cell)?.item.position();
         (position != gtk::INVALID_LIST_POSITION).then_some(position)
+    }
+
+    /// Показаний віджет файла в цьому рядку.
+    pub(super) fn cell_of(&self, position: u32) -> Option<gtk::Widget> {
+        let shown = self.imp().shown.borrow();
+        shown
+            .keys()
+            .find(|cell| self.position_of_cell(cell) == Some(position))
+            .cloned()
+    }
+
+    /// Ховає назву файла, який перейменовують, і показує решту.
+    pub(super) fn mark_renamed(&self) {
+        let renamed = self.renamed_position();
+        for (cell, shown) in self.imp().shown.borrow().iter() {
+            set_renamed_item(cell, renamed == Some(shown.item.position()));
+        }
     }
 
     /// Де зараз прокрутка або де вона буде, щойно список розкладеться.
@@ -561,6 +594,7 @@ impl FileView {
             return;
         };
         self.fill(file.entry(), &cell);
+        set_renamed_item(&cell, self.renamed_position() == Some(item.position()));
         let loading = glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = view)]
             self,
@@ -589,7 +623,7 @@ impl FileView {
 
     /// Показує те, що відомо й без диска.
     fn fill(&self, entry: &Entry, cell: &gtk::Widget) {
-        let name = entry.shown_name(self.imp().with_tags.get());
+        let name = self.shown_name(entry);
         if let Some(row) = cell.downcast_ref::<FileRow>() {
             row.set_name(&name);
             Self::fill_details(entry, row);
@@ -892,17 +926,12 @@ impl FileView {
     /// Де меню, викликане з клавіатури: біля виділеного файла або на початку списку.
     #[must_use]
     pub fn keyboard_menu_place(&self) -> gdk::Rectangle {
-        let shown = self.imp().shown.borrow();
         let cell = self
             .main_selected(gtk::Bitset::maximum)
-            .and_then(|position| {
-                shown
-                    .keys()
-                    .find(|cell| self.position_of_cell(cell) == Some(position))
-            });
+            .and_then(|position| self.cell_of(position));
         let inside = f64::from(SIZE_ICON);
         match cell {
-            Some(cell) => self.menu_place(cell, inside, inside),
+            Some(cell) => self.menu_place(&cell, inside, inside),
             None => self.menu_place(&self.area(), 0.0, 0.0),
         }
     }
@@ -928,5 +957,14 @@ fn picture_of(cell: &gtk::Widget) -> Option<Picture> {
         Some(row.picture().clone())
     } else {
         Some(cell.downcast_ref::<FileTile>()?.picture().clone())
+    }
+}
+
+/// Місце назви в рядку чи плитці.
+pub(super) fn name_of(cell: &gtk::Widget) -> Option<gtk::Inscription> {
+    if let Some(row) = cell.downcast_ref::<FileRow>() {
+        Some(row.name().clone())
+    } else {
+        Some(cell.downcast_ref::<FileTile>()?.name().clone())
     }
 }

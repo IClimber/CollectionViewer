@@ -293,7 +293,7 @@ const COMMANDS: &[Command] = &[
         keys: &["F2"],
         scope: Scope::Files,
         needs: &[Need::Selection],
-        run: MainWindow::ask_new_name,
+        run: |window| window.layout().files.edit_name(),
     },
     Command {
         name: "trash",
@@ -535,7 +535,8 @@ impl MainWindow {
             }
         }
         self.add_controller(in_window);
-        self.layout().files.add_controller(in_files);
+        // Не на весь вигляд: у ньому ще й поле нової назви, а там Delete — про текст.
+        self.layout().files.area().add_controller(in_files);
 
         let sort = gio::SimpleAction::new("sort", Some(glib::VariantTy::STRING));
         sort.connect_activate(glib::clone!(

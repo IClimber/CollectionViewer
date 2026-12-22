@@ -4,6 +4,7 @@ pub mod entry;
 pub mod listing;
 pub mod model;
 pub mod pictures;
+pub mod rename;
 pub mod search;
 pub mod tiles;
 pub mod type_ahead;

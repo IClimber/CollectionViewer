@@ -1049,10 +1049,31 @@ emblem {
   margin-left: var(--space-6);
 }
 
-/* Нова назва під списком */
-.rename-bar {
-  padding: var(--space-2) var(--space-3);
-  border-top: var(--border-1) solid var(--line);
+/* RenameField: текст стоїть там, де була назва, і має її стиль */
+.field.rename {
+  padding: 0 var(--space-2);
+}
+
+.field.rename textview {
+  background: none;
+  color: var(--text);
+}
+
+/* Поле рівно завширшки з плитку. Піксель праворуч GTK лишає для курсора. */
+.field.rename.on-tile {
+  min-height: var(--text-small-line);
+  padding: calc((var(--size-control) - var(--text-small-line)) / 2 - var(--border-1)) calc(var(--space-2) - var(--border-1));
+  padding-right: calc(var(--space-2) - 2 * var(--border-1));
+  font-size: var(--text-small-size);
+  line-height: var(--text-small-line);
+}
+
+.field.rename.on-tile:focus-within {
+  box-shadow: inset 0 0 0 var(--border-1) var(--accent);
+}
+
+.renamed > .name {
+  opacity: 0;
 }
 
 /* FloatingHint і підказки GTK */

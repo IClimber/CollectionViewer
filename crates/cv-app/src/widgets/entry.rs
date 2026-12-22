@@ -30,6 +30,11 @@ pub fn set_hidden_item(entry: &impl IsA<gtk::Widget>, is_hidden: bool) {
     set_class(entry, "hidden-item", is_hidden);
 }
 
+/// Файл, назву якого правлять: вона схована, бо з-під коротшого поля визирала б.
+pub(crate) fn set_renamed_item(entry: &impl IsA<gtk::Widget>, is_renamed: bool) {
+    set_class(entry, "renamed", is_renamed);
+}
+
 mod imp {
     use gtk::prelude::*;
     use gtk::subclass::prelude::*;
@@ -185,6 +190,11 @@ impl FileTile {
         &self.imp().picture
     }
 
+    /// Місце назви.
+    pub(crate) fn name(&self) -> &gtk::Inscription {
+        &self.imp().name
+    }
+
     /// Показує назву.
     pub fn set_name(&self, name: &str) {
         self.imp().name.set_text(Some(name));
@@ -209,6 +219,11 @@ impl FileRow {
     #[must_use]
     pub fn picture(&self) -> &Picture {
         &self.imp().picture
+    }
+
+    /// Місце назви.
+    pub(crate) fn name(&self) -> &gtk::Inscription {
+        &self.imp().name
     }
 
     /// Показує назву.

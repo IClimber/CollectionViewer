@@ -11,7 +11,7 @@ use crate::tokens::SIZE_SIDEBAR;
 use crate::widgets::choice::index_in;
 use crate::widgets::{
     Glyph, SearchChip, Size, StatusBar, TextField, bar_separator, floating_hint, hide_hints_behind,
-    icon, icon_button, label, set_class, stack,
+    icon, icon_button, set_class, stack,
 };
 
 /// Найменші розміри вікна й списку.
@@ -36,8 +36,6 @@ pub(super) struct Layout {
     pub(super) sidebar: gtk::Box,
     pub(super) sidebar_place: gtk::ScrolledWindow,
     pub(super) files: FileView,
-    pub(super) rename_bar: gtk::Box,
-    pub(super) new_name: TextField,
     pub(super) status: StatusBar,
     /// Що зробить кидання: біля вказівника, поверх усього вікна.
     pub(super) drop_hint: gtk::Label,
@@ -92,19 +90,10 @@ impl Layout {
             .build();
         let files = FileView::new(pictures);
         files.set_vexpand(true);
-        let new_name = TextField::default();
-        new_name.set_hexpand(true);
-        let rename_bar = stack(gtk::Orientation::Horizontal, &["rename-bar", "gap-3"]);
-        rename_bar.append(&label("New name", &["text-small", "muted"]));
-        rename_bar.append(&new_name);
-        rename_bar.set_visible(false);
-        let list = stack(gtk::Orientation::Vertical, &[]);
-        list.set_size_request(MIN_LIST_WIDTH, -1);
-        list.append(&files);
-        list.append(&rename_bar);
+        files.set_size_request(MIN_LIST_WIDTH, -1);
         let panes = gtk::Paned::builder()
             .start_child(&sidebar_place)
-            .end_child(&list)
+            .end_child(&files)
             .resize_start_child(false)
             .shrink_start_child(false)
             .shrink_end_child(false)
@@ -142,8 +131,6 @@ impl Layout {
             sidebar,
             sidebar_place,
             files,
-            rename_bar,
-            new_name,
             status,
             drop_hint,
         }

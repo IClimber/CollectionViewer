@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use cv_app::files::FileView;
 use cv_app::widgets::entry::{FileRow, FileTile};
-use cv_app::widgets::{StatusBar, TextField, has_keyboard};
+use cv_app::widgets::{RenameField, StatusBar, TextField, has_keyboard};
 use cv_app::window::{MainWindow, Startup};
 use cv_core::settings::{PlatformDefaults, Settings};
 use gtk::gio::prelude::*;
@@ -32,7 +32,6 @@ pub(crate) struct Shown {
 pub(crate) enum Field {
     Path = 0,
     Search = 1,
-    NewName = 2,
 }
 
 pub(crate) fn settings() -> Settings {
@@ -165,7 +164,7 @@ impl Shown {
     /// Чи клавіатура в списку файлів.
     pub(crate) fn has_keyboard_in_files(&self) -> bool {
         settle(&self.window);
-        has_keyboard(&self.view())
+        has_keyboard(&self.view().list())
     }
 
     pub(crate) fn cell(&self, name: &str) -> gtk::Widget {
@@ -183,6 +182,16 @@ impl Shown {
 
     pub(crate) fn field(&self, field: Field) -> TextField {
         all(&self.window).swap_remove(field as usize)
+    }
+
+    /// Поле нової назви, відкрите чи ні.
+    pub(crate) fn name_field(&self) -> RenameField {
+        self.view().name_field().clone()
+    }
+
+    /// Пише в поле нової назви замість того, що там є.
+    pub(crate) fn set_new_name(&self, name: &str) {
+        self.name_field().input().buffer().set_text(name);
     }
 
     pub(crate) fn type_into(&self, field: Field, text: &str) {

@@ -186,44 +186,30 @@ impl MainWindow {
         }
     }
 
-    /// Показує під списком поле з новою назвою виділеного.
-    pub(super) fn ask_new_name(&self) {
-        let Some(entry) = self.main_selected() else {
-            return;
-        };
-        let layout = self.layout();
-        let input = layout.new_name.input();
-        let stem = split_name(entry.name(), entry.is_directory()).stem;
-        // Кілька файлів дістають спільну назву, і розширення в кожного лишається своє.
-        let is_single = self.shown_files().selected_count() == 1;
-        input.set_text(if is_single { entry.name() } else { stem });
-        input.select_region(0, i32::try_from(stem.chars().count()).unwrap_or(-1));
-        // Список стає нижчим, а прокрутка лишається: зрушити її може лише схований полем файл.
-        layout.files.keep_scroll();
-        layout.files.reveal_selected(false);
-        layout.rename_bar.set_visible(true);
-        // Клавіатура — останньою: з нею поле на X11 віддає чи забирає буфер виділеного на кожну
-        // зміну виділення, і запізніла звістка про відданий скинула б нове виділення.
-        input.grab_focus_without_selecting();
-    }
-
-    /// Ховає поле, лишаючи список на місці.
-    fn hide_new_name(&self) {
-        let layout = self.layout();
-        layout.files.keep_scroll();
-        layout.rename_bar.set_visible(false);
-    }
-
-    /// Перейменовує виділене: один файл — так, як написано, кілька — за цим зразком.
-    pub(super) async fn rename_selected(&self, name: &str) {
+    /// Перейменовує виділене: один файл — так, як написано, кілька — за цим зразком. Навіть коли з
+    /// кількох лишився один, зразок — ще не вся назва.
+    pub(super) async fn rename_selected(&self, name: &str, is_pattern: bool) {
         let name = name.trim();
         match self.selected().as_slice() {
             [] => {}
-            [entry] if entry.name() == name => {}
-            [entry] => {
+            [entry] if !is_pattern => {
+                let shown = self.layout().files.shown_name(entry);
+                if shown == name {
+                    return;
+                }
+                // Тегів, яких не видно, у полі не було: вони лишаються. Видимі — такі, як у полі.
+                let new_name = if shown == entry.name() {
+                    Ok(name.to_owned())
+                } else {
+                    generate::with_tags_of(entry.name(), name, entry.is_directory())
+                };
                 let title = format!("Renaming {}", entry.name());
-                let names = vec![(entry.path(), name.to_owned())];
-                self.rename(&title, names).await;
+                match new_name {
+                    Ok(new_name) => {
+                        self.rename(&title, vec![(entry.path(), new_name)]).await;
+                    }
+                    Err(error) => self.show_error(&error.to_string()).await,
+                }
             }
             entries => {
                 let directories = entries.iter().filter(|entry| entry.is_directory()).count();
@@ -396,34 +382,30 @@ impl MainWindow {
 
     /// Поле нової назви: Enter перейменовує, Escape й перехід деінде — ні.
     pub(super) fn connect_new_name(&self) {
-        let input = self.layout().new_name.input();
-        input.connect_activate(glib::clone!(
+        let field = self.layout().files.name_field();
+        field.connect_activate(glib::clone!(
             #[weak(rename_to = window)]
             self,
-            move |input| {
-                let name = input.text();
-                window.layout().files.grab_focus();
-                window.hide_new_name();
-                window.spawn(async move |window| window.rename_selected(&name).await);
+            move |field| {
+                let files = &window.layout().files;
+                let (name, is_pattern) = (field.text(), files.is_name_pattern());
+                files.grab_focus();
+                window.spawn(async move |window| window.rename_selected(&name, is_pattern).await);
             }
         ));
-        self.connect_escape(input, |window| {
+        self.connect_escape(field, |window| {
             window.layout().files.grab_focus();
-            window.hide_new_name();
         });
-        // Клікнули по файлу, обрізаному краєм: GTK прокручує до нього, і заважати цьому не можна.
-        self.connect_leave(input, |window| {
-            window.layout().rename_bar.set_visible(false);
-        });
+        self.connect_leave(field, |window| window.layout().files.close_name_field());
     }
 
     /// Клавіатура пішла з поля до іншого віджета вікна. Меню самого поля й чуже вікно — це ще не
     /// «пішла»: туди ходять по текст, який сюди вставлять.
-    pub(super) fn connect_leave(&self, input: &gtk::Text, leave: fn(&Self)) {
+    pub(super) fn connect_leave(&self, input: &impl IsA<gtk::Widget>, leave: fn(&Self)) {
         let was_inside = Cell::new(false);
         self.connect_focus_widget_notify(glib::clone!(
-            #[weak]
-            input,
+            #[weak(rename_to = input)]
+            input.upcast_ref::<gtk::Widget>(),
             move |window| {
                 // Без фокуса вікно лишається на мить, доки він переходить.
                 if gtk::prelude::GtkWindowExt::focus(window).is_none() {
@@ -438,7 +420,7 @@ impl MainWindow {
     }
 
     /// Escape у полі вводу.
-    pub(super) fn connect_escape(&self, input: &gtk::Text, leave: fn(&Self)) {
+    pub(super) fn connect_escape(&self, input: &impl IsA<gtk::Widget>, leave: fn(&Self)) {
         let keys = gtk::EventControllerKey::new();
         keys.connect_key_pressed(glib::clone!(
             #[weak(rename_to = window)]

@@ -22,6 +22,7 @@ pub(crate) mod key {
     pub(crate) const TAB: u32 = 0xff09;
     pub(crate) const ENTER: u32 = 0xff0d;
     pub(crate) const ESCAPE: u32 = 0xff1b;
+    pub(crate) const HOME: u32 = 0xff50;
     pub(crate) const LEFT: u32 = 0xff51;
     pub(crate) const RIGHT: u32 = 0xff53;
     pub(crate) const DOWN: u32 = 0xff54;

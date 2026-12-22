@@ -7,7 +7,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use cv_app::widgets::entry::{FileRow, FileTile};
-use cv_app::widgets::{Choice, Picture, SearchChip, StatusBar};
+use cv_app::widgets::{Choice, Picture, RenameField, SearchChip, StatusBar};
 use cv_core::settings::{DisplayMode, Settings, SortBy};
 use gtk::gio::prelude::*;
 use gtk::prelude::*;
@@ -124,7 +124,7 @@ fn a_new_name_stays_while_its_menu_is_open() {
     let shown = Shown::new(&["a.txt", "b.txt"]);
     shown.click(&[], "a.txt");
     shown.screen.press(key::F2);
-    let name = shown.field(Field::NewName);
+    let name = shown.name_field();
     shown.screen.click_with(&[], 3, &name);
     assert!(wait_until(|| shown.find_popover().is_some()));
     assert!(name.is_mapped());
@@ -594,14 +594,22 @@ fn a_cancelled_operation_is_told_in_the_status_bar() {
     shown.wait_status("0 items");
 }
 
+/// Виділене в полі нової назви.
+fn selected_in(field: &RenameField) -> String {
+    let buffer = field.input().buffer();
+    let Some((start, end)) = buffer.selection_bounds() else {
+        return String::new();
+    };
+    buffer.text(&start, &end, true).into()
+}
+
 #[gtk::test]
 fn one_file_is_renamed_by_its_whole_name_and_several_by_a_pattern() {
     let shown = Shown::new(&["a.txt", "b.txt", "c.jpg", "dir/"]);
     shown.click(&[], "a.txt");
     shown.screen.press(key::F2);
-    let input = shown.field(Field::NewName).input().clone();
-    assert_eq!(input.text(), "a.txt");
-    assert_eq!(input.selection_bounds(), Some((0, 1)));
+    assert_eq!(shown.name_field().text(), "a.txt");
+    assert_eq!(selected_in(&shown.name_field()), "a");
     shown.screen.type_text("z");
     shown.screen.press(key::ENTER);
     shown.wait_names("dir b.txt c.jpg z.txt");
@@ -629,21 +637,20 @@ fn one_file_is_renamed_by_its_whole_name_and_several_by_a_pattern() {
     shown.screen.press(key::F2);
     shown.screen.type_text("other");
     shown.screen.press(key::ESCAPE);
-    assert!(!shown.field(Field::NewName).is_visible() || !shown.field(Field::NewName).is_mapped());
+    assert!(!shown.name_field().is_mapped());
     assert!(shown.exists("c.jpg"));
 }
 
 #[gtk::test]
 fn the_old_name_is_selected_each_time_the_name_is_asked() {
     let shown = Shown::new(&["a.txt"]);
-    let input = shown.field(Field::NewName).input().clone();
     shown.click(&[], "a.txt");
     // Виділення губиться, лише коли його зміни збіглися в одній мілісекунді, тож спроб кілька.
     for _ in 0..10 {
         shown.screen.press(key::F2);
         // Звістка про втрату буфера виділеного приходить від X-сервера згодом.
         pause(Duration::from_millis(50));
-        assert_eq!(input.selection_bounds(), Some((0, 1)));
+        assert_eq!(selected_in(&shown.name_field()), "a");
         shown.screen.press(key::ESCAPE);
     }
 }
@@ -677,18 +684,12 @@ fn a_renamed_file_stays_where_it_was_on_the_screen() {
                 let offset = view.scroll_offset();
                 shown.screen.press(key::F2);
                 settle(&shown.window);
-                let with_field = view.scroll_offset();
-                // Файл біля нижнього краю поле сховало б, і список підіймається саме на стільки.
-                let is_near_edge = from_top > 0.6;
-                assert!(
-                    is_near_edge || (with_field - offset).abs() <= 1.0,
-                    "{context}"
-                );
+                assert!((view.scroll_offset() - offset).abs() <= 1.0, "{context}");
 
-                shown.field(Field::NewName).set_text(new);
+                shown.set_new_name(new);
                 shown.screen.press(key::ENTER);
                 shown.wait_selected(new);
-                let moved = view.scroll_offset() - with_field;
+                let moved = view.scroll_offset() - offset;
                 // Серед плиток новий сусід може бути вже в нижньому ряду, якого майже не видно.
                 let is_still_shown = new == "250b" || from_top < 0.2;
                 assert!(!is_still_shown || moved.abs() <= 1.0, "{context}: {moved}");
@@ -750,7 +751,7 @@ fn a_file_renamed_among_the_results_stays_in_its_place() {
         let offset = view.scroll_offset();
         assert!(offset > 0.0);
 
-        shown.field(Field::NewName).set_text("150b");
+        shown.set_new_name("150b");
         shown.screen.press(key::ENTER);
         shown.wait_selected("150b");
         let moved = view.scroll_offset() - offset;
@@ -759,12 +760,282 @@ fn a_file_renamed_among_the_results_stays_in_its_place() {
     }
 }
 
+/// Колекція з одним файлом із тегом.
+fn tagged(with_tags: bool) -> Shown {
+    let shown = Shown::with(
+        &["root/a {#sea}.txt"],
+        Settings {
+            show_tags_in_names: with_tags,
+            ..settings()
+        },
+    );
+    shown.open_collection("root");
+    shown
+}
+
+#[gtk::test]
+fn hidden_tags_are_not_in_the_field_and_stay_in_the_name() {
+    let shown = tagged(false);
+    for (typed, new) in [
+        ("b", "b {#sea}.txt"),
+        ("c {#sun}", "c {#sea #sun}.txt"),
+        // Нічого не змінили — нічого й не перейменовано.
+        ("c", "c {#sea #sun}.txt"),
+    ] {
+        shown.screen.press_with(&[key::CTRL], u32::from('a'));
+        shown.screen.press(key::F2);
+        assert!(!shown.name_field().text().contains('{'), "{typed}");
+        shown.set_new_name(&format!("{typed}.txt"));
+        shown.screen.press(key::ENTER);
+        shown.wait_names(new);
+        assert!(shown.exists(&format!("root/{new}")));
+    }
+}
+
+#[gtk::test]
+fn shown_tags_removed_in_the_field_do_not_come_back() {
+    let shown = tagged(true);
+    shown.screen.press_with(&[key::CTRL], u32::from('a'));
+    shown.screen.press(key::F2);
+    assert_eq!(shown.name_field().text(), "a {#sea}.txt");
+    assert_eq!(selected_in(&shown.name_field()), "a");
+    shown.set_new_name("a.txt");
+    shown.screen.press(key::ENTER);
+    shown.wait_names("a.txt");
+    assert!(shown.exists("root/a.txt"));
+}
+
+#[gtk::test]
+fn the_field_stands_over_the_name_and_grows_only_down() {
+    let long =
+        "a name so long that the tile has to break it into lines, three or even more of them.txt";
+    for display_mode in [DisplayMode::ListView, DisplayMode::IconView] {
+        let shown = Shown::with(
+            &["b.txt", "c.txt"],
+            Settings {
+                display_mode,
+                ..settings()
+            },
+        );
+        let view = shown.view();
+        let field = shown.name_field();
+        shown.click(&[], "b.txt");
+        shown.screen.press(key::F2);
+        settle(&shown.window);
+        let cell = shown.cell("b.txt").compute_bounds(&view).unwrap();
+        let name = with_class(&shown.cell("b.txt"), "name");
+        let name = name.compute_bounds(&view).unwrap();
+        let short = field.compute_bounds(&view).unwrap();
+        let text = field.input().compute_bounds(&view).unwrap();
+        assert!(short.height() < 33.0, "{short:?}");
+        assert!((text.x() - name.x()).abs() < 1.0, "{text:?}, {name:?}");
+
+        shown.set_new_name(long);
+        settle(&shown.window);
+        let whole = field.compute_bounds(&view).unwrap();
+        assert_eq!(
+            (whole.x(), whole.y(), whole.width()),
+            (short.x(), short.y(), short.width())
+        );
+        if display_mode == DisplayMode::IconView {
+            assert!((text.y() - name.y()).abs() < 1.0, "{text:?}, {name:?}");
+            assert_eq!((whole.x(), whole.width()), (cell.x(), cell.width()));
+            assert!(whole.height() >= short.height() + 32.0, "{whole:?}");
+        } else {
+            assert_eq!(whole.height(), short.height());
+            assert!((whole.center().y() - cell.center().y()).abs() < 1.0);
+        }
+
+        // Далі краю списку поле не йде.
+        shown.set_new_name(&long.repeat(20));
+        settle(&shown.window);
+        let bottom = field.compute_bounds(&view).unwrap();
+        let bottom = bottom.y() + bottom.height();
+        assert!(f64::from(bottom) <= f64::from(view.height()), "{bottom}");
+    }
+}
+
+#[gtk::test]
+fn a_name_wider_than_its_column_scrolls_inside_the_field() {
+    let name = format!("{}.txt", "long ".repeat(45));
+    let shown = Shown::new(&[&name]);
+    shown.click(&[], &name);
+    shown.screen.press(key::F2);
+    settle(&shown.window);
+    let scrolled = shown.name_field().input().hadjustment().unwrap();
+    let width = shown.name_field().width();
+    assert!(scrolled.upper() > scrolled.page_size());
+    // До курсора GTK прокручує плавно.
+    shown.screen.press(key::END);
+    assert!(wait_until(
+        || scrolled.value() + scrolled.page_size() >= scrolled.upper()
+    ));
+    shown.screen.press(key::HOME);
+    assert!(wait_until(|| scrolled.value() <= 0.0));
+    assert_eq!(shown.name_field().width(), width);
+}
+
+#[gtk::test]
+fn the_wheel_does_not_move_the_list_under_the_field() {
+    let names: Vec<String> = (100..200).map(|number| format!("{number}/")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let shown = Shown::new(&names);
+    let view = shown.view();
+    shown.click(&[], "103");
+    shown.screen.press(key::F2);
+    shown.screen.click_with(&[], 5, &shown.cell("105"));
+    pause(Duration::from_millis(100));
+    assert_eq!(view.scroll_offset(), 0.0);
+    assert!(shown.name_field().is_mapped());
+    shown.screen.press(key::ESCAPE);
+    shown.screen.click_with(&[], 5, &shown.cell("105"));
+    assert!(wait_until(|| view.scroll_offset() > 0.0));
+}
+
+#[gtk::test]
+fn a_file_out_of_sight_is_shown_whole_with_the_field_over_it() {
+    let names: Vec<String> = (100..200).map(|number| format!("{number}/")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    for display_mode in [DisplayMode::ListView, DisplayMode::IconView] {
+        let shown = Shown::with(
+            &names,
+            Settings {
+                display_mode,
+                ..settings()
+            },
+        );
+        let view = shown.view();
+        shown.click(&[], "100");
+        view.restore_scroll(2000.0);
+        settle(&shown.window);
+        shown.screen.press(key::F2);
+        settle(&shown.window);
+        let area = view.area();
+        let frame = area.compute_bounds(&area).unwrap();
+        let cell = shown.cell("100").compute_bounds(&area).unwrap();
+        let field = shown.name_field().compute_bounds(&area).unwrap();
+        assert!(frame.contains_rect(&cell), "{display_mode:?}: {cell:?}");
+        assert!(
+            cell.contains_point(&field.center()),
+            "{display_mode:?}: {field:?}"
+        );
+    }
+}
+
+#[gtk::test]
+fn the_field_stays_over_its_file_while_the_list_changes() {
+    for display_mode in [DisplayMode::ListView, DisplayMode::IconView] {
+        let shown = Shown::with(
+            &["b.txt", "c.txt"],
+            Settings {
+                display_mode,
+                ..settings()
+            },
+        );
+        shown.click(&[], "c.txt");
+        shown.screen.press(key::F2);
+        shown.screen.type_text("new");
+        create(shown.folder.path(), "a.txt");
+        shown.command("reload");
+        shown.wait_names("a.txt b.txt c.txt");
+        let field = shown.name_field();
+        assert!(field.is_mapped());
+        assert_eq!(field.text(), "new.txt");
+        let view = shown.view();
+        let cell = shown.cell("c.txt").compute_bounds(&view).unwrap();
+        let place = field.compute_bounds(&view).unwrap();
+        assert!(cell.contains_point(&place.center()), "{place:?}, {cell:?}");
+        // Рядка з колишнім номером уже немає, а файл є.
+        fs::remove_file(shown.path("a.txt")).unwrap();
+        shown.command("reload");
+        shown.wait_names("b.txt c.txt");
+        assert!(field.is_mapped());
+        create(shown.folder.path(), "a.txt");
+        shown.screen.press(key::ENTER);
+        shown.wait_names("a.txt b.txt new.txt");
+
+        shown.screen.press(key::F2);
+        fs::remove_file(shown.path("new.txt")).unwrap();
+        shown.command("reload");
+        shown.wait_names("a.txt b.txt");
+        assert!(!field.is_mapped());
+        assert!(shown.has_keyboard_in_files());
+    }
+}
+
+#[gtk::test]
+fn keys_in_the_field_are_about_the_text() {
+    let shown = Shown::new(&["dir/a.txt", "dir/b.txt"]);
+    shown.open("dir");
+    shown.wait_folder("dir");
+    shown.click(&[], "a.txt");
+    shown.screen.press(key::F2);
+    shown.screen.press(key::DELETE);
+    assert_eq!(shown.name_field().text(), ".txt");
+    shown.screen.type_text("new");
+    shown.screen.press(key::BACKSPACE);
+    assert_eq!(shown.name_field().text(), "ne.txt");
+    shown.screen.press_with(&[key::CTRL], u32::from('a'));
+    assert_eq!(selected_in(&shown.name_field()), "ne.txt");
+    shown.screen.press_with(&[key::CTRL], u32::from('z'));
+    assert!(shown.name_field().is_mapped());
+    shown.screen.press(key::ESCAPE);
+    assert!(!shown.name_field().is_mapped());
+    assert_eq!(shown.window.directory(), shown.path("dir"));
+    assert_eq!(shown.names(), "a.txt b.txt");
+    assert!(shown.has_keyboard_in_files());
+}
+
+#[gtk::test]
+fn any_click_beside_the_field_leaves_the_old_name() {
+    let shown = Shown::new(&["a.txt"]);
+    shown.click(&[], "a.txt");
+    let field = shown.name_field();
+    let status: StatusBar = find(&shown.window);
+    let beside = [status.upcast(), with_class(&shown.window, "file-header")];
+    for place in &beside {
+        shown.screen.press(key::F2);
+        shown.screen.type_text("b");
+        shown.screen.click(&field);
+        assert!(field.is_mapped());
+        shown.screen.click(place);
+        assert!(!field.is_mapped(), "{place:?}");
+        assert!(shown.has_keyboard_in_files());
+        assert_eq!(shown.names(), "a.txt");
+        assert_eq!(shown.selected(), "a.txt");
+    }
+}
+
+#[gtk::test]
+fn a_common_name_is_not_the_whole_name_of_the_file_left_alone() {
+    let shown = Shown::new(&["a.txt", "b.txt"]);
+    shown.click(&[], "a.txt");
+    shown.click(&[key::CTRL], "b.txt");
+    shown.screen.press(key::F2);
+    fs::remove_file(shown.path("a.txt")).unwrap();
+    shown.command("reload");
+    shown.wait_names("b.txt");
+    shown.set_new_name("new");
+    shown.screen.press(key::ENTER);
+    shown.wait_names("new (1).txt");
+}
+
+#[gtk::test]
+fn the_name_stays_one_line() {
+    let shown = Shown::new(&["a.txt"]);
+    shown.click(&[], "a.txt");
+    shown.screen.press(key::F2);
+    let buffer = shown.name_field().input().buffer();
+    buffer.insert_at_cursor("b\r\nc\nd ");
+    assert_eq!(shown.name_field().text(), "ab c d .txt");
+}
+
 #[gtk::test]
 fn a_failed_rename_keeps_the_selection() {
     let shown = Shown::new(&["a.txt", "b.txt"]);
     shown.click(&[], "a.txt");
     shown.screen.press(key::F2);
-    shown.field(Field::NewName).set_text("b.txt");
+    shown.set_new_name("b.txt");
     shown.screen.press(key::ENTER);
     shown.dialog();
     shown.answer("OK");
@@ -1364,4 +1635,25 @@ fn sorting_and_more_stand_at_the_right_edge() {
     #[allow(clippy::cast_precision_loss)]
     let width = shown.window.width() as f32;
     assert_eq!(bounds.x() + bounds.width(), width - 12.0);
+}
+
+#[gtk::test]
+fn showing_tags_does_not_move_the_list() {
+    let names: Vec<_> = (100..200)
+        .map(|number| format!("root/{number}.txt"))
+        .collect();
+    let shown = Shown::new(&names.iter().map(String::as_str).collect::<Vec<_>>());
+    shown.open_collection("root");
+    shown.click(&[], "101.txt");
+    let view = shown.view();
+    let scroller = view.area().downcast::<gtk::ScrolledWindow>().unwrap();
+    for offset in [1000.0, 2000.0] {
+        scroller.vadjustment().set_value(offset);
+        settle(&shown.window);
+        assert_eq!(view.scroll_offset(), offset);
+        shown.command("show-tags");
+        settle(&shown.window);
+        assert_eq!(view.scroll_offset(), offset);
+        assert!(shown.has_keyboard_in_files());
+    }
 }
