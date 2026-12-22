@@ -17,6 +17,7 @@ mod imp {
         pub(super) items: gtk::Label,
         pub(super) selection: gtk::Label,
         pub(super) path: gtk::Label,
+        pub(super) notice: gtk::Label,
         pub(super) view: Choice,
     }
 
@@ -26,6 +27,7 @@ mod imp {
                 items: line("", pango::EllipsizeMode::End, &[]),
                 selection: line("", pango::EllipsizeMode::End, &[]),
                 path: line("", pango::EllipsizeMode::Start, &["path"]),
+                notice: line("", pango::EllipsizeMode::End, &[]),
                 view: Choice::small(&[(icon::LIST_VIEW, "List"), (icon::ICON_VIEW, "Icons")]),
             }
         }
@@ -43,7 +45,7 @@ mod imp {
             self.parent_constructed();
             let bar = self.obj();
             bar.add_css_class("status");
-            for label in [&self.items, &self.selection, &self.path] {
+            for label in [&self.items, &self.selection, &self.path, &self.notice] {
                 label.set_valign(gtk::Align::Center);
                 bar.append(label);
             }
@@ -82,6 +84,11 @@ impl StatusBar {
         let imp = self.imp();
         show_text(&imp.selection, selection);
         show_text(&imp.path, path);
+    }
+
+    /// Чим скінчилося зроблене, якщо про це треба сказати; порожнє не показується.
+    pub fn set_notice(&self, notice: &str) {
+        show_text(&self.imp().notice, notice);
     }
 
     /// Перемикач вигляду: 0 — список, 1 — значки.

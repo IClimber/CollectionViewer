@@ -279,7 +279,7 @@ pub(crate) fn create(
 }
 
 /// Виконує кроки й каже про кожен, чи він щось зробив.
-fn perform(steps: &[Step], verb: &str, context: &Context<'_>) -> (Vec<bool>, Vec<Error>) {
+fn perform(steps: &[Step], verb: &'static str, context: &Context<'_>) -> (Vec<bool>, Vec<Error>) {
     let mut plans = Vec::with_capacity(steps.len());
     let steps: Vec<Prepared<'_>> = steps
         .iter()
@@ -301,22 +301,27 @@ fn perform(steps: &[Step], verb: &str, context: &Context<'_>) -> (Vec<bool>, Vec
 
     let mut performed = vec![false; steps.len()];
     let mut errors = Vec::new();
-    for (step, performed) in steps.iter().zip(&mut performed) {
-        if context.cancel.is_cancelled() {
-            errors.push(Error::Cancelled);
-            break;
-        }
-        tools.meter.step_started(step.step.path(), step.size);
-        match step.perform(&mut operation, &mut tools) {
+    for (index, step) in steps.iter().enumerate() {
+        let outcome = context.cancel.check().map_err(Error::from).and_then(|()| {
+            tools.meter.step_started(step.step.path(), step.size);
+            step.perform(&mut operation, &mut tools)
+        });
+        match outcome {
             Ok(outcome) => {
-                *performed = outcome == Outcome::Done;
-                if *performed && let Some((from, to)) = step.step.moved() {
+                performed[index] = outcome == Outcome::Done;
+                if performed[index]
+                    && let Some((from, to)) = step.step.moved()
+                {
                     (context.gone)(from, to);
                 }
             }
             // Перерваний крок прибрав за собою.
             Err(error) if error.is_cancelled() => {
-                errors.push(Error::Cancelled);
+                errors.push(Error::Stopped {
+                    verb,
+                    done: performed.iter().filter(|is_done| **is_done).count(),
+                    total: performed.len(),
+                });
                 break;
             }
             Err(error) => errors.push(error),

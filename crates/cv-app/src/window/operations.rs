@@ -367,9 +367,8 @@ impl MainWindow {
             return;
         };
         self.reload_now().await;
-        if self.settings().show_undo_redo_error_dialogs {
-            self.show_errors(&errors).await;
-        }
+        let with_errors = self.settings().show_undo_redo_error_dialogs;
+        self.report_errors(&errors, with_errors).await;
     }
 
     /// Властивості всього виділеного одним вікном.

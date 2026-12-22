@@ -8,8 +8,17 @@ use cv_core::cancel::Cancelled;
 /// Чому файлова операція не вдалася. Текст показується користувачеві.
 #[derive(Debug)]
 pub enum Error {
-    /// Попросили зупинитися.
+    /// Попросили зупинитися до першого кроку або посеред роботи з архівом.
     Cancelled,
+    /// Попросили зупинитися посеред кроків; зроблене лишається зробленим.
+    Stopped {
+        /// Що робили: «Copying».
+        verb: &'static str,
+        /// Скільки кроків зроблено.
+        done: usize,
+        /// Скільки їх було всього.
+        total: usize,
+    },
     /// Таку назву дати не можна.
     InvalidName(String),
     /// На цьому місці вже щось є.
@@ -70,7 +79,9 @@ impl Error {
     pub fn is_cancelled(&self) -> bool {
         matches!(
             self,
-            Self::Cancelled | Self::Collection(cv_collection::error::Error::Cancelled)
+            Self::Cancelled
+                | Self::Stopped { .. }
+                | Self::Collection(cv_collection::error::Error::Cancelled)
         )
     }
 }
@@ -79,6 +90,9 @@ impl std::fmt::Display for Error {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Cancelled => Cancelled.fmt(formatter),
+            Self::Stopped { verb, done, total } => {
+                write!(formatter, "{verb} cancelled: {done} of {total} done")
+            }
             Self::InvalidName(name) => write!(formatter, "The name \"{name}\" is invalid."),
             Self::AlreadyExists(path) => {
                 write!(formatter, "\"{}\" already exists.", path.display())

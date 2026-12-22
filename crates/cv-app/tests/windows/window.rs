@@ -387,6 +387,25 @@ fn new_entries_are_named_first_and_selected_after() {
 }
 
 #[gtk::test]
+fn a_cancelled_operation_is_told_in_the_status_bar() {
+    let shown = Shown::new(&["dir/", "zeros"]);
+    // Місця на диску не займає, а архівується довго.
+    let zeros = fs::File::create(shown.path("zeros")).unwrap();
+    zeros.set_len(1 << 40).unwrap();
+    shown.click(&[], "zeros");
+    shown.command("archive");
+    shown.answer("Cancel");
+    assert!(wait_until(|| {
+        shown.status().ends_with(" | Operation was cancelled.")
+    }));
+    assert!(shown.find_dialog().is_none());
+    assert!(!shown.exists("zeros.zip"));
+
+    shown.open("dir");
+    shown.wait_status("0 items");
+}
+
+#[gtk::test]
 fn one_file_is_renamed_by_its_whole_name_and_several_by_a_pattern() {
     let shown = Shown::new(&["a.txt", "b.txt", "c.jpg", "dir/"]);
     shown.click(&[], "a.txt");

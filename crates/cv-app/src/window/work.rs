@@ -219,6 +219,7 @@ impl MainWindow {
         if kind != Kind::Ordinary && self.is_running(kind) {
             return None;
         }
+        self.layout().status.set_notice("");
         let job = self.job();
         let (progress, cancel) = (Arc::clone(&job.progress), Arc::clone(&job.cancel));
         let moves = Arc::clone(&job.moves);
@@ -306,7 +307,7 @@ impl MainWindow {
         let Some(errors) = errors else {
             return false;
         };
-        self.show_errors(&errors).await;
+        self.report_errors(&errors, true).await;
         errors.is_empty()
     }
 

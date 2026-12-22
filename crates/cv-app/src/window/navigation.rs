@@ -201,6 +201,7 @@ impl MainWindow {
             }
             // Нова тека відкривається з початку.
             Update::Whole(entries) => {
+                self.layout().status.set_notice("");
                 files.reveal(0, false);
                 imp.folder.replace(entries);
             }

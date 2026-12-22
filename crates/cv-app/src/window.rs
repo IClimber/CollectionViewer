@@ -272,13 +272,15 @@ impl MainWindow {
         dialogs::error(self.upcast_ref(), text).await;
     }
 
-    /// Показує помилки операції. Про скасування користувач знає й сам.
-    async fn show_errors(&self, errors: &[Error]) {
-        let errors: Vec<_> = errors
-            .iter()
-            .filter(|error| !error.is_cancelled())
-            .collect();
-        if !errors.is_empty() {
+    /// Каже, чим скінчилася операція: про скасування — у рядку стану, де напис лишається до
+    /// наступної роботи чи теки, а про помилки, якщо їх показують, — у вікні.
+    async fn report_errors(&self, errors: &[Error], with_errors: bool) {
+        let (cancelled, errors): (Vec<_>, Vec<_>) =
+            errors.iter().partition(|error| error.is_cancelled());
+        if let Some(cancelled) = cancelled.first() {
+            self.layout().status.set_notice(&cancelled.to_string());
+        }
+        if with_errors && !errors.is_empty() {
             self.show_lines(errors.iter().map(ToString::to_string))
                 .await;
         }

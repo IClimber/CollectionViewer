@@ -532,14 +532,37 @@ fn an_operation_cancelled_before_it_starts_changes_nothing() {
         ..desk.context()
     };
     let errors = copy.undo(&context);
-    assert!(matches!(&errors[..], [Error::Cancelled]));
-    assert_eq!(errors[0].to_string(), "Operation was cancelled.");
+    assert!(errors[0].is_cancelled());
+    assert_eq!(errors[0].to_string(), "Deleting cancelled: 0 of 1 done");
     assert_eq!(desk.tree("dst"), ["a.txt=x"]);
     desk.undo(&mut copy);
 
     let transfer = desk.transfer(false, &["a.txt"], "dst");
     let plan = transfer.plan(Conflict::Skip, &cancel);
     assert!(matches!(plan, Err(Error::Cancelled)));
+}
+
+#[test]
+fn a_cancelled_operation_keeps_what_is_done_and_tells_how_much() {
+    let desk = Desk::of(&["a.txt", "b.txt", "c.txt", "dst/"]);
+    let cancel = Cancel::new();
+    let copy = desk.transfer(false, &["a.txt", "b.txt", "c.txt"], "dst");
+    let mut copy = copy.plan(Conflict::Skip, &cancel).unwrap();
+    let context = Context {
+        cancel: &cancel,
+        report: &|_, item| {
+            if item.contains("Copying") && item.contains("b.txt") {
+                cancel.cancel();
+            }
+        },
+        ..desk.context()
+    };
+    let errors = copy.run(&context);
+    assert_eq!(errors.len(), 1);
+    assert_eq!(errors[0].to_string(), "Copying cancelled: 1 of 3 done");
+    assert_eq!(desk.tree("dst"), ["a.txt=x"]);
+    desk.undo(&mut copy);
+    assert_eq!(desk.tree("dst"), NOTHING);
 }
 
 #[test]
