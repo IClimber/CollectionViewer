@@ -3,6 +3,7 @@
 //! Запуск: `cargo xtask <команда>` (псевдонім із `.cargo/config.toml`).
 
 mod design;
+mod dist;
 mod libs;
 mod settings_sample;
 
@@ -19,6 +20,7 @@ const USAGE: &str = "\
   fmt     Відформатувати весь код
   design  Згенерувати стилі й розміри з токенів дизайн-системи
   libs    Покласти в lib/ нативні бібліотеки; чого бракує, те завантажується
+  dist    Скласти в dist/ готову програму з усім, що їй потрібно
   settings-sample  Записати fixtures/corpora/settings/50-written-by-the-app.input
 ";
 
@@ -29,6 +31,7 @@ fn main() -> ExitCode {
         Some("fmt") => fmt(),
         Some("design") => design::write(),
         Some("libs") => libs::fetch(),
+        Some("dist") => dist::build(),
         Some("settings-sample") => settings_sample::write(),
         Some(other) => {
             eprintln!("Невідома команда: {other}\n\n{USAGE}");

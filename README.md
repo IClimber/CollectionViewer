@@ -3,6 +3,17 @@
 Файловий менеджер із колекціями, тегами, мініатюрами, пошуком за зразком, дублікатами
 й людьми на фото. Rust + GTK4, Linux x64 (Ubuntu 26.04 і LMDE 7).
 
+## Встановлення
+
+`cargo xtask dist` складає готову програму в `dist/CollectionViewer`. Теку можна перенести куди
+завгодно; `./install.sh` у ній додає програму в меню, а `./install.sh --remove` прибирає її звідти.
+
+У системі потрібні GTK 4.18 або новіший і libarchive (`libgtk-4-1`, `libarchive13t64`), а для
+мініатюр відео — `ffmpeg`. Решта лежить у самій теці.
+
+Налаштування — у `~/.config/CollectionViewer/settings.json`, журнал — поруч, у
+`CollectionViewer.log`.
+
 ## Збирання й запуск
 
 Потрібен Rust із `rust-toolchain.toml` (ставиться через rustup), системні бібліотеки
@@ -16,6 +27,7 @@ cargo run -p cv-app          # програма
 cargo run -p cv-tools -- …   # те саме ядро без інтерфейсу
 cargo test --workspace       # тести
 cargo xtask ci               # повна перевірка перед комітом
+cargo xtask dist             # готова програма в dist/CollectionViewer
 ```
 
 ## Структура

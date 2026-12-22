@@ -86,6 +86,8 @@ pub fn run(directory: Option<&str>) -> glib::ExitCode {
         .flags(gio::ApplicationFlags::NON_UNIQUE)
         .build();
     app.connect_activate(move |app| {
+        // X11 бере значок із самого вікна, Wayland — із файла .desktop з такою назвою.
+        gtk::Window::set_default_icon_name(crate::APP_ID);
         let settings_file = own.join(SETTINGS_FILE);
         let settings = config::load(&settings_file);
         style::init(Theme::of(settings.use_dark_mode));

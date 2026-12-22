@@ -8,6 +8,9 @@ prototypes/*/target
 # Нативні бібліотеки: їх кладе `cargo xtask libs`.
 /lib
 
+# Готова програма: її складає `cargo xtask dist`.
+/dist
+
 # Великі двійкові дані для тестів: створюються на вимогу.
 /fixtures/media
 
