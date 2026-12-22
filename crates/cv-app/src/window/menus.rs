@@ -8,6 +8,7 @@ use gtk::{gdk, gio, glib, pango};
 use super::MainWindow;
 use super::commands::menu_item;
 use super::navigation::Direction;
+use crate::files::search::UNNAMED;
 use crate::widgets::{Glyph, icon, line, stack};
 
 /// Меню з груп команд, поділених лініями.
@@ -86,14 +87,17 @@ impl MainWindow {
         // Звичайне оновлення відкладено, а меню показує, що доступно, вже зараз.
         self.update_commands();
         let menu = if self.shown_files().selected_count() > 0 {
-            menu(&[
+            let menu = menu(&[
                 &["open", "open-in-editor", "add-to-quick-access"],
                 &["archive", "extract"],
                 &["copy-path", "cut", "copy", "create-shortcut"],
                 &["trash", "delete", "rename"],
-                &["edit-tags", "find-similar"],
-                &["properties"],
-            ])
+            ]);
+            menu.append_section(None, &self.collection_section());
+            let last = gio::Menu::new();
+            last.append_item(&menu_item("properties"));
+            menu.append_section(None, &last);
+            menu
         } else {
             let paste = menu_item("paste");
             paste.set_label(Some("Paste here"));
@@ -105,6 +109,28 @@ impl MainWindow {
             menu
         };
         popup(&menu, &self.layout().files.menu_parent(), Some(place));
+    }
+
+    /// Що можна зробити з виділеним у колекції.
+    fn collection_section(&self) -> gio::Menu {
+        let section = gio::Menu::new();
+        for command in [
+            "edit-tags",
+            "find-similar",
+            "people-in-photo",
+            "assign-person",
+        ] {
+            section.append_item(&menu_item(command));
+        }
+        let results = self.results_on_screen();
+        if let Some(person) = results.as_ref().and_then(|results| results.person()) {
+            let remove = menu_item("remove-from-person");
+            let name = person.name.as_deref().unwrap_or(UNNAMED);
+            let label = format!("Remove from “{}”", plain(name));
+            remove.set_label(Some(&label));
+            section.append_item(&remove);
+        }
+        section
     }
 
     fn show_history(&self, button: &gtk::Button, direction: Direction) {
@@ -147,19 +173,41 @@ impl MainWindow {
     }
 }
 
-/// Показує меню біля віджета чи місця в ньому. Закрите меню зникає.
+/// Напис пункту з іменем чи назвою: підкреслення в них — це літера, а не позначка клавіші.
+pub(super) fn plain(text: &str) -> String {
+    text.replace('_', "__")
+}
+
+/// Показує меню біля віджета чи місця в ньому; довгі вкладені меню прокручуються. Закрите меню
+/// зникає.
 pub(super) fn popup(
     menu: &gio::Menu,
     parent: &impl IsA<gtk::Widget>,
     place: Option<&gdk::Rectangle>,
 ) -> gtk::PopoverMenu {
-    let popover = gtk::PopoverMenu::from_model(Some(menu));
+    // Вкладене меню відкривається поруч, а не замість основного.
+    let popover = gtk::PopoverMenu::from_model_full(menu, gtk::PopoverMenuFlags::NESTED);
     popover.set_has_arrow(false);
     popover.set_halign(gtk::Align::Start);
     popover.set_pointing_to(place);
+    limit_submenus(popover.upcast_ref(), false);
     show_popover(popover.upcast_ref(), parent.upcast_ref());
     popover
 }
+
+/// Своєї межі в меню GTK немає: довге зайняло б увесь екран.
+fn limit_submenus(widget: &gtk::Widget, is_inside: bool) {
+    if is_inside && let Some(scrolled) = widget.downcast_ref::<gtk::ScrolledWindow>() {
+        scrolled.set_max_content_height(MAX_SUBMENU_HEIGHT);
+    }
+    let mut child = widget.first_child();
+    while let Some(inside) = child {
+        limit_submenus(&inside, is_inside || inside.is::<gtk::PopoverMenu>());
+        child = inside.next_sibling();
+    }
+}
+
+const MAX_SUBMENU_HEIGHT: i32 = 480;
 
 /// Найдовший шлях у списку історії.
 const HISTORY_WIDTH_CHARS: i32 = 70;

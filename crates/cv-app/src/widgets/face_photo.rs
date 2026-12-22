@@ -55,6 +55,22 @@ mod imp {
             message.set_justify(gtk::Justification::Center);
             message.set_visible(false);
             message.set_parent(&*self.obj());
+            // На самій рамці другого кліку поспіль не буває: перший забирає собі кнопка.
+            let click = gtk::GestureClick::builder()
+                .propagation_phase(gtk::PropagationPhase::Capture)
+                .build();
+            click.connect_pressed(glib::clone!(
+                #[weak(rename_to = photo)]
+                self,
+                move |_, presses, x, y| {
+                    if presses == 2
+                        && let Some(face) = photo.face_at(x, y)
+                    {
+                        photo.obj().emit_by_name::<()>("face-activated", &[&face]);
+                    }
+                }
+            ));
+            self.obj().add_controller(click);
         }
 
         fn signals() -> &'static [Signal] {
@@ -63,6 +79,9 @@ mod imp {
                 vec![
                     Signal::builder("face-toggled")
                         .param_types([u32::static_type(), bool::static_type()])
+                        .build(),
+                    Signal::builder("face-activated")
+                        .param_types([u32::static_type()])
                         .build(),
                 ]
             })
@@ -77,6 +96,16 @@ mod imp {
     }
 
     impl FacePhoto {
+        /// Номер обличчя, у рамку якого влучили.
+        fn face_at(&self, x: f64, y: f64) -> Option<u32> {
+            let hit = self.obj().pick(x, y, gtk::PickFlags::DEFAULT)?;
+            let faces = self.faces.borrow();
+            let mut faces = (0_u32..).zip(&*faces);
+            faces
+                .find(|(_, (button, _))| *button == hit || hit.is_ancestor(button))
+                .map(|(index, _)| index)
+        }
+
         /// Де фото лежить зараз.
         #[allow(clippy::cast_precision_loss)]
         fn place(&self) -> Option<graphene::Rect> {
@@ -135,7 +164,8 @@ mod imp {
 glib::wrapper! {
     /// Фото, вписане без спотворень, і рамки облич на ньому. Без фото видно лише напис.
     ///
-    /// Сигнал `face-toggled(номер, вибрано)`.
+    /// Сигнали: `face-toggled(номер, вибрано)` і `face-activated(номер)` — по рамці двічі
+    /// клацнули.
     pub struct FacePhoto(ObjectSubclass<imp::FacePhoto>)
         @extends gtk::Widget,
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;

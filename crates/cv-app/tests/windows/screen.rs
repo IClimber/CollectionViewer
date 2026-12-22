@@ -30,6 +30,7 @@ pub(crate) mod key {
     pub(crate) const DELETE: u32 = 0xffff;
     pub(crate) const F2: u32 = 0xffbf;
     pub(crate) const F5: u32 = 0xffc2;
+    pub(crate) const F10: u32 = 0xffc7;
     pub(crate) const SHIFT: u32 = 0xffe1;
     pub(crate) const CTRL: u32 = 0xffe3;
     pub(crate) const ALT: u32 = 0xffe9;

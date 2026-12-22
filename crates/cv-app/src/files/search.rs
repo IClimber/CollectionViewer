@@ -24,6 +24,9 @@ const CHECKED_AT_ONCE: usize = 5000;
 /// А дублікатів — по скільки груп.
 const GROUPS_AT_ONCE: usize = 1000;
 
+/// Група облич, якій ще не дали імені.
+pub(crate) const UNNAMED: &str = "Unnamed";
+
 /// Що написати, коли пошук скінчився.
 pub(crate) const FINISHED: &str = "Searching finished";
 
@@ -159,7 +162,7 @@ impl Query {
         words.extend(self.tags.iter().map(|tag| format!("#{tag}")));
         words.extend(self.persons.iter().map(|person| {
             let name = person.name.as_deref();
-            format!("@{}", name.unwrap_or("Unnamed"))
+            format!("@{}", name.unwrap_or(UNNAMED))
         }));
         match &self.like {
             Some(Like::Picture(_)) => words.push("[image]".to_owned()),

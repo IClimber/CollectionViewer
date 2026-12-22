@@ -414,7 +414,10 @@ fn a_step_that_waited_follows_the_link_as_it_is_now() {
                     &mut |_| waiting.send(()).unwrap(),
                     &Cancel::new(),
                     |_| {
-                        assert_eq!(app.journal(), ["b/x.jpg"]);
+                        let mut journal = app.journal();
+                        // Операція, на яку чекали, могла ще не прибрати свій рядок.
+                        journal.retain(|path| path != "link");
+                        assert_eq!(journal, ["b/x.jpg"]);
                         fs::remove_file(app.path("link/x.jpg"))?;
                         Ok::<_, Error>(Outcome::Done)
                     },

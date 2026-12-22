@@ -2,6 +2,8 @@
 
 use std::collections::HashSet;
 
+use crate::widgets::suggestions::matching;
+
 /// Вибрані теги й усі, з яких можна вибрати.
 #[derive(Debug, Default)]
 pub(super) struct Tags {
@@ -87,20 +89,12 @@ impl Tags {
         }
         let chosen = keys(&self.chosen);
 
-        let mut starting = Vec::new();
-        let mut containing = Vec::new();
-        for option in &self.options {
-            if chosen.contains(option.key.as_str()) {
-                continue;
-            }
-            if option.key.starts_with(&typed) {
-                starting.push(option.text.as_str());
-            } else if option.key.contains(&typed) {
-                containing.push(option.text.as_str());
-            }
-        }
-        starting.append(&mut containing);
-        starting
+        let options = self.options.iter();
+        let free = options.filter(|option| !chosen.contains(option.key.as_str()));
+        matching(
+            free.map(|option| (option.text.as_str(), option.key.as_str())),
+            &typed,
+        )
     }
 }
 

@@ -181,17 +181,9 @@ impl MainWindow {
         }
     }
 
-    /// Результат дії з колекцією; чому його немає, каже повідомлення. Про те, що сам скасував
-    /// дію чи закрив колекцію, користувач знає.
+    /// Результат дії з колекцією; чому його немає, каже повідомлення.
     pub(super) async fn accept<T>(&self, result: Option<Result<T, Error>>) -> Option<T> {
-        match result? {
-            Ok(value) => Some(value),
-            Err(Error::Cancelled | Error::Closed) => None,
-            Err(error) => {
-                self.show_error(&error.to_string()).await;
-                None
-            }
-        }
+        dialogs::accept(self.upcast_ref(), result).await
     }
 
     /// Каже, якщо операцію не вдалося записати в журнал: сама вона йде далі.
@@ -242,14 +234,11 @@ impl MainWindow {
         let Some(collection) = self.collection().filter(|_| !entries.is_empty()) else {
             return;
         };
-        let read = gio::spawn_blocking({
-            let collection = Arc::clone(&collection);
-            move || {
-                let old = tags_of(entries.iter().map(Entry::name));
-                Ok((collection.used_tags()?, old, entries))
-            }
+        let read = dialogs::read(self.upcast_ref(), &collection, move |collection| {
+            let old = tags_of(entries.iter().map(Entry::name));
+            Ok((collection.used_tags()?, old, entries))
         });
-        let Some((options, old, entries)) = self.accept(read.await.ok()).await else {
+        let Some((options, old, entries)) = read.await else {
             return;
         };
         let Some(typed) = dialogs::tags(self.upcast_ref(), &options, old.clone()).await else {

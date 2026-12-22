@@ -173,13 +173,18 @@ fn place_of<'a>(mut entries: impl Iterator<Item = &'a Entry>, root: Option<&str>
             None => return String::new(),
         },
     };
-    let Some(root) = root else {
-        return place;
-    };
-    match path::relative_to(root, &place, "/") {
+    match root {
+        Some(root) => shown_path(root, &place),
+        None => place,
+    }
+}
+
+/// Шлях від кореня колекції; сам корінь — своєю назвою.
+pub(super) fn shown_path(root: &str, place: &str) -> String {
+    match path::relative_to(root, place, "/") {
         Some(inside) if inside == "." => path::file_name(root).to_owned(),
         Some(inside) => inside,
-        None => place,
+        None => place.to_owned(),
     }
 }
 

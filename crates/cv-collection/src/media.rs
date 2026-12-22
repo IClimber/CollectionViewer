@@ -228,6 +228,22 @@ pub fn scan(
     Ok(())
 }
 
+/// Шукає обличчя на одному файлі колекції, а заразом створює мініатюру й `p_hash`, яких йому
+/// бракує.
+///
+/// # Errors
+///
+/// Файл не прочитати, пораховане не записати або не завантажилися моделі.
+pub fn scan_file(collection: &Arc<Collection>, path: &str) -> Result<()> {
+    let path = collection.place().real_path(path);
+    let element = collection.find(&path)?;
+    let has_p_hash = element.is_some_and(|element| element.p_hash.is_some());
+    let finder = FaceFinder::load()?;
+    complete(collection, &path, has_p_hash, Some(&finder))?;
+    collection.flush_scan_results();
+    Ok(())
+}
+
 /// Зразок для пошуку схожих. Файл з індексу бере його з колекції, а чого там бракує, те
 /// створюється; решта рахується в пам'яті, і в колекції нічого не міняється.
 ///

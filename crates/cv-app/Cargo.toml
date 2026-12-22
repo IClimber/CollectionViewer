@@ -30,5 +30,7 @@ tempfile.workspace = true
 glib-build-tools.workspace = true
 
 [dev-dependencies]
+cv-fixtures.workspace = true
+rusqlite.workspace = true
 gdk-x11 = { version = "0.11.5", package = "gdk4-x11" }
 x11rb = { version = "0.14.0", features = ["xtest"] }

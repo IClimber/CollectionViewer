@@ -55,7 +55,7 @@ mod imp {
 
     use super::{DisplayMode, Look, Pictures};
     use crate::files::FileModel;
-    use crate::files::tiles::TileArea;
+    use crate::files::tiles::{TileArea, Tiles};
     use crate::files::type_ahead::Typed;
     use crate::widgets::{entry::FileHeader, floating_hint, message, stack};
 
@@ -110,7 +110,7 @@ mod imp {
                     .vexpand(true)
                     .build(),
                 hint: floating_hint(""),
-                tiles: TileArea::new(&grid),
+                tiles: TileArea::new(&grid, Tiles::default()),
                 list,
                 grid,
                 mode: Cell::new(DisplayMode::ListView),

@@ -97,7 +97,11 @@ fn an_open_collection_takes_the_whole_window_until_it_is_closed() {
     );
     shown.answer("OK");
     shown.screen.click_with(&[], 3, &shown.cell("sub"));
-    assert!(shown.menu().contains("Rename, Add tags, Properties"));
+    assert!(
+        shown
+            .menu()
+            .contains("Rename, Add tags, This is…, Properties")
+    );
 
     shown.open("sub");
     shown.wait_folder("photos/sub");

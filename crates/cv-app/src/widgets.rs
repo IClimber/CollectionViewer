@@ -10,11 +10,13 @@ pub mod entry;
 pub mod face_photo;
 pub mod form;
 pub mod glyph;
+pub(crate) mod name_field;
 pub mod picture;
 pub mod search_chip;
 pub mod select;
 pub mod slider_field;
 pub mod status_bar;
+pub(crate) mod suggestions;
 pub mod tag_field;
 pub mod text_field;
 
@@ -95,6 +97,16 @@ pub(crate) fn set_class(widget: &impl IsA<gtk::Widget>, class: &str, set: bool) 
     } else {
         widget.remove_css_class(class);
     }
+}
+
+/// Клавіші, що роблять дію, доки клавіатура у віджеті.
+pub(crate) fn add_shortcut(widget: &impl IsA<gtk::Widget>, keys: &str, action: &str) {
+    let shortcuts = gtk::ShortcutController::new();
+    shortcuts.add_shortcut(gtk::Shortcut::new(
+        gtk::ShortcutTrigger::parse_string(keys),
+        Some(gtk::NamedAction::new(action)),
+    ));
+    widget.add_controller(shortcuts);
 }
 
 /// Лінія між групами кнопок на панелі.

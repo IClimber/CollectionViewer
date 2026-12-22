@@ -4,10 +4,10 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use futures_channel::oneshot;
+use gtk::glib;
 use gtk::prelude::*;
-use gtk::{gdk, glib};
 
-use crate::widgets::{self, stack};
+use crate::widgets::{self, add_shortcut, stack};
 
 /// Ширина діалогу.
 const WIDTH: i32 = 460;
@@ -76,16 +76,7 @@ impl Dialog {
             .child(&content)
             .build();
         close_on_escape(&window);
-        // `destroy_with_parent` тут замало: діалог сам тримає головне вікно, доки чекає.
-        parent.connect_closure(
-            "unmap",
-            false,
-            glib::closure_local!(
-                #[watch]
-                window,
-                move |_: gtk::Window| window.destroy()
-            ),
-        );
+        close_with(&window, parent);
         Self {
             window,
             body,
@@ -176,16 +167,21 @@ impl Dialog {
     }
 }
 
+/// Вікно закриється разом із `owner`. `destroy_with_parent` тут замало: вікно, доки відкрите, саме
+/// може тримати головне.
+pub(crate) fn close_with(window: &gtk::Window, owner: &gtk::Window) {
+    owner.connect_closure(
+        "unmap",
+        false,
+        glib::closure_local!(
+            #[watch]
+            window,
+            move |_: gtk::Window| window.destroy()
+        ),
+    );
+}
+
 /// Escape закриває вікно.
 pub(crate) fn close_on_escape(window: &gtk::Window) {
-    let escape = gtk::Shortcut::new(
-        Some(gtk::KeyvalTrigger::new(
-            gdk::Key::Escape,
-            gdk::ModifierType::empty(),
-        )),
-        Some(gtk::NamedAction::new("window.close")),
-    );
-    let shortcuts = gtk::ShortcutController::new();
-    shortcuts.add_shortcut(escape);
-    window.add_controller(shortcuts);
+    add_shortcut(window, "Escape", "window.close");
 }

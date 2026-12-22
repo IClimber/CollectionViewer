@@ -1,6 +1,7 @@
 //! Пошук: знайдене показується на місці теки й лишається під кнопкою, доки його не забудуть.
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
 use std::fmt::Write;
 use std::rc::Rc;
 use std::sync::{Arc, mpsc};
@@ -19,8 +20,8 @@ use super::navigation::Direction;
 use super::work::{Follower, Moves, Place};
 use crate::dialogs;
 use crate::dialogs::search::{CollectionSamples, Known, Samples, SearchOptions, SearchWindow};
-use crate::files::FileModel;
 use crate::files::search::{self, Finding, Person, Query, Request};
+use crate::files::{Entry, FileModel};
 
 const NOTHING_FOUND: &str = "No items match your query";
 
@@ -43,6 +44,19 @@ pub(super) struct Results {
     cancel: Arc<Cancel>,
     /// Де була прокрутка, коли від результатів пішли.
     offset: Cell<f64>,
+}
+
+impl Results {
+    /// Людина, чиї фото шукали, якщо вона в запиті одна.
+    pub(super) fn person(&self) -> Option<&Person> {
+        match &*self.request {
+            Request::Query(query) => match &query.persons[..] {
+                [person] => Some(person),
+                _ => None,
+            },
+            Request::Duplicates { .. } => None,
+        }
+    }
 }
 
 impl MainWindow {
@@ -100,17 +114,14 @@ impl MainWindow {
         let Some(collection) = self.collection() else {
             return;
         };
-        let read = gio::spawn_blocking({
-            let collection = Arc::clone(&collection);
-            move || {
-                Ok((
-                    collection.used_tags()?,
-                    collection.named_persons()?,
-                    collection.grouping_settings()?,
-                ))
-            }
+        let read = dialogs::read(self.upcast_ref(), &collection, |collection| {
+            Ok((
+                collection.used_tags()?,
+                collection.named_persons()?,
+                collection.grouping_settings()?,
+            ))
         });
-        let Some((tags, persons, grouping)) = self.accept(read.await.ok()).await else {
+        let Some((tags, persons, grouping)) = read.await else {
             return;
         };
         let persons = persons.into_iter().map(|(id, name)| Person {
@@ -356,6 +367,19 @@ impl MainWindow {
                 "{title}\nReturn to search results in \"{place}\""
             )));
         }
+    }
+
+    /// Прибирає з результатів те, що запиту більше не відповідає.
+    pub(super) fn drop_results(&self, results: &Results, entries: &[Entry]) {
+        let gone: HashSet<_> = entries
+            .iter()
+            .map(|entry| (entry.directory(), entry.name()))
+            .collect();
+        results
+            .files
+            .remove(|entry| gone.contains(&(entry.directory(), entry.name())));
+        self.show_chip();
+        self.show_message();
     }
 
     /// Прибирає з результатів видалене й показує перенесене на новому місці, навіть якщо

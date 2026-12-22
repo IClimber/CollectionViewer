@@ -46,6 +46,8 @@ enum Need {
     NoCollection,
     /// У колекції виділено зображення чи відео.
     Media,
+    /// На екрані фото однієї людини.
+    PersonResults,
     /// Такої роботи зараз немає.
     Not(Kind),
 }
@@ -200,6 +202,42 @@ const COMMANDS: &[Command] = &[
             let sample = window.main_path();
             window.spawn(async move |window| window.open_search(Some(sample)).await);
         },
+    },
+    Command {
+        name: "people",
+        tip: "People",
+        keys: &[],
+        scope: Scope::Window,
+        needs: &[Need::Collection],
+        run: |window| window.open_people(None),
+    },
+    Command {
+        name: "people-in-photo",
+        tip: "People in photo…",
+        keys: &[],
+        scope: Scope::Files,
+        needs: &[Need::Collection, Need::Media],
+        run: MainWindow::show_people_in_photo,
+    },
+    Command {
+        name: "assign-person",
+        tip: "This is…",
+        keys: &[],
+        scope: Scope::Files,
+        needs: &[
+            Need::Collection,
+            Need::Selection,
+            Need::Not(Kind::Exclusive),
+        ],
+        run: |window| window.spawn(async |window| window.assign_person().await),
+    },
+    Command {
+        name: "remove-from-person",
+        tip: "",
+        keys: &[],
+        scope: Scope::Files,
+        needs: &[Need::Collection, Need::Selection, Need::PersonResults],
+        run: |window| window.spawn(async |window| window.remove_from_person().await),
     },
     Command {
         name: "new-file",
@@ -520,7 +558,7 @@ impl MainWindow {
     pub(super) fn update_commands(&self) {
         for command in COMMANDS {
             let is_enabled = command.needs.iter().all(|need| self.has(*need));
-            self.enable(command.name, is_enabled);
+            enable(self, command.name, is_enabled);
         }
         self.layout()
             .back_history
@@ -550,13 +588,10 @@ impl MainWindow {
             Need::Media => self
                 .main_selected()
                 .is_some_and(|entry| Pictures::has_thumbnail(&entry)),
+            Need::PersonResults => self
+                .results_on_screen()
+                .is_some_and(|results| results.person().is_some()),
             Need::Not(kind) => !self.is_running(kind),
-        }
-    }
-
-    fn enable(&self, name: &str, is_enabled: bool) {
-        if let Some(action) = self.lookup_action(name).and_downcast::<gio::SimpleAction>() {
-            action.set_enabled(is_enabled);
         }
     }
 
@@ -568,6 +603,16 @@ impl MainWindow {
         });
         self.apply_settings();
         self.reload();
+    }
+}
+
+/// Вмикає чи вимикає дію вікна.
+pub(super) fn enable(actions: &impl IsA<gio::ActionMap>, name: &str, is_enabled: bool) {
+    if let Some(action) = actions
+        .lookup_action(name)
+        .and_downcast::<gio::SimpleAction>()
+    {
+        action.set_enabled(is_enabled);
     }
 }
 

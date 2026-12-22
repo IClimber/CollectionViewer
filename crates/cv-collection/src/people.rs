@@ -11,6 +11,7 @@ mod settings;
 mod similarity;
 mod snapshot;
 
+use std::cmp::Reverse;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -238,9 +239,14 @@ impl Collection {
 
     // ---- Читання ----
 
-    /// Усі люди й групи.
+    /// Усі: спершу люди за абеткою, а тоді групи без імені, найбільші першими.
     pub fn persons(&self) -> Result<Vec<Person>> {
-        self.read_current(read::persons)
+        let mut persons = self.read_current(read::persons)?;
+        persons.sort_by_cached_key(|person| {
+            let name = person.name.as_deref().map(str::to_lowercase);
+            (name.is_none(), name, Reverse(person.photos), person.id)
+        });
+        Ok(persons)
     }
 
     /// Id та імена всіх, хто має ім'я, за абеткою. Набагато швидше за [`Collection::persons`]:
@@ -363,11 +369,16 @@ impl Collection {
         self.change_people(|connection| Ok(((), changes::assign(connection, faces, person)?)))
     }
 
-    /// Віддає обличчя новій людині; без імені це буде група. Повертає її id.
-    pub fn assign_faces_to_new(&self, faces: &[i64], name: &str) -> Result<i64> {
-        let name = Some(name.trim()).filter(|name| !name.is_empty());
+    /// Віддає обличчя людині з таким ім'ям, а якщо її немає — новій; без імені це буде нова група.
+    /// Повертає її id.
+    pub fn assign_faces_to_name(&self, faces: &[i64], name: &str) -> Result<i64> {
+        let name = name.trim();
         self.change_people(|connection| {
-            let person = changes::create(connection, name)?;
+            let person = if name.is_empty() {
+                changes::create(connection, None)?
+            } else {
+                changes::named(connection, name)?
+            };
             Ok((person, changes::assign(connection, faces, person)?))
         })
     }
@@ -386,10 +397,7 @@ impl Collection {
             if faces.is_empty() {
                 return Ok((result, None));
             }
-            let person = match changes::find_by_name(connection, name)? {
-                Some(person) => person,
-                None => changes::create(connection, Some(name))?,
-            };
+            let person = changes::named(connection, name)?;
             result.already = changes::count_of(connection, &faces, person)?;
             result.assigned = faces.len() - result.already;
             Ok((result, changes::assign(connection, &faces, person)?))

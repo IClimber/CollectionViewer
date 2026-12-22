@@ -342,6 +342,7 @@ dependencies = [
  "cv-core",
  "cv-desktop",
  "cv-fileops",
+ "cv-fixtures",
  "cv-media",
  "futures-channel",
  "futures-util",
@@ -351,6 +352,7 @@ dependencies = [
  "log",
  "pango",
  "rayon",
+ "rusqlite",
  "tempfile",
  "x11rb",
 ]

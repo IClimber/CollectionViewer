@@ -5,32 +5,50 @@
 //! займають цілі плитки; прокрутка лишається справою самої сітки.
 
 use gtk::glib;
+use gtk::subclass::prelude::*;
 
 use crate::tokens::{SIZE_TILE, SPACE_2, SPACE_3};
 
-/// Відступи списку файлів ліворуч і праворуч.
-const PADDING: i32 = 2 * SPACE_3;
-
-/// Скільки цілих плиток стає в `width`.
-fn columns(width: i32) -> i32 {
-    ((width - PADDING + SPACE_2) / (SIZE_TILE + SPACE_2)).max(1)
+/// Розміри сітки.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Tiles {
+    /// Ширина плитки.
+    pub(crate) size: i32,
+    /// Відступи сітки ліворуч і праворуч разом.
+    pub(crate) padding: i32,
 }
 
-/// Ширина, яку займають `columns` плиток.
-fn width_of(columns: i32) -> i32 {
-    PADDING + columns * (SIZE_TILE + SPACE_2) - SPACE_2
+/// Плитки файлів.
+impl Default for Tiles {
+    fn default() -> Self {
+        Self {
+            size: SIZE_TILE,
+            padding: 2 * SPACE_3,
+        }
+    }
+}
+
+impl Tiles {
+    /// Скільки цілих плиток стає в `width`.
+    fn columns(self, width: i32) -> i32 {
+        ((width - self.padding + SPACE_2) / (self.size + SPACE_2)).max(1)
+    }
+
+    /// Ширина, яку займають `columns` плиток.
+    fn width_of(self, columns: i32) -> i32 {
+        self.padding + columns * (self.size + SPACE_2) - SPACE_2
+    }
 }
 
 mod imp {
-    use std::cell::OnceCell;
+    use std::cell::{Cell, OnceCell};
     use std::marker::PhantomData;
 
     use gtk::glib;
     use gtk::prelude::*;
     use gtk::subclass::prelude::*;
 
-    use super::{columns, width_of};
-    use crate::tokens::SIZE_TILE;
+    use super::Tiles;
 
     /// Властивості прокрутки — це властивості самої сітки: своїх копій область не має.
     #[derive(Debug, Default, glib::Properties)]
@@ -39,6 +57,7 @@ mod imp {
         /// Сама сітка.
         #[property(construct_only)]
         grid: OnceCell<gtk::GridView>,
+        pub(super) tiles: Cell<Tiles>,
         #[property(name = "hadjustment", override_interface = gtk::Scrollable, type = Option<gtk::Adjustment>,
             get = |area: &Self| area.grid().hadjustment(),
             set = |area: &Self, value: Option<gtk::Adjustment>| area.grid().set_hadjustment(value.as_ref()))]
@@ -87,21 +106,23 @@ mod imp {
     impl WidgetImpl for TileArea {
         fn measure(&self, orientation: gtk::Orientation, _for_size: i32) -> (i32, i32, i32, i32) {
             // Найменше — одна плитка; далі скільки дадуть.
+            let tiles = self.tiles.get();
             match orientation {
-                gtk::Orientation::Horizontal => (width_of(1), width_of(1), -1, -1),
-                _ => (0, SIZE_TILE, -1, -1),
+                gtk::Orientation::Horizontal => (tiles.width_of(1), tiles.width_of(1), -1, -1),
+                _ => (0, tiles.size, -1, -1),
             }
         }
 
         fn size_allocate(&self, width: i32, height: i32, baseline: i32) {
-            let columns = columns(width);
+            let tiles = self.tiles.get();
+            let columns = tiles.columns(width);
             let grid = self.grid();
             // Кількість колонок вирішує область, а не сітка. Межа «з запасом» не годиться:
             // віджети `GridView` створює наперед на найбільшу дозволену кількість.
             grid.set_min_columns(columns.unsigned_abs());
             grid.set_max_columns(columns.unsigned_abs());
             grid.measure(gtk::Orientation::Horizontal, -1);
-            grid.allocate(width_of(columns), height, baseline, None);
+            grid.allocate(tiles.width_of(columns), height, baseline, None);
         }
     }
 
@@ -116,23 +137,26 @@ glib::wrapper! {
 }
 
 impl TileArea {
-    /// Обгортає сітку.
+    /// Обгортає сітку, у якої такі плитки.
     #[must_use]
-    pub fn new(grid: &gtk::GridView) -> Self {
-        glib::Object::builder().property("grid", grid).build()
+    pub(crate) fn new(grid: &gtk::GridView, tiles: Tiles) -> Self {
+        let area: Self = glib::Object::builder().property("grid", grid).build();
+        area.imp().tiles.set(tiles);
+        area
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{columns, width_of};
+    use super::Tiles;
 
     #[test]
     fn as_many_whole_tiles_as_fit() {
-        assert_eq!(columns(100), 1);
-        assert_eq!(width_of(2), 12 + 216 + 8 + 216 + 12);
-        assert_eq!(columns(width_of(2) - 1), 1);
-        assert_eq!(columns(width_of(2)), 2);
-        assert_eq!(columns(width_of(3)), 3);
+        let tiles = Tiles::default();
+        assert_eq!(tiles.columns(100), 1);
+        assert_eq!(tiles.width_of(2), 12 + 216 + 8 + 216 + 12);
+        assert_eq!(tiles.columns(tiles.width_of(2) - 1), 1);
+        assert_eq!(tiles.columns(tiles.width_of(2)), 2);
+        assert_eq!(tiles.columns(tiles.width_of(3)), 3);
     }
 }

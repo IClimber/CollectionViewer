@@ -6,6 +6,7 @@ mod collection;
 mod dialogs;
 mod files;
 mod model;
+mod people;
 mod screen;
 mod search;
 mod shown;

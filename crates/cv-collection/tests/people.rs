@@ -348,10 +348,10 @@ fn a_face_found_again_keeps_its_person_decisions_and_cover() {
     let before = app.rows("a.jpg");
     let (first, second) = (before[0].id, before[1].id);
     let collection = app.collection();
-    let ann = collection.assign_faces_to_new(&[first], "Ann").unwrap();
-    let bob = collection.assign_faces_to_new(&[second], "Bob").unwrap();
+    let ann = collection.assign_faces_to_name(&[first], "Ann").unwrap();
+    let bob = collection.assign_faces_to_name(&[second], "Bob").unwrap();
     let cid = collection
-        .assign_faces_to_new(&[app.rows("b.jpg")[0].id], "Cid")
+        .assign_faces_to_name(&[app.rows("b.jpg")[0].id], "Cid")
         .unwrap();
     collection.set_person_cover(ann, first).unwrap();
     collection.reject_faces(&[first], cid).unwrap();
@@ -594,10 +594,17 @@ fn persons_disappear_with_their_last_face() {
     app.group();
     let collection = app.collection();
 
-    let bob = collection.assign_faces_to_new(&ann[..1], "Bob").unwrap();
+    let bob = collection.assign_faces_to_name(&ann[..1], "Bob").unwrap();
     assert_eq!(app.person(ann[0]).name.as_deref(), Some("Bob"));
     assert_eq!(app.person(ann[1]).photos, 2);
-    collection.assign_faces(&ann[1..], bob).unwrap();
+    // Так уже когось звуть — це він.
+    assert_eq!(
+        collection
+            .assign_faces_to_name(&ann[1..2], " bob ")
+            .unwrap(),
+        bob
+    );
+    collection.assign_faces(&ann[2..], bob).unwrap();
     assert_eq!(app.number("SELECT COUNT(*) FROM persons", []), 1);
 
     for name in ["ann0.jpg", "ann1.jpg", "ann2.jpg"] {
@@ -745,11 +752,11 @@ fn suggestions_updated_after_changes_equal_recomputed_ones() {
     collection.reject_faces(&[ann[3], near[0]], id).unwrap();
     app.assert_fresh(id);
     // Перенесені від неї в групу без імені самі стають їй пропозиціями.
-    collection.assign_faces_to_new(&ann[4..6], "").unwrap();
+    collection.assign_faces_to_name(&ann[4..6], "").unwrap();
     assert!(app.stored(id).iter().any(|(face, _)| *face == ann[4]));
     app.assert_fresh(id);
 
-    let bob = collection.assign_faces_to_new(&other, "Bob").unwrap();
+    let bob = collection.assign_faces_to_name(&other, "Bob").unwrap();
     app.assert_fresh(bob);
     collection.merge_persons(id, &[bob]).unwrap();
     app.assert_fresh(id);
@@ -1051,9 +1058,9 @@ fn a_person_is_assigned_to_photos_and_folders_with_one_face() {
     }
     let collection = app.collection();
     let face = |name: &str| app.rows(name)[0].id;
-    let ann = collection.assign_faces_to_new(&[face("d.jpg")], "Ann");
+    let ann = collection.assign_faces_to_name(&[face("d.jpg")], "Ann");
     let ann = ann.unwrap();
-    let bob = collection.assign_faces_to_new(&[face("trip/sub/b.jpg")], "Bob");
+    let bob = collection.assign_faces_to_name(&[face("trip/sub/b.jpg")], "Bob");
     let bob = bob.unwrap();
 
     let assign = |paths: &[&str], name: &str| {
@@ -1148,6 +1155,31 @@ fn persons_by_one_query(app: &App) -> Vec<Person> {
 }
 
 #[test]
+fn named_persons_are_listed_first_and_groups_from_the_largest() {
+    let app = App::of(&[]);
+    let faces = ["zoe", "small", "adam", "large"].iter().zip(1..);
+    let owners: Vec<_> = faces
+        .map(|(name, direction)| {
+            let count = if *name == "large" { 5 } else { 3 };
+            app.photos(name, count, |n| face(direction, 100 + n, 0.05))[0]
+        })
+        .collect();
+    app.group();
+    app.name(app.owner(owners[0]).unwrap(), "Zoe");
+    app.name(app.owner(owners[2]).unwrap(), "adam");
+
+    let persons = app.collection().persons().unwrap();
+    let listed: Vec<_> = persons
+        .iter()
+        .map(|person| (person.name.as_deref(), person.photos))
+        .collect();
+    assert_eq!(
+        listed,
+        [(Some("adam"), 3), (Some("Zoe"), 3), (None, 5), (None, 3)]
+    );
+}
+
+#[test]
 fn the_list_of_persons_is_right_after_grouping_naming_and_copying() {
     let app = App::of(&[]);
     let ann = app.photos("ann", 4, |n| face(1, 100 + n, 0.05));
@@ -1160,7 +1192,8 @@ fn the_list_of_persons_is_right_after_grouping_naming_and_copying() {
     app.copy("bob0.jpg", "bob-copy.jpg");
     app.group();
 
-    let persons = app.collection().persons().unwrap();
+    let mut persons = app.collection().persons().unwrap();
+    persons.sort_by_key(|person| person.id);
     assert_eq!(persons, persons_by_one_query(&app));
     assert_eq!(persons.len(), 3);
     assert_eq!(app.person(ann[0]).suggestions, 2);
@@ -1239,11 +1272,9 @@ fn the_list_of_persons_is_right_in_random_collections() {
             }
         }
         transaction.commit().unwrap();
-        assert_eq!(
-            app.collection().persons().unwrap(),
-            persons_by_one_query(&app),
-            "{seed}"
-        );
+        let mut persons = app.collection().persons().unwrap();
+        persons.sort_by_key(|person| person.id);
+        assert_eq!(persons, persons_by_one_query(&app), "{seed}");
     }
 }
 
@@ -1326,7 +1357,7 @@ fn search_finds_photos_with_all_the_given_persons() {
     let collection = app.collection();
     let of = |face: i64, name: &str, person: &str| {
         let faces = [face, app.rows(name)[0].id];
-        collection.assign_faces_to_new(&faces, person).unwrap()
+        collection.assign_faces_to_name(&faces, person).unwrap()
     };
     let ann = of(both[0].id, "ann.jpg", "Ann");
     let bob = of(both[1].id, "bob.jpg", "Bob");

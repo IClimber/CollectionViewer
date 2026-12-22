@@ -9,6 +9,7 @@ mod layout;
 mod menus;
 mod navigation;
 mod operations;
+mod people;
 mod search;
 mod sidebar;
 mod status;
@@ -16,7 +17,6 @@ mod typing;
 mod work;
 
 use std::fmt::Write;
-use std::panic::AssertUnwindSafe;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -25,17 +25,13 @@ use std::time::{Duration, Instant};
 use cv_collection::host::Host;
 use cv_core::settings::Settings;
 use cv_fileops::error::Error;
-use futures_util::FutureExt;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use gtk::{gio, glib};
 
-use crate::dialogs;
+use crate::dialogs::{self, FAILED_UNEXPECTEDLY};
 use crate::files::{Look, Pictures};
 use crate::style::{self, Theme};
-
-/// Помилка в самій програмі: текст паніки вже в журналі.
-const FAILED_UNEXPECTEDLY: &str = "The operation failed unexpectedly. See the log for details.";
 
 /// Чого вікно потребує від програми.
 #[derive(Debug, Clone)]
@@ -63,6 +59,7 @@ mod imp {
 
     use super::layout::Layout;
     use super::navigation::Loading;
+    use super::people::PeopleWindows;
     use super::search::Results;
     use super::sidebar::Places;
     use super::work::Working;
@@ -104,6 +101,7 @@ mod imp {
         pub(super) is_searching: Cell<bool>,
         /// Відкриті вікна, яким без колекції робити нічого.
         pub(super) collection_windows: RefCell<Vec<gtk::Window>>,
+        pub(super) people_windows: PeopleWindows,
         /// Відкрите вікно пошуку.
         pub(super) search_window: RefCell<Option<Rc<SearchWindow>>>,
         /// З чим вікна пошуку й дублікатів були востаннє.
@@ -262,22 +260,15 @@ impl MainWindow {
         }
     }
 
-    /// Виконує асинхронну роботу вікна. Помилка в самій програмі її обриває, але не вікно: про
-    /// неї каже повідомлення, а подробиці — в журналі.
+    /// Виконує асинхронну роботу вікна.
     fn spawn(&self, work: impl AsyncFnOnce(Self) + 'static) {
         let window = self.clone();
-        glib::spawn_future_local(async move {
-            let work = AssertUnwindSafe(work(window.clone())).catch_unwind();
-            let done = work.await.is_ok();
-            if !done {
-                window.show_error(FAILED_UNEXPECTEDLY).await;
-            }
-        });
+        dialogs::spawn(self, async move { work(window).await });
     }
 
     /// Показує помилку й чекає, доки її закриють.
     async fn show_error(&self, text: &str) {
-        dialogs::info(self.upcast_ref(), "Unexpected error", text).await;
+        dialogs::error(self.upcast_ref(), text).await;
     }
 
     /// Показує помилки операції. Про скасування користувач знає й сам.

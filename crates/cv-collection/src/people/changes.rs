@@ -66,6 +66,14 @@ pub(super) fn find_by_name(connection: &Connection, name: &str) -> Result<Option
     Ok(None)
 }
 
+/// Людина з таким ім'ям; немає — створюється.
+pub(super) fn named(connection: &Connection, name: &str) -> Result<i64> {
+    match find_by_name(connection, name)? {
+        Some(person) => Ok(person),
+        None => create(connection, Some(name)),
+    }
+}
+
 /// Дає людині ім'я або прибирає його. Обличчя групи, яку назвали, стають рішенням користувача:
 /// вони лишаються з нею, і якщо ім'я потім прибрати.
 pub(super) fn rename(

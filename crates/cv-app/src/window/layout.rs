@@ -204,6 +204,7 @@ impl CollectionTools {
             &more_scans,
         );
         let duplicates = command_button(icon::DUPLICATES, Size::Large, "find-duplicates");
+        let people = command_button(icon::PEOPLE, Size::Large, "people");
         let tags = command_button(icon::TAGS, Size::Large, "show-tags");
         Self {
             open: command_button(icon::COLLECTION, Size::Large, "open-collection"),
@@ -211,6 +212,7 @@ impl CollectionTools {
                 close.upcast(),
                 scan.upcast(),
                 duplicates.upcast(),
+                people.upcast(),
                 tags.clone().upcast(),
             ],
             more_scans,

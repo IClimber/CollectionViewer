@@ -20,6 +20,8 @@ use common::app::App;
 const PHOTO: &str = "images/rgb-1024x640-40.jpg";
 const OTHER_PHOTO: &str = "images/127x129.tif";
 const VIDEO: &str = "videos/middle.mp4";
+/// Троє людей.
+const CREW: &str = "faces/apollo11-crew.jpg";
 
 /// Колекція, у якій кожен із файлів `(назва, файл корпусу)` справжній.
 fn collection_of(files: &[(&str, &str)]) -> App {
@@ -179,7 +181,6 @@ fn a_scan_creates_only_what_is_missing() {
 
 #[test]
 fn a_scan_looks_for_faces_only_where_asked() {
-    const CREW: &str = "faces/apollo11-crew.jpg";
     let app = collection_of(&[
         ("new.jpg", CREW),
         ("ready.jpg", CREW),
@@ -226,6 +227,20 @@ fn a_scan_looks_for_faces_only_where_asked() {
     assert_eq!(faces("late.jpg").len(), 3);
     assert!(p_hash(&app, "late.jpg").is_some());
     assert!(app.has(".collection/thubmnails/late.jpg"));
+}
+
+#[test]
+fn faces_are_found_in_a_single_file() {
+    let app = collection_of(&[("photo.jpg", CREW), ("other.jpg", CREW)]);
+    let (collection, photo) = (app.collection(), app.path("photo.jpg"));
+
+    media::scan_file(&collection, &photo).unwrap();
+    assert_eq!(collection.photo_faces(&photo).unwrap().len(), 3);
+    assert!(collection.has_scanned_faces(&photo).unwrap());
+    assert!(p_hash(&app, "photo.jpg").is_some());
+    assert!(app.has(".collection/thubmnails/photo.jpg"));
+    let other = app.path("other.jpg");
+    assert!(!collection.has_scanned_faces(&other).unwrap());
 }
 
 #[test]

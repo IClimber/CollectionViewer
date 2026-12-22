@@ -5,11 +5,13 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::fs;
 use std::io;
 use std::num::NonZero;
 use std::sync::Arc;
 use std::thread;
 
+use cv_collection::error::Error;
 use cv_collection::host::Host;
 use cv_collection::thumbnails::{Files, Queue, Request, Source};
 use cv_media::kind::MediaKind;
@@ -53,6 +55,36 @@ impl Source for Disk {
     }
 }
 
+/// Обличчя людей: аватарки з відкритої колекції за id обличчя.
+struct Faces(Arc<Host>);
+
+impl Faces {
+    fn read(&self, face: i64) -> Result<Option<Vec<u8>>, Error> {
+        let collection = self.0.collection().ok_or(Error::Closed)?;
+        let avatar = collection.ensure_avatar(face)?;
+        Ok(avatar.map(fs::read).transpose()?)
+    }
+}
+
+impl Source for Faces {
+    type Thumbnail = gdk::Texture;
+
+    fn make(&self, face: &str) -> Option<gdk::Texture> {
+        match self.read(face.parse().ok()?) {
+            Ok(avatar) => decode(avatar?),
+            Err(Error::Closed) => None,
+            Err(error) => {
+                log::warn!("Failed to load the avatar of face {face}: {error}");
+                None
+            }
+        }
+    }
+
+    fn will_be_stored(&self, _: &str) -> bool {
+        false
+    }
+}
+
 /// Тип файла за його вмістом.
 fn content_type(path: &str) -> Option<glib::GString> {
     gio::File::for_path(path)
@@ -80,12 +112,13 @@ type Decode = fn(Vec<u8>) -> Option<gdk::Texture>;
 pub struct Pictures {
     disk: Queue<Disk>,
     thumbnails: Queue<Files<Decode>>,
+    faces: Queue<Faces>,
     /// Значки за типом вмісту й розміром.
     icons: RefCell<HashMap<(String, i32), gdk::Paintable>>,
 }
 
 impl Pictures {
-    /// Мініатюри файлів відкритої в `host` колекції беруться з неї.
+    /// Мініатюри файлів відкритої в `host` колекції й обличчя беруться з неї.
     ///
     /// # Errors
     ///
@@ -94,6 +127,7 @@ impl Pictures {
         let threads = thread::available_parallelism().unwrap_or(NonZero::<usize>::MIN);
         Ok(Self {
             disk: Queue::new(Disk, NonZero::<usize>::MIN)?,
+            faces: Queue::new(Faces(Arc::clone(&host)), threads)?,
             thumbnails: Queue::new(Files::new(host, decode as Decode), threads)?,
             icons: RefCell::default(),
         })
@@ -113,6 +147,12 @@ impl Pictures {
     /// Замовляє мініатюру файла; `None` — її в нього немає.
     pub(crate) fn thumbnail(&self, entry: &Entry, position: u32) -> Request<gdk::Texture> {
         self.thumbnails.request(&entry.path(), position)
+    }
+
+    /// Замовляє аватарку обличчя; `None` — її не буде.
+    pub(crate) fn avatar(&self, face: i64) -> Request<gdk::Texture> {
+        // Черги за місцем на екрані немає: замовляють лише показані обличчя.
+        self.faces.request(&face.to_string(), 0)
     }
 
     /// Чи буває в такого файла мініатюра.

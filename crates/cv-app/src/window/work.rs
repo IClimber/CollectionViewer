@@ -205,6 +205,17 @@ impl MainWindow {
         title: &str,
         work: impl FnOnce(&Job) -> T + Send + 'static,
     ) -> Option<T> {
+        self.run_over(self.upcast_ref(), kind, title, work).await
+    }
+
+    /// Те саме для роботи, яку почали в іншому вікні: її поступ — над ним.
+    pub(super) async fn run_over<T: Send + 'static>(
+        &self,
+        owner: &gtk::Window,
+        kind: Kind,
+        title: &str,
+        work: impl FnOnce(&Job) -> T + Send + 'static,
+    ) -> Option<T> {
         if kind != Kind::Ordinary && self.is_running(kind) {
             return None;
         }
@@ -224,7 +235,7 @@ impl MainWindow {
             Meanwhile::Work
         };
         let result = dialogs::with_progress(
-            self.upcast_ref(),
+            owner,
             title,
             meanwhile,
             &progress,
@@ -241,9 +252,11 @@ impl MainWindow {
             .retain(|other| !Arc::ptr_eq(&other.cancel, &cancel));
         self.update_commands();
         self.follow_moves(&lock(&moves));
+        // Знайшлися обличчя, перейменовано чи видалено фото.
+        self.refresh_people();
         self.check_journal().await;
         if result.is_err() {
-            self.show_error(FAILED_UNEXPECTEDLY).await;
+            dialogs::error(owner, FAILED_UNEXPECTEDLY).await;
         }
         result.ok()
     }

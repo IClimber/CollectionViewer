@@ -15,22 +15,17 @@ mod imp {
     use gtk::{gdk, glib, graphene, gsk};
 
     use super::tags::Tags;
-    use crate::tokens::{SIZE_CONTROL, SPACE_1};
-    use crate::widgets::select::text_rows;
+    use crate::tokens::SPACE_1;
+    use crate::widgets::suggestions::Suggestions;
     use crate::widgets::text_field::focus_on_click;
     use crate::widgets::{Size, icon, icon_button, label, stack};
-
-    /// Стільки підказок видно без прокрутки.
-    const VISIBLE_SUGGESTIONS: i32 = 8;
 
     #[derive(Debug, Default)]
     pub struct TagField {
         pub(super) text: gtk::Text,
         pub(super) tags: RefCell<Tags>,
         chips: RefCell<Vec<gtk::Box>>,
-        popup: gtk::Popover,
-        suggestions: gtk::StringList,
-        pub(super) highlighted: gtk::SingleSelection,
+        suggestions: Suggestions,
     }
 
     #[glib::object_subclass]
@@ -54,7 +49,14 @@ mod imp {
             self.text.set_activates_default(true);
             focus_on_click(&*field, &self.text);
 
-            self.build_popup();
+            self.suggestions.attach(
+                &*field,
+                glib::clone!(
+                    #[weak]
+                    field,
+                    move |tag| field.imp().add(tag)
+                ),
+            );
             self.text.connect_changed(glib::clone!(
                 #[weak]
                 field,
@@ -77,7 +79,9 @@ mod imp {
             focus.connect_leave(glib::clone!(
                 #[weak]
                 field,
-                move |_| field.imp().popup.popdown()
+                move |_| {
+                    field.imp().suggestions.hide();
+                }
             ));
             self.text.add_controller(focus);
         }
@@ -91,7 +95,7 @@ mod imp {
             for chip in self.chips.take() {
                 chip.unparent();
             }
-            self.popup.unparent();
+            self.suggestions.detach();
             self.text.unparent();
         }
     }
@@ -128,8 +132,7 @@ mod imp {
                     Some(gsk::Transform::new().translate(&position)),
                 );
             });
-            self.popup.set_size_request(self.obj().width(), -1);
-            self.popup.present();
+            self.suggestions.place();
         }
     }
 
@@ -175,87 +178,20 @@ mod imp {
             y + line_height
         }
 
-        fn build_popup(&self) {
-            let field = self.obj();
-            self.highlighted.set_autoselect(false);
-            self.highlighted.set_can_unselect(true);
-            self.highlighted.set_model(Some(&self.suggestions));
-
-            // Не `single-click-activate`: він виділяє рядок уже під вказівником, тож Enter додавав
-            // би його замість набраного, а на X11 GTK ще й губить клік.
-            let rows = text_rows();
-            rows.connect_setup(glib::clone!(
-                #[weak]
-                field,
-                move |_, item| field.imp().add_on_click(item)
-            ));
-            let list = gtk::ListView::new(Some(self.highlighted.clone()), Some(rows));
-
-            let scrolled = gtk::ScrolledWindow::builder()
-                .hscrollbar_policy(gtk::PolicyType::Never)
-                .propagate_natural_height(true)
-                .max_content_height(VISIBLE_SUGGESTIONS * SIZE_CONTROL)
-                .child(&list)
-                .build();
-            self.popup.set_child(Some(&scrolled));
-            // Фокус лишається в тексті: підказки не заважають набирати далі.
-            self.popup.set_autohide(false);
-            self.popup.set_can_focus(false);
-            self.popup.set_has_arrow(false);
-            self.popup.set_position(gtk::PositionType::Bottom);
-            self.popup.set_offset(0, SPACE_1);
-            self.popup.set_parent(&*field);
-        }
-
-        fn add_on_click(&self, item: &glib::Object) {
-            let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
-                return;
-            };
-            let click = gtk::GestureClick::new();
-            click.connect_released(glib::clone!(
-                #[weak(rename_to = field)]
-                self.obj(),
-                #[weak]
-                item,
-                move |_, _, _, _| {
-                    if let Some(tag) = item.item().and_downcast::<gtk::StringObject>() {
-                        field.imp().add(&tag.string());
-                    }
-                }
-            ));
-            if let Some(text) = item.child() {
-                text.add_controller(click);
-            }
-        }
-
         fn suggest(&self) {
             // Підказки — тому, хто набирає, а не тоді, коли текст поставила програма.
             if !self.text.has_focus() {
-                self.popup.popdown();
+                self.suggestions.hide();
                 return;
             }
             let tags = self.tags.borrow();
-            let suggestions = tags.suggestions(&self.text.text());
-            self.suggestions
-                .splice(0, self.suggestions.n_items(), &suggestions);
-            self.highlighted.set_selected(gtk::INVALID_LIST_POSITION);
-            if suggestions.is_empty() {
-                self.popup.popdown();
-            } else {
-                self.popup.popup();
-            }
+            self.suggestions.show(&tags.suggestions(&self.text.text()));
         }
 
         fn key_pressed(&self, key: gdk::Key) -> glib::Propagation {
             let handled = match key {
                 gdk::Key::Return | gdk::Key::KP_Enter | gdk::Key::ISO_Enter => self.accept(),
-                gdk::Key::Down | gdk::Key::KP_Down => self.highlight(1),
-                gdk::Key::Up | gdk::Key::KP_Up => self.highlight(-1),
-                gdk::Key::Escape => {
-                    let open = self.popup.is_visible();
-                    self.popup.popdown();
-                    open
-                }
+                gdk::Key::Escape => self.suggestions.hide(),
                 gdk::Key::BackSpace if self.text.text().is_empty() => {
                     let removed = self.tags.borrow_mut().remove_last();
                     if removed {
@@ -263,7 +199,7 @@ mod imp {
                     }
                     removed
                 }
-                _ => false,
+                _ => self.suggestions.key_pressed(key),
             };
             if handled {
                 glib::Propagation::Stop
@@ -275,30 +211,12 @@ mod imp {
         /// Enter: підсвічена підказка, а без неї — те, що набрано. Порожнє поле Enter не
         /// забирає: він підтверджує діалог.
         fn accept(&self) -> bool {
-            let highlighted = self.suggestions.string(self.highlighted.selected());
-            let tag = match highlighted.filter(|_| self.popup.is_visible()) {
-                Some(tag) => tag,
-                None => self.text.text(),
-            };
+            let highlighted = self.suggestions.highlighted();
+            let tag = highlighted.unwrap_or_else(|| self.text.text());
             if tag.trim().is_empty() {
                 return false;
             }
             self.add(&tag);
-            true
-        }
-
-        fn highlight(&self, step: i32) -> bool {
-            if !self.popup.is_visible() {
-                return false;
-            }
-            let last = self.suggestions.n_items().saturating_sub(1);
-            let selected = self.highlighted.selected();
-            let next = match (selected, step) {
-                (gtk::INVALID_LIST_POSITION, 1..) => 0,
-                (gtk::INVALID_LIST_POSITION, _) => last,
-                _ => selected.saturating_add_signed(step).min(last),
-            };
-            self.highlighted.set_selected(next);
             true
         }
 
@@ -316,7 +234,7 @@ mod imp {
                 self.text.set_text("");
                 self.chosen_changed();
             }
-            self.popup.popdown();
+            self.suggestions.hide();
         }
 
         /// Показує вибране й каже, що воно змінилося.

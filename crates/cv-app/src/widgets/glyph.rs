@@ -53,6 +53,10 @@ pub mod icon {
     pub const LIST_VIEW: &str = "\u{f0571}";
     /// Вигляд значками.
     pub const ICON_VIEW: &str = "\u{f0573}";
+    /// Так.
+    pub const ACCEPT: &str = "\u{f00c}";
+    /// Обличчя на обкладинці людини.
+    pub const COVER: &str = "\u{f005}";
     /// Тека.
     pub const FOLDER: &str = "\u{ea83}";
 }
