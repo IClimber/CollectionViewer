@@ -9,8 +9,11 @@ use std::cell::Cell;
 use std::fs::{self, Permissions};
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
+use std::sync::mpsc;
+use std::thread;
 
 use common::{Desk, assert_ok, tree};
+use cv_collection::operation::{Change, Operation, Outcome, StepPlan, WAITING_MESSAGE};
 use cv_core::cancel::Cancel;
 use cv_fileops::error::Error;
 use cv_fileops::operation::Context;
@@ -543,6 +546,56 @@ fn a_cancelled_operation_leaves_whole_elements_and_undoes_what_was_done() {
             assert_eq!(desk.tree("src"), before);
             assert_eq!(tree(&desk.other("")), NOTHING);
         }
+    }
+}
+
+/// Скопійоване чекає, доки можна буде видалити оригінал у колекції, а тоді його скасовують.
+#[test]
+fn a_move_out_cancelled_before_the_original_is_deleted_loses_nothing() {
+    for (old, left) in [(None, vec![]), (Some("old"), vec!["a.txt=new"])] {
+        let desk = Desk::of(&["src/a.txt=new"]);
+        if let Some(old) = old {
+            fs::write(desk.other("a.txt"), old).unwrap();
+        }
+        let transfer = Transfer {
+            directory: desk.other(""),
+            ..desk.transfer(true, &["src/a.txt"], "")
+        };
+        let mut moved = transfer.plan(Conflict::Replace, &desk.cancel).unwrap();
+
+        let (host, busy) = (&desk.app.host, desk.path("busy"));
+        let (entered, has_entered) = mpsc::channel();
+        let (release, is_released) = mpsc::channel::<()>();
+        let errors = thread::scope(|scope| {
+            scope.spawn(move || {
+                let plan = StepPlan {
+                    change: Change::Created(busy),
+                    partly: false,
+                };
+                Operation::run(host, plan, &mut |_| (), &Cancel::new(), |_| {
+                    entered.send(()).unwrap();
+                    let _ = is_released.recv();
+                    Ok::<_, cv_collection::error::Error>(Outcome::Nothing)
+                })
+            });
+            has_entered.recv().unwrap();
+            let report = |_: Option<f64>, text: &str| {
+                if text == WAITING_MESSAGE {
+                    desk.cancel.cancel();
+                }
+            };
+            let errors = moved.run(&Context {
+                report: &report,
+                ..desk.context()
+            });
+            drop(release);
+            errors
+        });
+        assert!(errors.iter().all(Error::is_cancelled), "{errors:?}");
+        assert!(desk.cancel.is_cancelled());
+        desk.check();
+        assert_eq!(tree(&desk.other("")), left);
+        assert_eq!(desk.tree("src"), ["a.txt=new"]);
     }
 }
 

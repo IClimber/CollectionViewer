@@ -1,5 +1,7 @@
 //! Історія файлових операцій для Undo й Redo.
 
+use std::collections::HashSet;
+
 use cv_core::history::History;
 
 use crate::error::Error;
@@ -46,7 +48,7 @@ impl UndoHistory {
         if let Err(cancelled) = context.cancel.check() {
             return Some(Attempt::Done(vec![cancelled.into()]));
         }
-        if lost != agreed {
+        if !is_agreed(&lost, agreed) {
             return Some(Attempt::NeedsConsent(lost));
         }
         let errors = operation.undo(context);
@@ -65,16 +67,22 @@ impl UndoHistory {
     /// Операція, з якої не повторилося нічого, з історії зникає.
     pub fn redo(&mut self, agreed: &[String], context: &Context<'_>) -> Option<Attempt> {
         let replaced = self.0.next()?.replaced_by_redo();
-        if replaced != agreed {
+        if !is_agreed(&replaced, agreed) {
             return Some(Attempt::NeedsConsent(replaced));
         }
         self.0.move_forward();
         let operation = self.0.current_mut()?;
-        operation.allow_replacing(agreed);
+        operation.allow_replacing(&replaced);
         let errors = operation.run(context);
         if !operation.can_undo() {
             self.0.remove_current();
         }
         Some(Attempt::Done(errors))
     }
+}
+
+/// Чи погодилися втратити все це. Доки питали, частина могла зникнути й сама.
+fn is_agreed(lost: &[String], agreed: &[String]) -> bool {
+    let agreed: HashSet<_> = agreed.iter().collect();
+    lost.iter().all(|path| agreed.contains(path))
 }

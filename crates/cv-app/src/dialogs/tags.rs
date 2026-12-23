@@ -40,6 +40,8 @@ pub async fn tags(parent: &gtk::Window, options: &[String], old: Vec<String>) ->
         done: done.clone(),
         old,
     });
+    // Теги з назв, записаних деінде, можуть бути недопустимі вже зараз.
+    form.check();
     // Слабкі посилання: форма тримає і поле, і кнопку, тож сильні лишили б її в пам'яті назавжди.
     field.input().connect_changed(glib::clone!(
         #[weak]

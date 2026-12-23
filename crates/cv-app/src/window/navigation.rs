@@ -350,11 +350,13 @@ impl MainWindow {
         let imp = self.imp();
         let is_loading = imp.loading.borrow().is_some();
         let is_dragging = self.layout().files.dragged_with().is_some();
+        let (directory, shown) = (self.directory(), imp.modified.get());
         // Диск може відповідати довше, ніж чекає таймер.
-        if self.is_searching() || is_loading || is_dragging || imp.is_checking.replace(true) {
+        let is_checked = imp.checked.borrow().as_ref() == Some(&directory);
+        if self.is_searching() || is_loading || is_dragging || is_checked {
             return;
         }
-        let (directory, shown) = (self.directory(), imp.modified.get());
+        imp.checked.replace(Some(directory.clone()));
         let files = self.layout().files.shown_entries();
         self.spawn(async move |window| {
             let read = gio::spawn_blocking({
@@ -368,7 +370,9 @@ impl MainWindow {
             })
             .await;
             let imp = window.imp();
-            imp.is_checking.set(false);
+            imp.checked
+                .borrow_mut()
+                .take_if(|checked| *checked == directory);
             // Не змінилося нічого, або теки вже немає: тоді вона лишається показаною.
             let Ok(Some((changed, files))) = read else {
                 return;
@@ -434,8 +438,14 @@ impl MainWindow {
             self.close_search().await;
             return;
         }
-        let left = self.destination();
-        if self.travel(self.heading() - 1).await {
+        let heading = self.heading();
+        // Тека не з історії, що ще відкривається, не береться до уваги: крок іде від показаної.
+        let left = if heading == 0 {
+            self.directory()
+        } else {
+            self.destination()
+        };
+        if self.travel(heading - 1).await {
             self.select_path(&left);
         }
     }
@@ -446,7 +456,7 @@ impl MainWindow {
     }
 
     /// Переходить на `offset` тек історії від показаної: назад — від'ємне. Теки, яких уже немає,
-    /// з неї зникають. Каже, чи тека відкрилася.
+    /// і ті, що не читаються, з неї зникають. Каже, чи тека відкрилася.
     pub(super) async fn travel(&self, offset: isize) -> bool {
         if offset == 0 {
             // Тека, від якої йшли, ще на екрані.
@@ -471,7 +481,12 @@ impl MainWindow {
                 Err(listing::Error::Missing(_)) => {
                     direction.forget(&mut history.borrow_mut(), steps);
                 }
-                Err(_) => break false,
+                Err(listing::Error::Cancelled) => break false,
+                // Чому не відкрилася, вже сказано; далі вона не заважатиме йти.
+                Err(listing::Error::Io(..)) => {
+                    direction.forget(&mut history.borrow_mut(), steps);
+                    break false;
+                }
             }
         };
         self.update_commands();

@@ -221,6 +221,15 @@ fn what_cannot_be_a_tag_is_explained_and_the_rest_stays() {
 }
 
 #[gtk::test]
+fn a_wrong_tag_already_in_a_name_is_explained_at_once() {
+    let asked =
+        Asked::ask(|owner| async move { dialogs::tags(&owner, &[], vec!["a:b".to_owned()]).await });
+    let dialog = asked.dialog();
+    assert!(explanation(&dialog).ends_with("in tags: \"a:b\""));
+    assert!(!button(&dialog, "Continue").is_sensitive());
+}
+
+#[gtk::test]
 fn only_the_start_of_the_offered_text_is_selected() {
     let asked = Asked::ask(|owner| async move {
         let request = InputRequest {

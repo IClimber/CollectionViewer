@@ -175,6 +175,50 @@ fn removed_folders_leave_the_history() {
 }
 
 #[gtk::test]
+fn a_folder_that_cannot_be_read_does_not_block_the_way_back() {
+    let shown = Shown::new(&["a/", "b/"]);
+    for name in ["a", "b"] {
+        shown.type_into(Field::Path, &shown.path(name));
+        shown.wait_folder(name);
+    }
+    let access = |mode| {
+        fs::set_permissions(shown.path("a"), fs::Permissions::from_mode(mode)).unwrap();
+    };
+    access(0o000);
+    shown.command("go-back");
+    shown.dialog();
+    shown.answer("OK");
+    access(0o755);
+    assert_eq!(shown.window.directory(), shown.path("b"));
+    shown.command("go-back");
+    shown.wait_folder("");
+}
+
+#[gtk::test]
+fn a_step_back_selects_the_shown_folder_while_another_one_opens() {
+    let shown = Shown::new(&["a/b/c/"]);
+    for name in ["a", "a/b"] {
+        shown.type_into(Field::Path, &shown.path(name));
+        shown.wait_folder(name);
+    }
+    let opening = gtk::glib::spawn_future_local({
+        let (window, next) = (shown.window.clone(), shown.path("a/b/c"));
+        async move { window.open_directory(&next).await }
+    });
+    // Відкриття вже почалося, але ще не скінчилося.
+    gtk::glib::MainContext::default().iteration(false);
+    assert_eq!(shown.window.directory(), shown.path("a/b"));
+    shown
+        .window
+        .lookup_action("go-back")
+        .unwrap()
+        .activate(None);
+    shown.wait_folder("a");
+    shown.wait_selected("b");
+    drop(opening);
+}
+
+#[gtk::test]
 fn quick_steps_through_the_history_add_up() {
     let shown = Shown::new(&["a/b/c/"]);
     for name in ["a", "a/b", "a/b/c"] {

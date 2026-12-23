@@ -467,6 +467,21 @@ fn undo_of_a_copy_asks_only_about_what_is_nowhere_else() {
 }
 
 #[test]
+fn undo_does_not_ask_again_when_less_is_lost_than_agreed() {
+    let desk = Desk::of(&["src/a.txt=a", "src/b.txt=b", "dst/"]);
+    let mut history = UndoHistory::new();
+    history.add(desk.copy(&["src/a.txt", "src/b.txt"], "dst", Conflict::Skip));
+    desk.write("dst/a.txt=edited");
+    desk.write("dst/b.txt=edited");
+    // Доки питали, одну з копій видалили деінде.
+    let agreed = desk.paths(&["dst/b.txt", "dst/a.txt"]);
+    fs::remove_file(desk.path("dst/a.txt")).unwrap();
+    let attempt = history.undo(&agreed, &desk.context());
+    assert!(matches!(attempt, Some(Attempt::Done(_))), "{attempt:?}");
+    assert_eq!(desk.tree("dst"), NOTHING);
+}
+
+#[test]
 fn a_check_before_undo_can_be_cancelled() {
     let desk = Desk::of(&["src/d/a.txt", "dst/"]);
     let mut history = UndoHistory::new();

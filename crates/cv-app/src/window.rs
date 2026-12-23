@@ -120,8 +120,8 @@ mod imp {
         /// Підрахунок розміру виділеного, що йде зараз.
         pub(super) measuring: RefCell<Option<Arc<Cancel>>>,
         pub(super) refresh_timer: RefCell<Option<glib::SourceId>>,
-        /// Чи саме зараз перевіряється, чи щось змінилося.
-        pub(super) is_checking: Cell<bool>,
+        /// Тека, про яку саме зараз з'ясовується, чи щось у ній змінилося.
+        pub(super) checked: RefCell<Option<String>>,
     }
 
     #[glib::object_subclass]

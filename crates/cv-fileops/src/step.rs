@@ -323,7 +323,9 @@ impl Prepared<'_> {
             .host
             .check(&Change::Deleted(from.to_owned()))?;
         let mut copied = Copied::default();
+        let mut has_replaced = false;
         tools.step(operation, self.first, |running, tools| {
+            has_replaced = is_replacing(from, to, replaces)?;
             copied = tools.copy(from, to, replaces, running)?;
             Ok(Outcome::Done)
         })?;
@@ -333,9 +335,9 @@ impl Prepared<'_> {
             is_entered = true;
             delete_original(&copied, original, copy).map(|()| Outcome::Done)
         });
-        if !is_entered {
+        if !is_entered && !has_replaced {
             // Оригінал ще на місці, тож і копії лишатися не має, як після перерваного
-            // копіювання.
+            // копіювання. Копія, що замінила інший файл, лишається: його вже не повернути.
             let _ = disk::remove(copy);
         }
         deleted
