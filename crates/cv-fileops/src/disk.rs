@@ -52,8 +52,8 @@ pub fn create_directory(path: &Path) -> Result<()> {
     fs::create_dir(path).map_err(|error| taken_or_io(path, error))
 }
 
-/// Перейменовує або переносить у межах тому. Де регістр назв не важить (FAT, exFAT, NTFS),
-/// змінює й самий регістр.
+/// Перейменовує або переносить у межах тому. Де регістр назв не важить (FAT, exFAT), назва, що
+/// відрізняється лише ним, зайнята самим елементом: система такого перейменування не робить.
 ///
 /// # Errors
 ///
@@ -64,9 +64,6 @@ pub fn rename(from: &Path, to: &Path) -> Result<()> {
     }
     match renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE) {
         Ok(()) => Ok(()),
-        Err(Errno::EXIST) if differs_only_by_case(from, to) => {
-            fs::rename(from, to).map_err(Error::io(from))
-        }
         // Не кожна файлова система вміє не заміняти (NTFS, мережеві): тоді перевіряємо самі.
         Err(Errno::INVAL | Errno::NOSYS | Errno::OPNOTSUPP) if !is_taken(to) => {
             fs::rename(from, to).map_err(Error::io(from))
@@ -158,14 +155,6 @@ pub fn is_on_other_volume(path: &Path, directory: &Path) -> bool {
 fn volume(directory: &Path) -> Option<(u32, u32, u64)> {
     let data = statx(CWD, directory, AtFlags::empty(), StatxFlags::MNT_ID).ok()?;
     Some((data.stx_dev_major, data.stx_dev_minor, data.stx_mnt_id))
-}
-
-/// Чи це та сама назва в іншому регістрі й той самий елемент.
-fn differs_only_by_case(from: &Path, to: &Path) -> bool {
-    let (Some(old), Some(new)) = (from.to_str(), to.to_str()) else {
-        return false;
-    };
-    old.to_lowercase() == new.to_lowercase() && is_same(from, to)
 }
 
 /// Чи це той самий елемент під двома шляхами.

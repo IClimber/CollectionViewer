@@ -166,6 +166,20 @@ fn what_already_exists_is_neither_overwritten_nor_deleted() {
     assert!(folder.path("broken").is_symlink());
 }
 
+/// Дві назви одного файла тут — як на томі, де регістр не важить: система каже, що
+/// перейменувала, а нічого не робить.
+#[test]
+fn a_name_in_another_case_is_taken_if_it_leads_to_the_same_file() {
+    let folder = Folder::new();
+    folder.write("photo.JPG", 1);
+    let (from, to) = (folder.path("photo.JPG"), folder.path("photo.jpg"));
+    disk::rename(&from, &to).unwrap();
+    disk::rename(&to, &from).unwrap();
+    fs::hard_link(&from, &to).unwrap();
+    let result = disk::rename(&from, &to);
+    assert!(matches!(result, Err(Error::AlreadyExists(path)) if path == to));
+}
+
 #[test]
 fn a_cancelled_copy_leaves_nothing_and_keeps_the_original() {
     let folder = Folder::new();
