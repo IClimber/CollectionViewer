@@ -217,11 +217,11 @@ impl MainWindow {
         }
     }
 
-    /// Перейменовує виділене: один файл — так, як написано, кілька — за цим зразком. Навіть коли з
+    /// Перейменовує файли: один — так, як написано, кілька — за цим зразком. Навіть коли з
     /// кількох лишився один, зразок — ще не вся назва.
-    pub(super) async fn rename_selected(&self, name: &str, is_pattern: bool) {
+    async fn rename_entries(&self, entries: &[Entry], name: &str, is_pattern: bool) {
         let name = name.trim();
-        match self.selected().as_slice() {
+        match entries {
             [] => {}
             [entry] if !is_pattern => {
                 let shown = self.layout().files.shown_name(entry);
@@ -274,14 +274,20 @@ impl MainWindow {
         }
     }
 
-    /// Дає файлам нові назви й лишає їх виділеними. Дехто міг лишитися зі своєю.
+    /// Дає файлам нові назви й виділяє їх, якщо тим часом не виділили чогось іншого. Дехто міг
+    /// лишитися зі своєю.
     pub(super) async fn rename(&self, title: &str, names: Vec<(String, String)>) -> bool {
         let renamed: HashSet<String> = names.iter().map(|(_, name)| name.clone()).collect();
         let directory = self.directory();
+        let selected: HashSet<String> = paths(&self.selected()).into_iter().collect();
         let is_done = self
             .perform(title, move || FileOperation::rename(names))
             .await;
-        if is_done && !self.is_searching() && self.directory() == directory {
+        let now_selected = self.selected();
+        let is_same_selection = now_selected
+            .iter()
+            .all(|entry| selected.contains(&entry.path()));
+        if is_done && !self.is_searching() && self.directory() == directory && is_same_selection {
             self.shown_files()
                 .select_where(|entry| renamed.contains(entry.name()));
             self.layout().files.reveal_selected(true);
@@ -432,9 +438,14 @@ impl MainWindow {
             self,
             move |field| {
                 let files = &window.layout().files;
-                let (name, is_pattern) = (field.text(), files.is_name_pattern());
+                let Some((entries, is_pattern)) = files.renamed() else {
+                    return;
+                };
+                let name = field.text();
                 files.grab_focus();
-                window.spawn(async move |window| window.rename_selected(&name, is_pattern).await);
+                window.spawn(async move |window| {
+                    window.rename_entries(&entries, &name, is_pattern).await;
+                });
             }
         ));
         self.connect_escape(field, |window| {

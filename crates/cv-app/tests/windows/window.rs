@@ -694,6 +694,53 @@ fn one_file_is_renamed_by_its_whole_name_and_several_by_a_pattern() {
 }
 
 #[gtk::test]
+fn the_file_under_the_name_field_is_renamed_whatever_is_selected() {
+    let shown = Shown::new(&["a.txt", "b.txt", "c.txt", "d.txt"]);
+    let select = |name: &str| {
+        let files = shown.window.shown_files();
+        files.select_where(|entry| entry.name() == name);
+    };
+    shown.click(&[], "b.txt");
+    shown.screen.press(key::F2);
+    shown.set_new_name("x.txt");
+    select("a.txt");
+    shown.screen.press(key::ENTER);
+    shown.wait_names("a.txt c.txt d.txt x.txt");
+    shown.wait_selected("x.txt");
+
+    // Не «c»: воно тепер там, де щойно клацнули, і це був би подвійний клік.
+    shown.click(&[], "d.txt");
+    shown.click(&[key::CTRL], "c.txt");
+    shown.screen.press(key::F2);
+    shown.set_new_name("y");
+    select("a.txt");
+    fs::remove_file(shown.path("d.txt")).unwrap();
+    shown.command("reload");
+    shown.wait_names("a.txt c.txt x.txt");
+    assert!(shown.name_field().is_mapped());
+    shown.screen.press(key::ENTER);
+    shown.wait_names("a.txt x.txt y (1).txt");
+}
+
+#[gtk::test]
+fn a_file_chosen_while_another_is_renamed_stays_chosen() {
+    let shown = Shown::new(&["a.txt", "b.txt"]);
+    shown.click(&[], "a.txt");
+    shown.screen.press(key::F2);
+    shown.set_new_name("z.txt");
+    shown.name_field().emit_by_name::<()>("activate", &[]);
+    // Перейменування вже йде, а вікно ще не дізналося, чим воно скінчилося.
+    while !shown.exists("z.txt") {
+        gtk::glib::MainContext::default().iteration(false);
+    }
+    assert_eq!(shown.names(), "a.txt b.txt");
+    let files = shown.window.shown_files();
+    files.select_where(|entry| entry.name() == "b.txt");
+    shown.wait_names("b.txt z.txt");
+    assert_eq!(shown.selected(), "b.txt");
+}
+
+#[gtk::test]
 fn the_old_name_is_selected_each_time_the_name_is_asked() {
     let shown = Shown::new(&["a.txt"]);
     shown.click(&[], "a.txt");

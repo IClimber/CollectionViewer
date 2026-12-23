@@ -2,6 +2,7 @@
 
 use std::borrow::Cow;
 use std::cell::RefCell;
+use std::collections::HashSet;
 
 use cv_core::name::tags::split_name;
 use cv_core::settings::DisplayMode;
@@ -22,11 +23,14 @@ pub struct Renaming {
     renamed: RefCell<Option<Renamed>>,
 }
 
-/// Файл, назву якого правлять.
+/// Файли, назву яких правлять.
 #[derive(Debug)]
 struct Renamed {
-    position: u32,
+    /// Над яким із них стоїть поле і в якому він рядку.
     entry: Entry,
+    position: u32,
+    /// Усе, що було виділено, коли поле відкрили.
+    entries: Vec<Entry>,
     is_pattern: bool,
 }
 
@@ -48,10 +52,20 @@ impl FileView {
         renamed.as_ref().map(|renamed| renamed.position)
     }
 
-    /// Чи в полі спільна назва для кількох файлів, а не вся назва одного.
-    pub(crate) fn is_name_pattern(&self) -> bool {
+    /// Файли, для яких відкрито поле, хоч би що виділили відтоді, і чи назва в ньому спільна для
+    /// кількох, а не вся назва одного. Тих, що вже зникли зі списку, тут немає.
+    pub(crate) fn renamed(&self) -> Option<(Vec<Entry>, bool)> {
         let renamed = self.imp().renaming.renamed.borrow();
-        renamed.as_ref().is_some_and(|renamed| renamed.is_pattern)
+        let renamed = renamed.as_ref()?;
+        let asked = renamed.entries.iter();
+        let mut asked: HashSet<_> = asked
+            .map(|entry| (entry.directory(), entry.name()))
+            .collect();
+        let listed = self.model()?.entries();
+        let left = listed
+            .iter()
+            .filter(|entry| asked.remove(&(entry.directory(), entry.name())));
+        Some((left.cloned().collect(), renamed.is_pattern))
     }
 
     /// Відкриває поле над назвою виділеного. Кілька файлів дістають спільну назву, а розширення в
@@ -65,7 +79,8 @@ impl FileView {
         let Some(entry) = model.entry(position) else {
             return;
         };
-        let is_pattern = model.selected_count() > 1;
+        let entries = model.selected_entries();
+        let is_pattern = entries.len() > 1;
         let stem = split_name(entry.name(), entry.is_directory()).stem;
         let text = if is_pattern {
             stem.into()
@@ -77,8 +92,9 @@ impl FileView {
         field.set_on_tile(self.imp().mode.get() == DisplayMode::IconView);
         field.set_name(&text, selected);
         self.set_renamed(Some(Renamed {
-            position,
             entry,
+            position,
+            entries,
             is_pattern,
         }));
         field.grab_focus();
