@@ -7,6 +7,7 @@ mod common;
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::Path;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
 use std::time::Duration;
@@ -191,7 +192,7 @@ fn waiting_is_reported_and_can_be_cancelled() {
                 cancel.cancel();
             },
             &cancel,
-            |_| -> Result<_, Error> { panic!("крок не мав початися") },
+            || -> Result<_, Error> { panic!("крок не мав початися") },
         );
         assert!(matches!(&result, Err(error @ Error::Cancelled)
             if error.to_string() == "Operation was cancelled."));
@@ -218,7 +219,7 @@ fn whoever_waits_goes_before_the_next_step_of_a_long_operation() {
                     app.moved("b", "c"),
                     &mut |_| waiting.send(()).unwrap(),
                     &Cancel::new(),
-                    |_| {
+                    || {
                         fs::rename(app.path("b"), app.path("c"))?;
                         Ok::<_, Error>(Outcome::Done)
                     },
@@ -303,7 +304,7 @@ fn a_step_that_fails_midway_leaves_the_index_as_on_disk() {
     step(&mut operation, 0, || {
         delete(&app.root.path().join("mnt/dir/1.jpg"));
     });
-    let result = operation.step(1, &mut |_| (), &Cancel::new(), |_| {
+    let result = operation.step(1, &mut |_| (), &Cancel::new(), || {
         fs::remove_file(app.path("src/dir/3.jpg"))?;
         Err(broken())
     });
@@ -319,21 +320,65 @@ fn a_step_that_fails_midway_leaves_the_index_as_on_disk() {
 fn a_replaced_file_loses_its_data_even_if_the_copy_breaks() {
     let app = App::of(&["a.jpg"]);
     app.commit("a.jpg", "a", 1);
-    let result = Operation::run(
-        &app.host,
-        app.copied("/nowhere", "a.jpg"),
-        &mut |_| (),
-        &Cancel::new(),
-        |step| {
-            fs::remove_file(app.path("a.jpg"))?;
-            step.replaced();
-            fs::write(app.path("a.jpg"), "half")?;
-            Err(broken())
-        },
-    );
+    let result = app.run(app.copied_over("/nowhere", "a.jpg"), || {
+        fs::write(app.path("a.jpg"), "half")?;
+        Err(broken())
+    });
     assert!(matches!(result, Err(Error::Io(_))));
     assert_eq!(app.element("a.jpg").p_hash, None);
     assert_eq!(app.thumbnail("a.jpg"), None);
+}
+
+#[test]
+fn a_file_that_could_not_be_replaced_keeps_its_data() {
+    let app = App::of(&["a.jpg", "b.jpg"]);
+    app.commit("a.jpg", "a", 1);
+    app.commit("b.jpg", "b", 2);
+    for plan in [
+        app.copied_over("b.jpg", "a.jpg"),
+        app.moved_over("b.jpg", "a.jpg"),
+    ] {
+        let result = app.run(plan, || Err(broken()));
+        assert!(matches!(result, Err(Error::Io(_))));
+        assert_eq!(app.element("a.jpg").p_hash, Some(1));
+        assert_eq!(app.thumbnail("a.jpg").as_deref(), Some("a"));
+        assert_eq!(app.element("b.jpg").p_hash, Some(2));
+    }
+    app.assert_matches_disk();
+}
+
+#[test]
+fn a_move_of_what_is_already_gone_leaves_the_records_of_its_target() {
+    for (from, to, file) in [("a.jpg", "b.jpg", "b.jpg"), ("dir", "other", "other/1.jpg")] {
+        let app = App::of(&["a.jpg", "b.jpg", "dir/1.jpg", "other/1.jpg"]);
+        app.commit(file, "own", 2);
+        delete(Path::new(&app.path(from)));
+        assert!(app.rename(from, to).is_err());
+        assert_eq!(app.element(file).p_hash, Some(2));
+        assert_eq!(app.thumbnail(file).as_deref(), Some("own"));
+        app.assert_matches_disk();
+    }
+}
+
+#[test]
+fn a_move_to_an_unreadable_place_is_finished_when_it_can_be_read() {
+    let app = App::of(&["a.jpg", "closed/b.jpg"]);
+    app.commit("a.jpg", "a", 1);
+    let id = app.element("a.jpg").id;
+    let result = app.run(app.moved("a.jpg", "closed/a.jpg"), || {
+        fs::rename(app.path("a.jpg"), app.path("closed/a.jpg"))?;
+        app.set_mode("closed", 0o000);
+        Err(broken())
+    });
+    assert!(result.is_err());
+    assert_eq!(app.element("a.jpg").id, id);
+
+    app.host.close().unwrap();
+    app.set_mode("closed", 0o700);
+    app.open();
+    app.assert_matches_disk();
+    assert_eq!(app.element("closed/a.jpg").id, id);
+    assert_eq!(app.journal(), [""; 0]);
 }
 
 #[test]
@@ -345,7 +390,7 @@ fn a_step_that_changed_nothing_leaves_the_records() {
         app.deleted("dir"),
         &mut |_| (),
         &Cancel::new(),
-        |_| Ok::<_, Error>(Outcome::Nothing),
+        || Ok::<_, Error>(Outcome::Nothing),
     )
     .unwrap();
     assert_eq!(app.element("dir").id, id);
@@ -380,7 +425,7 @@ fn a_folder_that_was_not_deleted_whole_is_reconciled_before_it_is_renamed() {
     let app = App::of(&["a/1.jpg", "a/2.jpg"]);
     let steps = vec![app.deleted("a"), app.moved("a", "b")];
     let mut operation = Operation::new(&app.host, steps);
-    let result = operation.step(0, &mut |_| (), &Cancel::new(), |_| {
+    let result = operation.step(0, &mut |_| (), &Cancel::new(), || {
         fs::remove_file(app.path("a/1.jpg"))?;
         Err(broken())
     });
@@ -413,7 +458,7 @@ fn a_step_that_waited_follows_the_link_as_it_is_now() {
                     app.deleted("link/x.jpg"),
                     &mut |_| waiting.send(()).unwrap(),
                     &Cancel::new(),
-                    |_| {
+                    || {
                         let mut journal = app.journal();
                         // Операція, на яку чекали, могла ще не прибрати свій рядок.
                         journal.retain(|path| path != "link");
@@ -514,7 +559,10 @@ fn what_could_not_be_reconciled_stays_in_the_journal_apart_from_new_operations()
     let app = App::of(&["a/x/1.jpg", "b.jpg"]);
     app.host.close().unwrap();
     app.database()
-        .execute_batch("INSERT INTO pending_changes VALUES (9000000000000000000, 'a/x/1.jpg', 0)")
+        .execute_batch(
+            "INSERT INTO pending_changes (op_id, path, partly)
+             VALUES (9000000000000000000, 'a/x/1.jpg', 0)",
+        )
         .unwrap();
     app.set_mode("a", 0o000);
     app.open();
@@ -603,7 +651,7 @@ fn a_refused_step_does_not_stop_the_others() {
     let steps = paths.iter().map(|path| app.deleted(path)).collect();
     let mut operation = Operation::new(&app.host, steps);
     for (index, path) in paths.iter().enumerate() {
-        let result = operation.step(index, &mut |_| (), &Cancel::new(), |_| {
+        let result = operation.step(index, &mut |_| (), &Cancel::new(), || {
             fs::remove_file(app.path(path))?;
             Ok::<_, Error>(Outcome::Done)
         });

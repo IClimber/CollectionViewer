@@ -202,6 +202,7 @@ pub mod app {
                 change: Change::Copied {
                     from: self.path(from),
                     to: self.path(to),
+                    replaces: false,
                 },
                 partly: true,
             }
@@ -212,6 +213,31 @@ pub mod app {
                 change: Change::Moved {
                     from: self.path(from),
                     to: self.path(to),
+                    replaces: false,
+                },
+                partly: false,
+            }
+        }
+
+        /// Те саме, що [`App::copied`], але на місце наявного файла.
+        pub fn copied_over(&self, from: &str, to: &str) -> StepPlan {
+            StepPlan {
+                change: Change::Copied {
+                    from: self.path(from),
+                    to: self.path(to),
+                    replaces: true,
+                },
+                partly: true,
+            }
+        }
+
+        /// Те саме, що [`App::moved`], але на місце наявного файла.
+        pub fn moved_over(&self, from: &str, to: &str) -> StepPlan {
+            StepPlan {
+                change: Change::Moved {
+                    from: self.path(from),
+                    to: self.path(to),
+                    replaces: true,
                 },
                 partly: false,
             }
@@ -219,7 +245,7 @@ pub mod app {
 
         /// Операція з одного кроку, який змінює диск так, як каже `work`.
         pub fn run(&self, plan: StepPlan, work: impl FnOnce() -> Result<()>) -> Result<()> {
-            Operation::run(&self.host, plan, &mut |_| (), &Cancel::new(), |_| {
+            Operation::run(&self.host, plan, &mut |_| (), &Cancel::new(), || {
                 work().map(|()| Outcome::Done)
             })
         }
@@ -316,7 +342,7 @@ pub mod app {
     /// Виконує крок операції, який змінює диск так, як каже `work`.
     pub fn step(operation: &mut Operation<'_>, step: usize, work: impl FnOnce()) {
         operation
-            .step(step, &mut |_| (), &Cancel::new(), |_| {
+            .step(step, &mut |_| (), &Cancel::new(), || {
                 work();
                 Ok::<_, Error>(Outcome::Done)
             })

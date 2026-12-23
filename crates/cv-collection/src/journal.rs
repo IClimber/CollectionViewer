@@ -16,6 +16,19 @@ pub(crate) struct Pending {
     pub(crate) path: String,
     /// Крок міг змінити вміст теки частково, тож звіряється і він.
     pub(crate) partly: bool,
+    /// Куди переноситься елемент: якщо він уже там, туди переходять і його записи.
+    pub(crate) moved_to: Option<String>,
+    /// Файл, на місце якого має стати інший.
+    pub(crate) replaced: Option<Replaced>,
+}
+
+/// Файл, який ось-ось замінять, яким він був до того.
+#[derive(Debug)]
+pub(crate) struct Replaced {
+    /// Його запис: доки він лежить за тим самим шляхом, про заміну в базі ще не записано.
+    pub(crate) element: i64,
+    /// Розмір і час зміни: за ними видно, чи на диску вже інший файл.
+    pub(crate) stamp: String,
 }
 
 /// Що відомо про журнал відкритої колекції, крім самих рядків.
@@ -70,13 +83,31 @@ impl Journal {
     }
 }
 
-pub(crate) fn record(connection: &Connection, operation: i64, changes: &[Pending]) -> Result<()> {
+pub(crate) fn record<'a>(
+    connection: &Connection,
+    operation: i64,
+    changes: impl IntoIterator<Item = &'a Pending>,
+) -> Result<()> {
     let mut insert = connection.prepare_cached(
-        "INSERT INTO pending_changes (op_id, path, partly) VALUES (?, ?, ?)
-         ON CONFLICT DO UPDATE SET partly = 1 WHERE excluded.partly > partly",
+        "INSERT INTO pending_changes
+             (op_id, path, partly, moved_to, replaced_id, replaced_stamp)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT DO UPDATE SET
+             partly = MAX(partly, excluded.partly),
+             moved_to = IFNULL(excluded.moved_to, moved_to),
+             replaced_id = IFNULL(excluded.replaced_id, replaced_id),
+             replaced_stamp = IFNULL(excluded.replaced_stamp, replaced_stamp)",
     )?;
     for change in changes {
-        insert.execute(params![operation, change.path, change.partly])?;
+        let replaced = change.replaced.as_ref();
+        insert.execute(params![
+            operation,
+            change.path,
+            change.partly,
+            change.moved_to,
+            replaced.map(|old| old.element),
+            replaced.map(|old| &old.stamp),
+        ])?;
     }
     Ok(())
 }
@@ -92,11 +123,19 @@ pub(crate) fn forget(connection: &Connection, operations: &[i64]) -> Result<()> 
 
 pub(crate) fn pending(connection: &Connection) -> Result<Vec<Pending>> {
     connection
-        .prepare("SELECT DISTINCT path, partly FROM pending_changes ORDER BY path")?
+        .prepare(
+            "SELECT DISTINCT path, partly, moved_to, replaced_id, replaced_stamp
+             FROM pending_changes ORDER BY path",
+        )?
         .query_map([], |row| {
+            let (element, stamp): (Option<i64>, Option<String>) = (row.get(3)?, row.get(4)?);
             Ok(Pending {
                 path: row.get(0)?,
                 partly: row.get(1)?,
+                moved_to: row.get(2)?,
+                replaced: element
+                    .zip(stamp)
+                    .map(|(element, stamp)| Replaced { element, stamp }),
             })
         })?
         .collect()

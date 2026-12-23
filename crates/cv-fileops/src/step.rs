@@ -6,7 +6,7 @@ use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::Path;
 
-use cv_collection::operation::{Change, Operation, Outcome, Running, StepPlan};
+use cv_collection::operation::{Change, Operation, Outcome, StepPlan};
 use cv_core::cancel::Cancel;
 use cv_core::fs::{EntryLookup, LocalEntryLookup};
 use cv_core::path;
@@ -222,10 +222,11 @@ impl Step {
 
     fn plan(&self, way: Way, plans: &mut Vec<StepPlan>) {
         let (change, partly) = match self.clone() {
-            Self::Move { from, to, .. } if way == Way::CopyingOut => {
+            Self::Move { from, to, replaces } if way == Way::CopyingOut => {
                 let change = Change::Copied {
                     from: from.clone(),
                     to,
+                    replaces,
                 };
                 plans.push(StepPlan {
                     change,
@@ -233,8 +234,12 @@ impl Step {
                 });
                 (Change::Deleted(from), true)
             }
-            Self::Copy { from, to, .. } => (Change::Copied { from, to }, true),
-            Self::Move { from, to, .. } => (Change::Moved { from, to }, way == Way::Copying),
+            Self::Copy {
+                from, to, replaces, ..
+            } => (Change::Copied { from, to, replaces }, true),
+            Self::Move { from, to, replaces } => {
+                (Change::Moved { from, to, replaces }, way == Way::Copying)
+            }
             Self::CreateFile(path)
             | Self::CreateDirectory(path)
             | Self::Link { link: path, .. } => (Change::Created(path), false),
@@ -254,36 +259,30 @@ impl<'a> Tools<'a> {
         &mut self,
         operation: &mut Operation<'a>,
         index: usize,
-        work: impl FnOnce(&mut Running<'_, 'a>, &mut Self) -> Result<Outcome>,
+        work: impl FnOnce(&mut Self) -> Result<Outcome>,
     ) -> Result<Outcome> {
         let context = self.context;
         operation.step(
             index,
             &mut |is_waiting| context.show_waiting(is_waiting),
             context.cancel,
-            |running| {
+            || {
                 // Досі могло бути показано, що крок чекає.
                 self.meter.show();
-                work(running, self)
+                work(self)
             },
         )
     }
 
     /// Копіює елемент на вільне місце або на місце файла, який треба замінити.
-    fn copy(
-        &mut self,
-        from: &str,
-        to: &str,
-        replaces: bool,
-        running: &mut Running<'_, '_>,
-    ) -> Result<Copied> {
+    fn copy(&mut self, from: &str, to: &str, replaces: bool) -> Result<Copied> {
         let is_replacing = is_replacing(from, to, replaces)?;
         let (from, to) = (Path::new(from), Path::new(to));
         let (meter, cancel) = (&mut self.meter, self.context.cancel);
         if !is_replacing {
             return copy::copy(from, to, meter, cancel);
         }
-        copy::copy_over(from, to, meter, cancel, || running.replaced())
+        copy::copy_over(from, to, meter, cancel)
     }
 }
 
@@ -301,8 +300,8 @@ impl Prepared<'_> {
                 if matches!(step, Step::Restore(_)) && tools.trashed.is_none() {
                     tools.trashed = Some(tools.context.trash.open());
                 }
-                tools.step(operation, self.first, |running, tools| {
-                    step.change_disk(self.way, running, tools)
+                tools.step(operation, self.first, |tools| {
+                    step.change_disk(self.way, tools)
                 })
             }
         }
@@ -324,14 +323,14 @@ impl Prepared<'_> {
             .check(&Change::Deleted(from.to_owned()))?;
         let mut copied = Copied::default();
         let mut has_replaced = false;
-        tools.step(operation, self.first, |running, tools| {
+        tools.step(operation, self.first, |tools| {
             has_replaced = is_replacing(from, to, replaces)?;
-            copied = tools.copy(from, to, replaces, running)?;
+            copied = tools.copy(from, to, replaces)?;
             Ok(Outcome::Done)
         })?;
 
         let mut is_entered = false;
-        let deleted = tools.step(operation, self.first + 1, |_, _| {
+        let deleted = tools.step(operation, self.first + 1, |_| {
             is_entered = true;
             delete_original(&copied, original, copy).map(|()| Outcome::Done)
         });
@@ -345,31 +344,25 @@ impl Prepared<'_> {
 }
 
 impl Step {
-    fn change_disk(
-        &self,
-        way: Way,
-        running: &mut Running<'_, '_>,
-        tools: &mut Tools<'_>,
-    ) -> Result<Outcome> {
+    fn change_disk(&self, way: Way, tools: &mut Tools<'_>) -> Result<Outcome> {
         let context = tools.context;
         match self {
             Self::Copy {
                 from, to, replaces, ..
             } => {
-                tools.copy(from, to, *replaces, running)?;
+                tools.copy(from, to, *replaces)?;
             }
             Self::Move { from, to, replaces } if way == Way::AtOnce => {
                 let is_replacing = is_replacing(from, to, *replaces)?;
                 let (from, to) = (Path::new(from), Path::new(to));
                 if is_replacing {
-                    running.replaced();
                     disk::replace(from, to)?;
                 } else {
                     disk::rename(from, to)?;
                 }
             }
             Self::Move { from, to, replaces } => {
-                let copied = tools.copy(from, to, *replaces, running)?;
+                let copied = tools.copy(from, to, *replaces)?;
                 delete_original(&copied, Path::new(from), Path::new(to))?;
             }
             Self::CreateFile(path) => disk::create_file(Path::new(path))?,

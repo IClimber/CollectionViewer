@@ -119,10 +119,15 @@ CREATE TABLE IF NOT EXISTS collection_settings (
 ) WITHOUT ROWID;
 
 -- Журнал: шляхи, які файлова операція op_id ось-ось змінить на диску. partly: крок може
--- змінити вміст теки частково. Те, що лишилось після збою, звіряється з диском при відкритті.
+-- змінити вміст теки частково. moved_to: куди переноситься елемент. replaced_id і
+-- replaced_stamp: елемент, на місце якого стане інший файл, і розмір з часом його файла.
+-- Те, що лишилось після збою, звіряється з диском при відкритті.
 CREATE TABLE IF NOT EXISTS pending_changes (
-    op_id  INTEGER NOT NULL,
-    path   TEXT    NOT NULL,
-    partly INTEGER NOT NULL,
+    op_id          INTEGER NOT NULL,
+    path           TEXT    NOT NULL,
+    partly         INTEGER NOT NULL,
+    moved_to       TEXT,
+    replaced_id    INTEGER,
+    replaced_stamp TEXT,
     PRIMARY KEY (op_id, path)
 ) WITHOUT ROWID;

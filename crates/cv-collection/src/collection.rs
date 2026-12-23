@@ -4,13 +4,15 @@
 //! звіркою з диском ([`crate::host::Host::sync`]); мініатюри й `p_hash` потрапляють у колекцію
 //! через [`Collection::commit_media`].
 
+use std::collections::HashSet;
 use std::fs;
 use std::io;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use cv_core::cancel::Cancel;
 use cv_media::faces::Face;
@@ -21,7 +23,7 @@ use crate::database::{BulkDatabase, Database};
 use crate::element::{self, Element};
 use crate::error::{Error, Result};
 use crate::index::{CacheChanges, Disk, Indexer, Step};
-use crate::journal::{self, Journal, Pending};
+use crate::journal::{self, Journal, Pending, Replaced};
 use crate::lock;
 use crate::people::People;
 use crate::people::faces;
@@ -78,7 +80,8 @@ struct Scanned {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FileStamp {
     size: u64,
-    modified: SystemTime,
+    /// Секунди й наносекунди.
+    modified: (i64, i64),
 }
 
 impl FileStamp {
@@ -88,8 +91,14 @@ impl FileStamp {
         let data = path.metadata().ok().filter(fs::Metadata::is_file)?;
         Some(Self {
             size: data.len(),
-            modified: data.modified().ok()?,
+            modified: (data.mtime(), data.mtime_nsec()),
         })
+    }
+
+    /// Для запису в базу: в однакових однаковий, у різних різний.
+    fn text(self) -> String {
+        let (seconds, nanoseconds) = self.modified;
+        format!("{} {seconds} {nanoseconds}", self.size)
     }
 }
 
@@ -414,7 +423,7 @@ impl Collection {
 
     /// Елементи з'явилися на диску.
     pub(crate) fn created(&self, relatives: &[String]) -> bool {
-        self.reconcile_all(relatives, Step::Created)
+        self.reconcile_each(relatives, Step::Created)
     }
 
     /// Елементи зникли з диска. Їхні мініатюри й обличчя видаляються назавжди.
@@ -426,7 +435,7 @@ impl Collection {
             Ok(()) => true,
             Err(error) => {
                 log::error!("Failed to record deleted files: {error}");
-                self.reconcile_all(relatives, Step::Whole)
+                self.reconcile_each(relatives, Step::Whole)
             }
         }
     }
@@ -456,53 +465,111 @@ impl Collection {
             (Some(from), None) => return self.deleted(&[from.to_owned()]),
             (None, None) => return true,
         };
-        // Двічі: перенесений запис лишає обличчя, людей і рішення користувача, а видалений і
-        // доданий знову — ні.
-        for _ in 0..2 {
-            match self.write(|indexer| record_move(indexer, from, to)) {
-                Ok(is_recorded) => return is_recorded,
-                Err(error) => log::error!("Failed to record a move: {error}"),
-            }
-        }
-        let is_gone = self.reconcile_all(&[from.to_owned()], Step::Whole);
-        self.created(&[to.to_owned()]) && is_gone
+        self.write(|indexer| record_move(indexer, from, to))
+            .unwrap_or_else(|error| {
+                log::error!("Failed to record a move: {error}");
+                false
+            })
+    }
+
+    /// Файл, на місце якого ось-ось стане інший. `None` — на диску чи в індексі його немає.
+    pub(crate) fn replaced(&self, relative: &str) -> Option<Replaced> {
+        let stamp = self.stamp(relative)?;
+        let known = self
+            .read(|database| Element::find(database, relative))
+            .inspect_err(|error| log::error!("Failed to look up \"{relative}\": {error}"))
+            .ok()??;
+        Some(Replaced {
+            element: known.id,
+            stamp,
+        })
+    }
+
+    fn stamp(&self, relative: &str) -> Option<String> {
+        FileStamp::of(Path::new(&self.place.absolute(relative))).map(FileStamp::text)
     }
 
     /// Звіряє з диском шляхи кроків, про які невідомо, чи вони щось устигли. Каже, чи вдалося
     /// звірити все.
     pub(crate) fn reconcile(&self, changes: &[Pending]) -> bool {
-        let mut is_complete = true;
-        for (partly, step) in [(false, Step::Whole), (true, Step::Partly)] {
-            let relatives: Vec<String> = changes
-                .iter()
-                .filter(|change| change.partly == partly)
-                .map(|change| change.path.clone())
-                .collect();
-            is_complete &= self.reconcile_all(&relatives, step);
+        // Поки файл на місці, те, що мало його замінити, туди не потрапило.
+        let kept: HashSet<&str> = changes
+            .iter()
+            .filter(|change| {
+                let old = change.replaced.as_ref();
+                old.is_some_and(|old| self.stamp(&change.path).as_ref() == Some(&old.stamp))
+            })
+            .map(|change| change.path.as_str())
+            .collect();
+
+        // Спершу перенесене: звірка видалила б його записи на старому місці разом з обличчями.
+        let mut unfinished = HashSet::new();
+        for change in changes {
+            let (from, to) = (change.path.as_str(), change.moved_to.as_deref());
+            if let Some(to) = to.filter(|to| !kept.contains(to))
+                && !self.finish_move(from, to)
+            {
+                unfinished.extend([from, to]);
+            }
         }
-        is_complete
+
+        let steps: Vec<(&str, Step)> = changes
+            .iter()
+            .map(|change| {
+                let path = change.path.as_str();
+                let step = match &change.replaced {
+                    Some(old) if !kept.contains(path) => Step::Replaced(old.element),
+                    _ if change.partly => Step::Partly,
+                    _ => Step::Whole,
+                };
+                (path, step)
+            })
+            .filter(|(path, _)| !unfinished.contains(path))
+            .collect();
+        self.reconcile_all(&steps) && unfinished.is_empty()
     }
 
-    fn reconcile_all(&self, relatives: &[String], step: Step) -> bool {
-        if relatives.is_empty() {
+    /// Дописує перенесення, якщо диск його вже зробив. `false` — не вдалося.
+    fn finish_move(&self, from: &str, to: &str) -> bool {
+        self.write(|indexer| indexer.finish_move(from, to))
+            .unwrap_or_else(|error| {
+                log::error!("Failed to record that \"{from}\" is now \"{to}\": {error}");
+                false
+            })
+    }
+
+    fn reconcile_all(&self, changes: &[(&str, Step)]) -> bool {
+        if changes.is_empty() {
             return true;
         }
-        match self.write(|indexer| indexer.reconcile_all(relatives, step)) {
-            Ok(unreadable) => unreadable.is_empty(),
-            Err(error) if relatives.len() == 1 => {
-                log::error!("Failed to reconcile \"{}\": {error}", relatives[0]);
+        match (
+            self.write(|indexer| indexer.reconcile_all(changes)),
+            changes,
+        ) {
+            (Ok(unreadable), _) => unreadable.is_empty(),
+            (Err(error), [(relative, _)]) => {
+                log::error!("Failed to reconcile \"{relative}\": {error}");
                 false
             }
-            Err(error) => {
+            (Err(error), _) => {
                 // Один шлях, що не записується, не має забрати з собою решту.
                 log::error!("Failed to reconcile files, trying them one by one: {error}");
                 let mut is_complete = true;
-                for relative in relatives {
-                    is_complete &= self.reconcile_all(std::slice::from_ref(relative), step);
+                for change in changes {
+                    is_complete &= self.reconcile_all(std::slice::from_ref(change));
                 }
                 is_complete
             }
         }
+    }
+
+    /// Те саме, коли крок зробив з усіма шляхами одне.
+    fn reconcile_each(&self, relatives: &[String], step: Step) -> bool {
+        let changes: Vec<_> = relatives
+            .iter()
+            .map(|relative| (relative.as_str(), step))
+            .collect();
+        self.reconcile_all(&changes)
     }
 
     /// Звіряє теку з диском на всю глибину; повертає шляхи тек, які не вдалося прочитати.
@@ -528,7 +595,11 @@ impl Collection {
 
     /// Записує кроки, які операція ось-ось зробить. Не вдалося — операція однаково йде далі, а
     /// користувач дізнається про це через [`Collection::take_journal_failure`].
-    pub(crate) fn record_pending(&self, operation: i64, changes: &[Pending]) {
+    pub(crate) fn record_pending<'a>(
+        &self,
+        operation: i64,
+        changes: impl IntoIterator<Item = &'a Pending>,
+    ) {
         let finished = self.journal.take_finished();
         let written = self.transaction(|database| {
             journal::forget(database, &finished)?;

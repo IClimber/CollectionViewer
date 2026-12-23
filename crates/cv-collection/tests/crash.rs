@@ -10,11 +10,10 @@ mod common;
 use std::fs;
 use std::path::Path;
 use std::process::Command;
+use std::time::SystemTime;
 
-use cv_collection::error::Error;
 use cv_collection::host::Host;
-use cv_collection::operation::{Change, Operation, Outcome, StepPlan};
-use cv_core::cancel::Cancel;
+use cv_collection::operation::{Change, Operation, StepPlan};
 
 use common::app::{App, copy, open, step};
 use common::run_child;
@@ -22,6 +21,13 @@ use common::run_child;
 const ROOT: &str = "CV_CRASH_ROOT";
 const SCENARIO: &str = "CV_CRASH_SCENARIO";
 const POINT: &str = "CV_CRASH_POINT";
+
+/// Файли, для яких уже є мініатюра й `p_hash`; уміст файла — той самий, що в мініатюри.
+const MEDIA: [(&str, &str, i64); 3] = [
+    ("b.jpg", "b", 1),
+    ("a/1.jpg", "a1", 2),
+    ("a/sub/2.jpg", "a two", 3),
+];
 
 /// Гине, якщо дійшла черга саме до цієї точки.
 struct Crash {
@@ -45,6 +51,7 @@ fn moved(from: &str, to: &str, partly: bool) -> StepPlan {
         change: Change::Moved {
             from: from.to_owned(),
             to: to.to_owned(),
+            replaces: false,
         },
         partly,
     }
@@ -64,14 +71,21 @@ fn child() {
     open(&host, &root).unwrap();
 
     crash.point();
-    match scenario.as_str() {
+    play(&scenario, &host, &root, &mut crash);
+    crash.point();
+    host.close().unwrap();
+    crash.point();
+}
+
+fn play(scenario: &str, host: &Host, root: &str, crash: &mut Crash) {
+    match scenario {
         "delete" => {
             let files = ["a/1.jpg", "a/sub/2.jpg", "b.jpg"].map(|file| format!("{root}/{file}"));
             let steps = files.clone().map(|file| StepPlan {
                 change: Change::Deleted(file),
                 partly: true,
             });
-            let mut operation = Operation::new(&host, steps.into());
+            let mut operation = Operation::new(host, steps.into());
             for (index, file) in files.iter().enumerate() {
                 step(&mut operation, index, || {
                     crash.point();
@@ -83,7 +97,7 @@ fn child() {
         }
         "move" => {
             let (from, to) = (format!("{root}/a"), format!("{root}/new {{#t}}"));
-            let mut operation = Operation::new(&host, vec![moved(&from, &to, false)]);
+            let mut operation = Operation::new(host, vec![moved(&from, &to, false)]);
             step(&mut operation, 0, || {
                 crash.point();
                 fs::rename(&from, &to).unwrap();
@@ -94,7 +108,7 @@ fn child() {
         // Копіювання теки й видалення оригіналу частинами, як на інший том.
         "carry" => {
             let (from, to) = (format!("{root}/a"), format!("{root}/c"));
-            let mut operation = Operation::new(&host, vec![moved(&from, &to, true)]);
+            let mut operation = Operation::new(host, vec![moved(&from, &to, true)]);
             step(&mut operation, 0, || {
                 crash.point();
                 fs::create_dir(&to).unwrap();
@@ -115,28 +129,84 @@ fn child() {
             let (from, to) = (format!("{root}/a/1.jpg"), format!("{root}/b.jpg"));
             let plan = StepPlan {
                 change: Change::Copied {
-                    from: from.clone(),
+                    from,
                     to: to.clone(),
+                    replaces: true,
                 },
                 partly: true,
             };
-            Operation::run(&host, plan, &mut |_| (), &Cancel::new(), |step| {
+            let draft = format!("{root}/.draft");
+            step(&mut Operation::new(host, vec![plan]), 0, || {
                 crash.point();
-                fs::remove_file(&to)?;
+                fs::write(&draft, "new").unwrap();
                 crash.point();
-                step.replaced();
+                fs::rename(&draft, &to).unwrap();
                 crash.point();
-                fs::write(&to, "half")?;
-                crash.point();
-                Ok::<_, Error>(Outcome::Done)
-            })
-            .unwrap();
+            });
         }
+        "move over" => {
+            let (from, to) = (format!("{root}/a/1.jpg"), format!("{root}/b.jpg"));
+            let plan = StepPlan {
+                change: Change::Moved {
+                    from: from.clone(),
+                    to: to.clone(),
+                    replaces: true,
+                },
+                partly: false,
+            };
+            step(&mut Operation::new(host, vec![plan]), 0, || {
+                crash.point();
+                fs::rename(&from, &to).unwrap();
+                crash.point();
+            });
+            crash.point();
+        }
+        "touched" => touched(host, root, crash),
+        "swap" => swap(host, root, crash),
         other => panic!("невідомий сценарій: {other}"),
     }
-    crash.point();
-    host.close().unwrap();
-    crash.point();
+}
+
+/// Два файли замінюються копіями, а другий доти ще змінила інша програма.
+fn touched(host: &Host, root: &str, crash: &mut Crash) {
+    let targets = ["a/1.jpg", "b.jpg"].map(|file| format!("{root}/{file}"));
+    let plans = targets.clone().map(|to| StepPlan {
+        change: Change::Copied {
+            from: "/nowhere".to_owned(),
+            to,
+            replaces: true,
+        },
+        partly: true,
+    });
+    let mut operation = Operation::new(host, plans.into());
+    for (index, to) in targets.iter().enumerate() {
+        step(&mut operation, index, || {
+            crash.point();
+            fs::write(to, "new").unwrap();
+            crash.point();
+        });
+        if index == 0 {
+            let next = fs::File::open(&targets[1]).unwrap();
+            next.set_modified(SystemTime::UNIX_EPOCH).unwrap();
+        }
+        crash.point();
+    }
+}
+
+/// Двоє міняються назвами через третю: кожен шлях у журналі двічі.
+fn swap(host: &Host, root: &str, crash: &mut Crash) {
+    let [a, b, spare] = ["a/1.jpg", "b.jpg", "spare.jpg"].map(|file| format!("{root}/{file}"));
+    let moves = [(&b, &spare), (&a, &b), (&spare, &a)];
+    let plans = moves.map(|(from, to)| moved(from, to, false));
+    let mut operation = Operation::new(host, plans.into());
+    for (index, (from, to)) in moves.into_iter().enumerate() {
+        step(&mut operation, index, || {
+            crash.point();
+            fs::rename(from, to).unwrap();
+            crash.point();
+        });
+        crash.point();
+    }
 }
 
 /// Запускає сценарій з усіма точками загибелі; каже, скільки їх було.
@@ -144,7 +214,10 @@ fn crash_everywhere(scenario: &str) -> usize {
     for point in 0.. {
         let app = App::of(&["a/1.jpg", "a/sub/2.jpg", "b.jpg", "keep/3 {#k}.jpg"]);
         let kept = app.element("keep/3 {#k}.jpg").id;
-        app.commit("b.jpg", "b", 1);
+        for (file, text, p_hash) in MEDIA {
+            fs::write(app.path(file), text).unwrap();
+            app.commit(file, text, p_hash);
+        }
         app.host.close().unwrap();
 
         let is_finished = run_child(&[
@@ -157,10 +230,28 @@ fn crash_everywhere(scenario: &str) -> usize {
         app.assert_matches_disk();
         assert_eq!(app.journal(), [""; 0], "{scenario} {point}");
         assert_eq!(app.element("keep/3 {#k}.jpg").id, kept);
-        // Інший файл на місці старого не дістає його даних.
-        if fs::read_to_string(app.path("b.jpg")).is_ok_and(|text| text == "half") {
-            assert_eq!(app.element("b.jpg").p_hash, None, "{scenario} {point}");
-            assert_eq!(app.thumbnail("b.jpg"), None, "{scenario} {point}");
+        // Дані файла йдуть за ним, хоч би де його застало, а чужих не дістає ніхто. Лише теку,
+        // що лежить частинами у двох місцях, докладено як нову.
+        let is_split = app.has("a") && app.has("c");
+        for path in app.paths() {
+            let Ok(text) = fs::read_to_string(app.path(&path)) else {
+                continue;
+            };
+            let (actual, thumbnail) = (app.element(&path).p_hash, app.thumbnail(&path));
+            if let Some((_, _, p_hash)) = MEDIA.iter().find(|(_, own, _)| *own == text) {
+                let is_lost = is_split && actual.is_none();
+                assert!(
+                    is_lost || actual == Some(*p_hash),
+                    "{scenario} {point} {path}"
+                );
+                assert!(
+                    is_lost || thumbnail == Some(text),
+                    "{scenario} {point} {path}"
+                );
+            } else {
+                assert_ne!(actual, Some(1), "{scenario} {point} {path}");
+                assert_ne!(thumbnail.as_deref(), Some("b"), "{scenario} {point} {path}");
+            }
         }
         let check = app.strings("PRAGMA integrity_check");
         assert_eq!(check, ["ok"], "{scenario} {point}");
@@ -188,5 +279,20 @@ fn an_interrupted_move_to_another_volume_is_reconciled() {
 
 #[test]
 fn an_interrupted_replacement_does_not_keep_the_data_of_the_old_file() {
-    assert_eq!(crash_everywhere("replace"), 7);
+    assert_eq!(crash_everywhere("replace"), 6);
+}
+
+#[test]
+fn an_interrupted_replacement_by_a_move_brings_the_data_of_the_moved_file() {
+    assert_eq!(crash_everywhere("move over"), 6);
+}
+
+#[test]
+fn an_interrupted_swap_of_names_is_reconciled() {
+    assert_eq!(crash_everywhere("swap"), 12);
+}
+
+#[test]
+fn a_file_changed_before_its_replacement_began_keeps_its_data() {
+    assert_eq!(crash_everywhere("touched"), 9);
 }

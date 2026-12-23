@@ -298,7 +298,7 @@ pub(crate) fn create(
         plan,
         &mut |is_waiting| context.show_waiting(is_waiting),
         context.cancel,
-        |_| match work() {
+        || match work() {
             Ok(()) => Ok(Outcome::Done),
             // Чужого тут немає: шлях був вільний, а якщо його щойно зайняли, то не нами.
             Err(error @ Error::AlreadyExists(_)) => Err(error),

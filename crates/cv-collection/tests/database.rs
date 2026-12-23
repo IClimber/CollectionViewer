@@ -13,7 +13,7 @@ use cv_fixtures::copy_collection;
 use rusqlite::types::FromSql;
 use rusqlite::{Connection, ErrorCode};
 
-use common::assert_name_index_matches;
+use common::{assert_name_index_matches, strings};
 
 fn value<T: FromSql>(connection: &Connection, query: &str) -> T {
     connection.query_row(query, [], |row| row.get(0)).unwrap()
@@ -83,8 +83,22 @@ fn a_new_database_has_the_expected_schema() {
     BulkDatabase::create(&path).unwrap().finish().unwrap();
     let database = Database::open(&path).unwrap();
 
-    let reference = Connection::open(copy_collection(directory.path())).unwrap();
-    assert_eq!(schema(database.connection()), schema(&reference));
+    let reference = copy_collection(directory.path());
+    let apart_from_journal = |connection: &Connection| {
+        let mut schema = schema(connection);
+        schema.retain(|(name, _)| name != "pending_changes");
+        schema
+    };
+    assert_eq!(
+        apart_from_journal(database.connection()),
+        apart_from_journal(&Connection::open(&reference).unwrap())
+    );
+    // Журнал доводиться до нового під час відкриття.
+    let reference = Database::open(&reference).unwrap();
+    assert_eq!(
+        schema(database.connection()),
+        schema(reference.connection())
+    );
     assert_eq!(
         value::<i32>(database.connection(), "PRAGMA user_version"),
         SCHEMA_VERSION
@@ -245,6 +259,48 @@ fn every_old_version_gets_what_it_lacks_and_keeps_the_rest() {
             SCHEMA_VERSION
         );
         assert_intact(connection);
+    }
+}
+
+#[test]
+fn the_journal_of_an_older_program_gets_new_columns_and_keeps_its_rows() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = copy_collection(directory.path());
+    let new = {
+        let database = Database::open(&path).unwrap();
+        schema(database.connection())
+    };
+    Connection::open(&path)
+        .unwrap()
+        .execute_batch(
+            "DROP TABLE pending_changes;
+             CREATE TABLE pending_changes (
+                 op_id  INTEGER NOT NULL,
+                 path   TEXT    NOT NULL,
+                 partly INTEGER NOT NULL,
+                 PRIMARY KEY (op_id, path)
+             ) WITHOUT ROWID;
+             INSERT INTO pending_changes VALUES (3, 'a', 1), (4, 'a', 0);",
+        )
+        .unwrap();
+    for _ in 0..2 {
+        let database = Database::open(&path).unwrap();
+        let connection = database.connection();
+        assert_eq!(schema(connection), new);
+        assert_eq!(
+            value::<i32>(connection, "PRAGMA user_version"),
+            SCHEMA_VERSION
+        );
+        let rows = "SELECT op_id || path || partly FROM pending_changes
+                    WHERE moved_to IS NULL AND replaced_id IS NULL ORDER BY op_id";
+        assert_eq!(strings(connection, rows), ["3a1", "4a0"]);
+        // Так рядки пише програма, яка про нові колонки не знає.
+        connection
+            .execute(
+                "INSERT OR IGNORE INTO pending_changes (op_id, path, partly) VALUES (3, 'a', 1)",
+                [],
+            )
+            .unwrap();
     }
 }
 

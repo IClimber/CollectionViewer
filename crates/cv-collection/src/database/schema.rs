@@ -12,6 +12,10 @@ use crate::tags::TagIds;
 ///
 /// 0 — бази, створені до появи версій; 1 — без `tags.last_used_at`; 2 — без облич;
 /// 3 — без журналу незавершених змін.
+///
+/// Колонки журналу `moved_to`, `replaced_id` і `replaced_stamp` з'явилися вже у версії 4: програма,
+/// яка про них не знає, працює з такою базою, як і раніше, тож забороняти їй це новою версією
+/// нема чого.
 pub const SCHEMA_VERSION: i32 = 4;
 
 /// Назва кожного нового елемента — в індекс назв.
@@ -66,13 +70,20 @@ pub(super) fn upgrade(connection: &mut Connection, version: i32) -> Result<()> {
 
     // Колонки потрібні й оновленню з версії 0: воно вже користується ними.
     if version < 2 {
-        add_column(connection, "tags", "last_used_at")?;
+        add_column(connection, "tags", "last_used_at", "INTEGER")?;
     }
     if version < 3 {
-        add_column(connection, "elements", "faces_version")?;
+        add_column(connection, "elements", "faces_version", "INTEGER")?;
     }
     if version < 1 {
         upgrade_from_0(connection)?;
+    }
+    for (column, kind) in [
+        ("moved_to", "TEXT"),
+        ("replaced_id", "INTEGER"),
+        ("replaced_stamp", "TEXT"),
+    ] {
+        add_column(connection, "pending_changes", column, kind)?;
     }
     if version < SCHEMA_VERSION {
         set_version(connection)?;
@@ -88,9 +99,9 @@ fn set_version(connection: &Connection) -> Result<()> {
 
 /// `CREATE TABLE IF NOT EXISTS` не додає колонок до наявної таблиці. Перевіряється сама
 /// колонка, а не лише версія: між `ALTER` і записом версії програма могла впасти.
-fn add_column(connection: &Connection, table: &str, column: &str) -> Result<()> {
+fn add_column(connection: &Connection, table: &str, column: &str, kind: &str) -> Result<()> {
     if !connection.column_exists(None, table, column)? {
-        connection.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} INTEGER;"))?;
+        connection.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {kind};"))?;
     }
     Ok(())
 }

@@ -69,6 +69,19 @@ pub enum Step {
     Partly,
     /// Створив, тож наявний запис застарів.
     Created,
+    /// Поставив на місце файла з цим записом інший. Якщо запис уже не той, його оновлено.
+    Replaced(i64),
+}
+
+impl Step {
+    /// Чи застарів цей запис, хоч на диску лежить елемент того самого типу.
+    fn outdates(self, known: &Element) -> bool {
+        match self {
+            Self::Whole | Self::Partly => false,
+            Self::Created => true,
+            Self::Replaced(old) => known.id == old,
+        }
+    }
 }
 
 /// Зміни індексу однією транзакцією: без [`Indexer::commit`] усе повертається, як було.
@@ -265,6 +278,22 @@ impl<'a> Indexer<'a> {
         Ok(())
     }
 
+    /// Дописує перенесення, яке на диску вже сталося, а в індекс не потрапило: елемента на
+    /// старому місці немає, а на новому є. `false` — що на новому, дізнатися не вдалося.
+    pub fn finish_move(&mut self, from: &str, to: &str) -> Result<bool> {
+        let Some(element) = Element::find(&self.transaction, from)? else {
+            return Ok(true);
+        };
+        if self.disk.state(from) != State::Absent {
+            return Ok(true);
+        }
+        let state = self.disk.state(to);
+        if state == State::Indexed(element.kind) {
+            self.rename(from, to, element.kind)?;
+        }
+        Ok(state != State::Unknown)
+    }
+
     /// Переносить на щойно додану копію те, що пораховано для оригіналу і його піддерева:
     /// `p_hash`, мініатюри, обличчя, людей на них і рішення користувача. Файли ті самі, тож
     /// рахувати заново нічого.
@@ -343,8 +372,8 @@ impl<'a> Indexer<'a> {
             State::Indexed(kind) => Some(kind),
         };
         if let Some(kind) = on_disk
-            && step != Step::Created
-            && Element::find(&self.transaction, relative)?.is_some_and(|known| known.kind == kind)
+            && Element::find(&self.transaction, relative)?
+                .is_some_and(|known| known.kind == kind && !step.outdates(&known))
         {
             return if step == Step::Partly && kind == ElementKind::Directory {
                 self.sync(relative, &Cancel::new(), &mut |_| ())
@@ -361,22 +390,21 @@ impl<'a> Indexer<'a> {
     }
 
     /// [`Indexer::reconcile`] багатьох шляхів.
-    pub fn reconcile_all(&mut self, relatives: &[String], step: Step) -> Result<Vec<String>> {
-        if step == Step::Created {
-            // Застарілі записи — разом і наперед: видалення посеред пачки закінчило б її.
-            let mut stale = Vec::new();
-            for relative in relatives {
-                if Element::find(&self.transaction, relative)?.is_some()
-                    && self.disk.state(relative) != State::Unknown
-                {
-                    stale.push(relative);
-                }
+    pub fn reconcile_all(&mut self, changes: &[(&str, Step)]) -> Result<Vec<String>> {
+        // Застарілі записи — разом і наперед: видалення посеред пачки закінчило б її.
+        let mut stale = Vec::new();
+        for &(relative, step) in changes {
+            if Element::find(&self.transaction, relative)?
+                .is_some_and(|known| step.outdates(&known))
+                && self.disk.state(relative) != State::Unknown
+            {
+                stale.push(relative);
             }
-            self.delete(&stale)?;
         }
+        self.delete(&stale)?;
         self.in_batch(|indexer| {
             let mut unreadable = Vec::new();
-            for relative in relatives {
+            for &(relative, step) in changes {
                 unreadable.append(&mut indexer.reconcile(relative, step)?);
             }
             Ok(unreadable)

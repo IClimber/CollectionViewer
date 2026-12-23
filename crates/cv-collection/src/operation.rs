@@ -1,6 +1,10 @@
 //! Кроки файлової операції: замок колекції, журнал до зміни диска і звіт після неї.
 
+use std::collections::HashSet;
+use std::fs;
 use std::ops::Range;
+use std::os::unix::fs::MetadataExt;
+use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -35,6 +39,9 @@ pub enum Change {
         from: String,
         /// Куди.
         to: String,
+        /// Чи може стати на місце наявного файла. Старий має зникнути тією самою дією, якою
+        /// з'являється новий: доти його дані в колекції лишаються.
+        replaces: bool,
     },
     /// Елемент перейменовується або переноситься.
     Moved {
@@ -42,6 +49,8 @@ pub enum Change {
         from: String,
         /// Куди.
         to: String,
+        /// Те саме, що для копії.
+        replaces: bool,
     },
 }
 
@@ -52,17 +61,7 @@ impl Change {
             Self::Created(path) | Self::Deleted(path) | Self::Copied { to: path, .. } => {
                 vec![path]
             }
-            Self::Moved { from, to } => vec![from, to],
-        }
-    }
-
-    /// Елемент, з яким щось станеться: для копії й перенесення — на новому місці.
-    fn target(&self) -> &str {
-        match self {
-            Self::Created(path)
-            | Self::Deleted(path)
-            | Self::Copied { to: path, .. }
-            | Self::Moved { to: path, .. } => path,
+            Self::Moved { from, to, .. } => vec![from, to],
         }
     }
 }
@@ -100,8 +99,8 @@ pub enum Outcome {
 pub struct Operation<'a> {
     host: &'a Host,
     steps: Vec<StepPlan>,
-    /// Крок, що триває.
-    current: Option<usize>,
+    /// Що звірити з диском, якщо крок, який триває, не вдасться.
+    current: Vec<Pending>,
     guard: Option<Guard<'a>>,
     guard_since: Instant,
     links: Links,
@@ -114,24 +113,6 @@ pub struct Operation<'a> {
     is_incomplete: bool,
 }
 
-/// Крок, що триває.
-#[derive(Debug)]
-pub struct Running<'o, 'a>(&'o mut Operation<'a>);
-
-impl Running<'_, '_> {
-    /// Елемента, що лежав там, де буде новий, уже немає, або новий зараз стане на його місце.
-    /// Казати про це треба до появи нового, і в базу це теж іде одразу: якщо далі крок
-    /// зламається чи програма закриється, новий файл не має дістати мініатюру й обличчя
-    /// старого.
-    pub fn replaced(&mut self) {
-        if let (Some(step), Some(collection)) = (self.0.current, self.0.collection()) {
-            let target = self.0.steps[step].change.target().to_owned();
-            self.0.report(&Change::Deleted(target));
-            self.0.write_deleted(&collection);
-        }
-    }
-}
-
 /// Які кроки вже є в журналі і якої саме колекції: її могли закрити й відкрити знову.
 #[derive(Debug)]
 struct Journaled {
@@ -139,6 +120,9 @@ struct Journaled {
     /// Номер операції в журналі цієї колекції.
     operation: i64,
     steps: Range<usize>,
+    /// Кроки, про які записано лише їхні шляхи: що лежатиме на новому місці, коли до них дійде
+    /// черга, ще невідомо.
+    unclear: HashSet<usize>,
 }
 
 impl<'a> Operation<'a> {
@@ -148,7 +132,7 @@ impl<'a> Operation<'a> {
         Self {
             host,
             steps,
-            current: None,
+            current: Vec::new(),
             guard: None,
             guard_since: Instant::now(),
             links: Links::default(),
@@ -170,7 +154,7 @@ impl<'a> Operation<'a> {
         plan: StepPlan,
         waiting: &mut dyn FnMut(bool),
         cancel: &Cancel,
-        work: impl FnOnce(&mut Running<'_, 'a>) -> std::result::Result<Outcome, E>,
+        work: impl FnOnce() -> std::result::Result<Outcome, E>,
     ) -> std::result::Result<(), E> {
         Self::new(host, vec![plan])
             .step(0, waiting, cancel, work)
@@ -195,23 +179,25 @@ impl<'a> Operation<'a> {
         step: usize,
         waiting: &mut dyn FnMut(bool),
         cancel: &Cancel,
-        work: impl FnOnce(&mut Running<'_, 'a>) -> std::result::Result<Outcome, E>,
+        work: impl FnOnce() -> std::result::Result<Outcome, E>,
     ) -> std::result::Result<Outcome, E> {
         // Попередній крок запанікував, а паніку перехопили.
         self.fail();
         // Він міг змінити й посилання, за якими визначалися шляхи.
         self.links.clear();
         self.enter(step, waiting, cancel)?;
-        self.current = Some(step);
-        self.write_journal(step);
+        if let Some(collection) = self.collection() {
+            self.current = pending(&self.steps[step], &collection, &mut self.links);
+            self.write_journal(step, collection);
+        }
 
-        let result = work(&mut Running(self));
+        let result = work();
         match &result {
             Ok(Outcome::Done) => self.report(&self.steps[step].change.clone()),
             Ok(Outcome::Nothing) => {}
             Err(_) => self.fail(),
         }
-        self.current = None;
+        self.current.clear();
         self.write_if_ready();
         result
     }
@@ -251,7 +237,7 @@ impl<'a> Operation<'a> {
                 self.write_created(&collection);
                 self.deleted.extend(located(place, path, &mut self.links));
             }
-            Change::Copied { from, to } => {
+            Change::Copied { from, to, .. } => {
                 self.write_batch(&collection);
                 if let Some(to) = located(place, to, &mut self.links) {
                     // Копіювання йде за посиланням: копія посилання — це вміст оригіналу, з
@@ -260,22 +246,21 @@ impl<'a> Operation<'a> {
                     self.is_incomplete |= !collection.copied(from.as_deref(), &to);
                 }
             }
-            Change::Moved { from, to } => {
+            Change::Moved { from, to, .. } => {
                 self.write_batch(&collection);
                 let from = located(place, from, &mut self.links);
                 let to = located(place, to, &mut self.links);
-                self.is_incomplete |= !collection.moved(from.as_deref(), to.as_deref());
+                // Не записалося — дописує звірка: вона переносить запис з обличчями, людьми й
+                // рішеннями користувача, а не видаляє й додає знову.
+                self.is_incomplete |= !collection.moved(from.as_deref(), to.as_deref())
+                    && !collection.reconcile(&self.current);
             }
         }
     }
 
     /// Крок, що триває, не вдався: що він устиг змінити, невідомо.
     fn fail(&mut self) {
-        if let (Some(step), Some(collection)) = (self.current.take(), self.collection()) {
-            let plans = &self.steps[step..=step];
-            self.failed
-                .extend(pending(plans, collection.place(), &mut self.links));
-        }
+        self.failed.append(&mut self.current);
     }
 
     /// Якщо пачка набралася або записувати нічого, записує й відпускає замок.
@@ -319,15 +304,21 @@ impl<'a> Operation<'a> {
 
     /// Рядки попередніх кроків лишаються, доки операція не скінчиться: їхні зміни ще можуть
     /// чекати в пачці. Прибирає їх не окремий запис, а наступний запис журналу чи закриття.
-    fn write_journal(&mut self, step: usize) {
-        let Some(collection) = self.collection() else {
-            return;
-        };
+    fn write_journal(&mut self, step: usize, collection: Arc<Collection>) {
         let known = self
             .journal
             .as_ref()
             .filter(|journal| Arc::ptr_eq(&journal.collection, &collection));
-        if known.is_some_and(|journal| journal.steps.contains(&step)) {
+        if let Some(known) = known
+            && known.steps.contains(&step)
+        {
+            // Замінений файл записується таким, яким він є перед самою заміною: доти його могла
+            // змінити інша програма.
+            let is_replacing = self.current.iter().any(|change| change.replaced.is_some());
+            let is_moving = self.current.iter().any(|change| change.moved_to.is_some());
+            if is_replacing || is_moving && known.unclear.contains(&step) {
+                collection.record_pending(known.operation, &self.current);
+            }
             return;
         }
         let operation = known.map_or_else(
@@ -336,15 +327,27 @@ impl<'a> Operation<'a> {
         );
 
         let steps = step..self.steps.len().min(step + JOURNAL_CHUNK);
-        let plans = &self.steps[steps.clone()];
-        collection.record_pending(
-            operation,
-            &pending(plans, collection.place(), &mut self.links),
-        );
+        let mut unclear = HashSet::new();
+        let mut planned = Vec::new();
+        for next in steps.clone().skip(1) {
+            let mut changes = pending(&self.steps[next], &collection, &mut self.links);
+            let is_move = matches!(self.steps[next].change, Change::Moved { .. });
+            let is_replacing = changes.iter().any(|change| change.replaced.is_some());
+            if is_replacing || is_move && changes.iter().all(|change| change.moved_to.is_none()) {
+                unclear.insert(next);
+                for change in &mut changes {
+                    change.moved_to = None;
+                    change.replaced = None;
+                }
+            }
+            planned.append(&mut changes);
+        }
+        collection.record_pending(operation, self.current.iter().chain(&planned));
         self.journal = Some(Journaled {
             collection,
             operation,
             steps,
+            unclear,
         });
     }
 }
@@ -367,19 +370,47 @@ fn located(place: &Place, path: &str, links: &mut Links) -> Option<String> {
     place.locate(path, links).ok().flatten()
 }
 
-/// Що в колекції змінять ці кроки. Крок, який змінювати не можна, пропускається: його й не
-/// буде.
-fn pending(plans: &[StepPlan], place: &Place, links: &mut Links) -> Vec<Pending> {
+/// Що в колекції змінить цей крок, якщо почнеться зараз. Шлях, який змінювати не можна,
+/// пропускається: такого кроку й не буде.
+fn pending(plan: &StepPlan, collection: &Collection, links: &mut Links) -> Vec<Pending> {
+    let place = collection.place();
+    let StepPlan { change, partly } = plan;
+    let (from, to, replaces) = match change {
+        Change::Created(path) | Change::Deleted(path) => (None, path, false),
+        Change::Copied { to, replaces, .. } => (None, to, *replaces),
+        Change::Moved { from, to, replaces } => (Some(from), to, *replaces),
+    };
+    let new_path = located(place, to, links);
     let mut pending = Vec::new();
-    for plan in plans {
-        for path in plan.change.paths() {
-            if let Some(path) = located(place, path, links) {
-                pending.push(Pending {
-                    path,
-                    partly: plan.partly,
-                });
-            }
-        }
+    if let Some(from) = from
+        && let Some(path) = located(place, from, links)
+    {
+        pending.push(Pending {
+            path,
+            partly: *partly,
+            moved_to: new_path.clone().filter(|_| !is_blocked(from, to, replaces)),
+            replaced: None,
+        });
+    }
+    if let Some(path) = new_path {
+        let old = replaces.then(|| collection.replaced(&path)).flatten();
+        pending.push(Pending {
+            path,
+            partly: *partly,
+            moved_to: None,
+            replaced: old,
+        });
     }
     pending
+}
+
+/// Чи лежить на новому місці те, чого перенесення не замінить: воно не вдасться. Назва в іншому
+/// регістрі може вести до самого елемента, і йому вона не заважає.
+fn is_blocked(from: &str, to: &str, replaces: bool) -> bool {
+    let id = |path: &str| {
+        let data = fs::symlink_metadata(path).ok()?;
+        Some((data.dev(), data.ino()))
+    };
+    let there = id(to);
+    there.is_some() && there != id(from) && !(replaces && Path::new(to).is_file())
 }

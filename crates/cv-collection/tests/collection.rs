@@ -499,7 +499,7 @@ fn hidden_files_are_indexed_only_when_asked() {
         app.moved("v/plain.txt", "v/.plain.txt"),
         &mut |_| (),
         &Cancel::new(),
-        |_| {
+        || {
             fs::rename(app.path("v/plain.txt"), app.path("v/.plain.txt"))?;
             Ok::<_, Error>(Outcome::Done)
         },

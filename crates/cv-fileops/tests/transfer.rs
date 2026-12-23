@@ -276,6 +276,7 @@ fn a_file_stays_until_its_replacement_is_whole() {
     }
 
     let desk = Desk::of(&["src/a.txt=new", "dst/a.txt=old"]);
+    desk.app.commit("dst/a.txt", "old thumbnail", 7);
     // Файл не читається, а з теки нічого не забрати.
     for (moves, path, mode) in [(false, "src/a.txt", 0o000), (true, "src", 0o500)] {
         fs::set_permissions(desk.path(path), Permissions::from_mode(mode)).unwrap();
@@ -285,6 +286,7 @@ fn a_file_stays_until_its_replacement_is_whole() {
         fs::set_permissions(desk.path(path), Permissions::from_mode(0o700)).unwrap();
         desk.check();
         assert_eq!(desk.tree("dst"), ["a.txt=old"]);
+        assert_eq!(desk.app.element("dst/a.txt").p_hash, Some(7));
     }
 }
 
@@ -572,7 +574,7 @@ fn a_move_out_cancelled_before_the_original_is_deleted_loses_nothing() {
                     change: Change::Created(busy),
                     partly: false,
                 };
-                Operation::run(host, plan, &mut |_| (), &Cancel::new(), |_| {
+                Operation::run(host, plan, &mut |_| (), &Cancel::new(), || {
                     entered.send(()).unwrap();
                     let _ = is_released.recv();
                     Ok::<_, cv_collection::error::Error>(Outcome::Nothing)

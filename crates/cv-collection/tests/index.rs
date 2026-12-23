@@ -561,7 +561,17 @@ fn one_path_is_reconciled_with_the_disk() {
     collection.assert_matches_disk();
     assert_eq!(collection.element("same").id, id);
 
-    // Щойно створене заміняє застарілий запис.
+    // Заміна застарює лише запис того файла, на місце якого став інший.
+    assert_eq!(
+        collection.reconcile("same", Step::Replaced(id + 1000)),
+        nothing
+    );
+    assert_eq!(collection.element("same").id, id);
+    collection.reconcile("same", Step::Replaced(id));
+    assert_ne!(collection.element("same").id, id);
+
+    // Щойно створене заміняє будь-який.
+    let id = collection.element("same").id;
     let changes = collection.reconcile("same", Step::Created);
     assert_eq!(deleted_thumbnails(&changes), ["same"]);
     collection.assert_matches_disk();

@@ -107,13 +107,12 @@ pub fn copy(
 }
 
 /// Копіює файл на місце іншого. Копія пишеться поруч, у прихований тимчасовий файл, і стає на
-/// місце старого вже готовою: доти старий цілий. `ready` кличеться саме перед заміною.
+/// місце старого вже готовою: доти старий цілий.
 pub(crate) fn copy_over(
     from: &Path,
     to: &Path,
     progress: &mut dyn CopyProgress,
     cancel: &Cancel,
-    ready: impl FnOnce(),
 ) -> Result<Copied> {
     cancel.check()?;
     let mut copier = Copier::new(progress, cancel);
@@ -127,7 +126,6 @@ pub(crate) fn copy_over(
         .tempfile_in(to.parent().unwrap_or(to))
         .map_err(Error::io(to))?;
     copier.fill(&source, draft.as_file(), from, to)?;
-    ready();
     draft
         .persist(to)
         .map_err(|error| Error::Io(to.to_owned(), error.error))?;

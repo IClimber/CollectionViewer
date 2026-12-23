@@ -99,28 +99,52 @@ impl Broken {
         paths
     }
 
-    fn rename(&self, from: &str, to: &str) {
-        fs::rename(self.path(from), self.path(to)).unwrap();
-        self.collection.moved(Some(from), Some(to));
+    /// Закриває колекцію й відкриває її знову, вже зі справною базою.
+    fn reopen(&self) -> Arc<Collection> {
+        self.host.close().unwrap();
+        let root = self.root.path().to_str().unwrap();
+        self.host
+            .open(root, false, &Cancel::new(), &mut |_| ())
+            .unwrap()
+    }
+
+    /// Перейменовує, а стільки транзакцій після цього ламається.
+    fn rename(&self, from: &str, to: &str, failures: i64) {
+        let (old, new) = (self.path(from), self.path(to));
+        let plan = StepPlan {
+            change: Change::Moved {
+                from: old.clone(),
+                to: new.clone(),
+                replaces: false,
+            },
+            partly: false,
+        };
+        Operation::run(&self.host, plan, &mut |_| (), &Cancel::new(), || {
+            fs::rename(&old, &new)?;
+            self.fail_next(failures);
+            Ok::<_, Error>(Outcome::Done)
+        })
+        .unwrap();
+        self.assert_failed();
     }
 }
 
 #[test]
-fn a_move_that_was_not_written_is_written_again_and_only_then_reconciled() {
+fn a_move_that_was_not_written_is_written_later_with_the_same_records() {
     let broken = Broken::new(&["a/1.jpg", "a/sub/2.jpg"]);
     let id = broken.element("a/sub/2.jpg").unwrap().id;
 
-    // Повтор: записи ті самі, з обличчями й людьми.
-    broken.fail_next(1);
-    broken.rename("a", "b");
-    broken.assert_failed();
+    broken.rename("a", "b", 1);
     assert_eq!(broken.paths(), ["b", "b/1.jpg", "b/sub", "b/sub/2.jpg"]);
     assert_eq!(broken.element("b/sub/2.jpg").unwrap().id, id);
 
-    broken.fail_next(2);
-    broken.rename("b", "c");
-    broken.assert_failed();
-    assert_eq!(broken.paths(), ["c", "c/1.jpg", "c/sub", "c/sub/2.jpg"]);
+    // Не вдалося й звірці: перенесення лишається в журналі до наступного відкриття.
+    broken.rename("b", "c", 2);
+    assert_eq!(broken.paths(), ["b", "b/1.jpg", "b/sub", "b/sub/2.jpg"]);
+    let reopened = broken.reopen();
+    let moved = reopened.find(&broken.path("c/sub/2.jpg")).unwrap();
+    assert_eq!(moved.unwrap().id, id);
+    assert!(reopened.find(&broken.path("b")).unwrap().is_none());
 }
 
 #[test]
@@ -163,7 +187,7 @@ fn a_change_that_was_never_written_is_reconciled_by_the_next_opening() {
         change: Change::Deleted(path.clone()),
         partly: false,
     };
-    Operation::run(&broken.host, plan, &mut |_| (), &Cancel::new(), |_| {
+    Operation::run(&broken.host, plan, &mut |_| (), &Cancel::new(), || {
         fs::remove_file(&path)?;
         broken.fail_next(i64::MAX);
         Ok::<_, Error>(Outcome::Done)
@@ -172,13 +196,7 @@ fn a_change_that_was_never_written_is_reconciled_by_the_next_opening() {
     broken.fail_next(0);
     assert_eq!(broken.paths(), ["a.jpg", "b.jpg"]);
 
-    broken.host.close().unwrap();
-    let root = broken.root.path().to_str().unwrap();
-    let reopened = broken
-        .host
-        .open(root, false, &Cancel::new(), &mut |_| ())
-        .unwrap();
-    assert!(reopened.find(&path).unwrap().is_none());
+    assert!(broken.reopen().find(&path).unwrap().is_none());
 }
 
 #[test]
@@ -190,10 +208,11 @@ fn an_operation_goes_on_without_the_journal_and_says_so_once() {
         change: Change::Moved {
             from: from.clone(),
             to: to.clone(),
+            replaces: false,
         },
         partly: false,
     };
-    Operation::run(&broken.host, plan, &mut |_| (), &Cancel::new(), |_| {
+    Operation::run(&broken.host, plan, &mut |_| (), &Cancel::new(), || {
         fs::rename(&from, &to)?;
         Ok::<_, Error>(Outcome::Done)
     })
@@ -213,7 +232,8 @@ fn a_p_hash_that_was_not_written_does_not_break_the_change_after_it() {
         .commit_media(&broken.path("a.jpg"), stamp, with_p_hash(1))
         .unwrap();
     broken.fail_next(1);
-    broken.rename("a.jpg", "b.jpg");
+    fs::rename(broken.path("a.jpg"), broken.path("b.jpg")).unwrap();
+    broken.collection.moved(Some("a.jpg"), Some("b.jpg"));
     broken.assert_failed();
     assert_eq!(broken.element("b.jpg").unwrap().p_hash, None);
     assert!(matches!(
