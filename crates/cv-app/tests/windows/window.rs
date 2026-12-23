@@ -14,6 +14,7 @@ use gtk::gio::prelude::*;
 use gtk::prelude::*;
 use gtk::{gio, glib};
 
+use crate::collection::paint;
 use crate::screen::{
     all, button, choose, descendants, drawn, find, has_tooltip, key, menu_item, menu_items,
     open_menu, pause, popovers, says, settle, wait_until, with_class, with_tooltip,
@@ -1317,6 +1318,43 @@ fn the_folder_refreshes_itself() {
     shown.wait_names("a.txt b.txt");
     fs::remove_file(shown.path("a.txt")).unwrap();
     shown.wait_names("b.txt");
+}
+
+#[gtk::test]
+fn a_picture_rewritten_in_place_gets_a_new_thumbnail_by_itself() {
+    for display_mode in [DisplayMode::IconView, DisplayMode::ListView] {
+        let shown = Shown::with(
+            &["b.txt"],
+            Settings {
+                display_mode,
+                automatic_refresh: true,
+                automatic_refresh_interval: 100,
+                ..settings()
+            },
+        );
+        paint(&shown.path("a.png"), |x, _| u8::try_from(x * 4).unwrap());
+        shown.wait_names("a.png b.txt");
+        let thumbnail = || {
+            let picture: Picture = find(&shown.cell("a.png"));
+            let texture = picture.paintable()?.downcast::<gtk::gdk::Texture>().ok()?;
+            Some(texture.save_to_png_bytes())
+        };
+        assert!(wait_until(|| thumbnail().is_some()));
+        let old = thumbnail();
+        shown.click(&[], "a.png");
+        // Час і розмір уже прочитано.
+        pause(Duration::from_millis(100));
+
+        // На тому самому місці, а не новим файлом: тека від цього не змінюється.
+        let new = shown.own.path().join("new.png");
+        paint(new.to_str().unwrap(), |_, y| u8::try_from(y * 4).unwrap());
+        fs::write(shown.path("a.png"), fs::read(new).unwrap()).unwrap();
+        assert!(
+            wait_until(|| thumbnail().is_some_and(|new| Some(new) != old)),
+            "{display_mode:?}"
+        );
+        assert_eq!(shown.selected(), "a.png");
+    }
 }
 
 #[gtk::test]

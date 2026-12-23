@@ -14,8 +14,8 @@ use gtk::subclass::prelude::*;
 
 use super::MainWindow;
 use crate::dialogs::{self, Meanwhile};
-use crate::files::FileModel;
 use crate::files::listing::{self, Filter, Order, Update};
+use crate::files::{Details, FileModel};
 use crate::widgets::has_keyboard;
 
 const EMPTY_FOLDER: &str = "This directory is empty.";
@@ -326,7 +326,8 @@ impl MainWindow {
         self.reload();
     }
 
-    /// Перечитує теку, якщо її змінили.
+    /// Перечитує теку, якщо змінили її або котрийсь із файлів на екрані: про файл, записаний на
+    /// тому самому місці, тека не знає.
     pub(super) fn refresh_if_changed(&self) {
         let imp = self.imp();
         let is_loading = imp.loading.borrow().is_some();
@@ -335,23 +336,27 @@ impl MainWindow {
             return;
         }
         let (directory, shown) = (self.directory(), imp.modified.get());
+        let files = self.layout().files.shown_details();
         self.spawn(async move |window| {
-            let changed = gio::spawn_blocking({
+            let read = gio::spawn_blocking({
                 let directory = directory.clone();
-                move || modified(&directory)
+                move || {
+                    let changed = modified(&directory)?;
+                    let is_same = Some(changed) == shown
+                        && files
+                            .iter()
+                            .all(|(path, details)| Details::read(path) == *details);
+                    Some((changed, is_same))
+                }
             })
             .await;
             // Теку, якої вже немає, лишаємо показаною.
-            let Ok(Some(changed)) = changed else {
+            let Ok(Some((changed, is_same))) = read else {
                 return;
             };
             let is_there = window.directory() == directory && !window.is_searching();
             let is_loading = window.imp().loading.borrow().is_some();
-            if Some(changed) == shown
-                || window.imp().modified.get() != shown
-                || !is_there
-                || is_loading
-            {
+            if is_same || window.imp().modified.get() != shown || !is_there || is_loading {
                 return;
             }
             match window.load(&directory).await {

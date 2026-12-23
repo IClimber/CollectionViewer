@@ -14,7 +14,7 @@ use crate::screen::{all, button, find, has_tooltip, key, pause, settle, wait_unt
 use crate::shown::{Field, Shown, create, settings};
 
 /// Зображення, на якому кожен стовпчик має свою яскравість: різні візерунки — різні хеші.
-fn paint(path: &str, pattern: impl Fn(usize, usize) -> u8) {
+pub(crate) fn paint(path: &str, pattern: impl Fn(usize, usize) -> u8) {
     const SIDE: usize = 64;
     let pixels: Vec<_> = (0..SIDE * SIDE)
         .flat_map(|index| [pattern(index % SIDE, index / SIDE); 3])

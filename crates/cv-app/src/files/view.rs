@@ -13,7 +13,7 @@ use gtk::{gdk, glib};
 
 use super::model::FileModel;
 use super::pictures::Pictures;
-use super::{Entry, FileItem, file_list};
+use super::{Details, Entry, FileItem, file_list};
 use crate::tokens::SIZE_ICON;
 use crate::widgets::entry::{FileRow, FileTile, set_hidden_item, set_renamed_item};
 use crate::widgets::{Picture, cancel_drag_with_escape, has_keyboard, point, spot};
@@ -664,8 +664,10 @@ impl FileView {
         let entry = file.entry();
         let position = item.position();
         let row = cell.downcast_ref::<FileRow>();
-        let needs_details = row.is_some() && entry.known_details().is_none();
         let has_thumbnail = Pictures::has_thumbnail(entry);
+        // Плитка даних не показує, але за ними видно, що файл змінили і мініатюра вже не та.
+        let has_use_for_details = row.is_some() || has_thumbnail;
+        let needs_details = has_use_for_details && entry.known_details().is_none();
         let needs_icon = !has_thumbnail && !entry.is_directory();
 
         // Замовляється все одразу: потоки в них різні.
@@ -691,6 +693,19 @@ impl FileView {
                 thumbnail.map_or_else(|| pictures.icon(entry, picture.side()), Cast::upcast),
             ));
         }
+    }
+
+    /// Показані файли, час і розмір яких уже відомі: за ними видно, чи відтоді їх змінили.
+    pub(crate) fn shown_details(&self) -> Vec<(String, Details)> {
+        let shown = self.imp().shown.borrow();
+        shown
+            .values()
+            .filter_map(|shown| {
+                let file = shown.item.item().and_downcast::<FileItem>()?;
+                let entry = file.entry();
+                Some((entry.path(), entry.known_details()?))
+            })
+            .collect()
     }
 
     /// Каже завантажувачу, що зараз посередині екрана.
