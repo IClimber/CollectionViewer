@@ -1,37 +1,98 @@
 //! Вибір тегів для виділених файлів.
 
+use std::rc::Rc;
+
+use cv_core::name::retag::TagChange;
 use gtk::glib;
 use gtk::prelude::*;
 
-use super::{Dialog, Reply};
-use crate::widgets::{TagField, labelled, primary_button};
+use super::frame::{Dialog, explained};
+use crate::widgets::{TagField, primary_button};
 
-/// Питає теги: `options` — усі відомі, `chosen` — вибрані зараз. `None` — передумали.
-pub async fn tags(
-    parent: &gtk::Window,
-    options: &[String],
-    chosen: Vec<String>,
-) -> Option<Vec<String>> {
+/// Пояснює, чому набране тегами бути не може.
+fn invalid_tags(typed: &[String]) -> String {
+    let typed: Vec<_> = typed.iter().map(|typed| format!("\"{typed}\"")).collect();
+    let typed = typed.join(", ");
+    format!("No spaces or # {{ }} \\ / : * ? \" < > | in tags: {typed}")
+}
+
+/// Питає, якими мають стати теги: `options` — усі відомі, `old` — ті, що є зараз. `None` —
+/// передумали.
+pub async fn tags(parent: &gtk::Window, options: &[String], old: Vec<String>) -> Option<TagChange> {
     let dialog = Dialog::new(parent, "Select tags");
     let field = TagField::new("Select tags…");
     field.set_options(options);
-    field.set_chosen(chosen);
-    dialog.body().append(&labelled("Tags", &field));
+    field.set_chosen(old.clone());
+    let (group, message) = explained("Tags", &field);
+    dialog.body().append(&group);
 
-    dialog.add_cancel("Cancel");
     let done = primary_button("Continue");
+    dialog.add_cancel("Cancel");
     dialog.add_default(&done);
     field.grab_focus();
+
+    let form = Rc::new(Form {
+        field: field.clone(),
+        message,
+        done: done.clone(),
+        old,
+    });
+    // Слабкі посилання: форма тримає і поле, і кнопку, тож сильні лишили б її в пам'яті назавжди.
+    field.input().connect_changed(glib::clone!(
+        #[weak]
+        form,
+        move |_| form.check()
+    ));
+    field.connect_local(
+        "changed",
+        false,
+        glib::clone!(
+            #[weak]
+            form,
+            #[upgrade_or]
+            None,
+            move |_| {
+                form.check();
+                None
+            }
+        ),
+    );
     dialog
-        .ask(|reply: Reply<Vec<String>>| {
+        .ask(|reply| {
             done.connect_clicked(glib::clone!(
                 #[weak]
-                field,
+                form,
                 move |_| {
-                    field.accept_typed();
-                    reply.send(field.chosen());
+                    if let Ok(change) = form.change() {
+                        reply.send(change);
+                    }
                 }
             ));
         })
         .await
+}
+
+/// Поле, пояснення під ним і кнопка, які залежать від того, чи все в полі — теги.
+struct Form {
+    field: TagField,
+    message: gtk::Label,
+    done: gtk::Button,
+    old: Vec<String>,
+}
+
+impl Form {
+    /// Зміна від вибраного й набраного: кнопку натискають і тоді, коли останній тег ще не
+    /// підтверджено.
+    fn change(&self) -> Result<TagChange, Vec<String>> {
+        let mut typed = self.field.chosen();
+        typed.push(self.field.input().text().into());
+        TagChange::between(&self.old, &typed)
+    }
+
+    fn check(&self) {
+        let change = self.change();
+        self.done.set_sensitive(change.is_ok());
+        let message = change.err().map(|invalid| invalid_tags(&invalid));
+        self.message.set_label(&message.unwrap_or_default());
+    }
 }

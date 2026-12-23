@@ -7,7 +7,7 @@ use futures_channel::oneshot;
 use gtk::glib;
 use gtk::prelude::*;
 
-use crate::widgets::{self, add_shortcut, stack};
+use crate::widgets::{self, add_shortcut, labelled, line, stack};
 
 /// Ширина діалогу.
 const WIDTH: i32 = 460;
@@ -49,6 +49,22 @@ impl<T> Reply<T> {
             let _ = sender.send(answer);
         }
     }
+}
+
+/// Поле з підписом над ним і рядком під ним для пояснення, що не так із набраним. Місце під
+/// нього є одразу: вікно не стрибає, коли воно з'являється.
+pub(super) fn explained(
+    text: &str,
+    field: &(impl IsA<gtk::Widget> + IsA<gtk::Accessible>),
+) -> (gtk::Box, gtk::Label) {
+    let group = labelled(text, field);
+    let message = line(
+        "",
+        gtk::pango::EllipsizeMode::End,
+        &["muted", "text-small", "input-message"],
+    );
+    group.append(&message);
+    (group, message)
 }
 
 impl Dialog {

@@ -18,8 +18,8 @@ pub struct TagChange {
 }
 
 impl TagChange {
-    /// Від тегів, які є хоч в одного з файлів, до набраних для всіх; порожнє серед набраного
-    /// пропускається.
+    /// Від тегів, які є хоч в одного з файлів, до набраних для всіх; порожнє серед набраного й
+    /// самі `#`, після яких ще нічого немає, пропускаються.
     ///
     /// # Errors
     ///
@@ -27,7 +27,7 @@ impl TagChange {
     pub fn between(old: &[String], typed: &[String]) -> Result<Self, Vec<String>> {
         let typed = typed.iter().map(|typed| typed.trim());
         let (mut chosen, mut invalid) = (Vec::new(), Vec::new());
-        for typed in typed.filter(|typed| !typed.is_empty()) {
+        for typed in typed.filter(|typed| !typed.trim_start_matches('#').is_empty()) {
             match try_normalize_tag(typed) {
                 Some(tag) => chosen.push(tag),
                 None => invalid.push(typed.to_owned()),
@@ -85,7 +85,7 @@ mod tests {
         assert_eq!(old, ["sea", "sun", "own"]);
 
         // `sea` прибрали, `Winter` дописали.
-        let typed = owned(&["sun", "own", " #Winter ", "", "sun", "winter"]);
+        let typed = owned(&["sun", "own", " #Winter ", "", " # ", "sun", "winter"]);
         let change = TagChange::between(&old, &typed).unwrap();
         assert_eq!(change.added(), ["winter"]);
         let changed = names.map(|name| change.apply(name, false).unwrap());

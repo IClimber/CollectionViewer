@@ -6,7 +6,7 @@ use cv_collection::collection::Collection;
 use cv_collection::error::Error;
 use cv_collection::media::{self, FindFaces};
 use cv_collection::people::Regroup;
-use cv_core::name::retag::{TagChange, tags_of};
+use cv_core::name::retag::tags_of;
 use cv_core::name::tags::InvalidTag;
 use cv_core::path;
 use gtk::prelude::*;
@@ -22,16 +22,6 @@ use crate::text::counted;
 const JOURNAL_FAILED: &str = "Could not note an operation in the collection's database. If the \
      app closes before the operation finishes, press Ctrl+R in the collection's root folder to \
      bring the collection up to date.";
-
-/// Пояснює, чому набране тегами бути не може.
-fn invalid_tags(typed: &[String]) -> String {
-    let typed: Vec<_> = typed.iter().map(|typed| format!("\"{typed}\"")).collect();
-    format!(
-        "Invalid tags: {}. A tag cannot contain spaces or any of these characters: \
-         # {{ }} \\ / : * ? \" < > |",
-        typed.join(", ")
-    )
-}
 
 /// Створює мініатюри й шукає обличчя, а знайдене групує.
 fn scan(
@@ -241,13 +231,10 @@ impl MainWindow {
         let Some((options, old, entries)) = read.await else {
             return;
         };
-        let Some(typed) = dialogs::tags(self.upcast_ref(), &options, old.clone()).await else {
+        let Some(change) = dialogs::tags(self.upcast_ref(), &options, old).await else {
             return;
         };
-        let change = match TagChange::between(&old, &typed) {
-            Ok(change) => Arc::new(change),
-            Err(invalid) => return self.show_error(&invalid_tags(&invalid)).await,
-        };
+        let change = Arc::new(change);
         let names = gio::spawn_blocking({
             let change = Arc::clone(&change);
             move || {

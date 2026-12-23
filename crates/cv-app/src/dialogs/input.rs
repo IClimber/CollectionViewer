@@ -4,11 +4,11 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use cv_core::name::check::InputCheck;
+use gtk::glib;
 use gtk::prelude::*;
-use gtk::{glib, pango};
 
-use super::frame::{Dialog, Reply};
-use crate::widgets::{TextField, labelled, line, primary_button};
+use super::frame::{Dialog, Reply, explained};
+use crate::widgets::{TextField, primary_button};
 
 /// Перевірка набраного: йде на диск, тож не в потоці вікон.
 type Check = dyn Fn(&str) -> InputCheck + Send + Sync;
@@ -69,15 +69,8 @@ async fn ask(
     field.input().set_visibility(text_visible);
     field.input().set_activates_default(true);
 
-    let group = labelled(request.label, &field);
-    // Місце під пояснення є одразу: вікно не стрибає, коли воно з'являється.
-    let message = line(
-        "",
-        pango::EllipsizeMode::End,
-        &["muted", "text-small", "input-message"],
-    );
+    let (group, message) = explained(request.label, &field);
     message.set_visible(request.check.is_some());
-    group.append(&message);
     dialog.body().append(&group);
 
     let confirm = primary_button(request.confirm);

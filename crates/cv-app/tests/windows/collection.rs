@@ -256,20 +256,6 @@ fn tags_are_written_into_names() {
     shown.screen.type_text("new");
     shown.answer("Continue");
     shown.wait_names("a {#sea #sun}.txt b {#new}.txt c.txt");
-
-    shown.click(&[], "c.txt");
-    shown.command("edit-tags");
-    let tags: TagField = find(&dialog(&shown, "Select tags"));
-    tags.set_chosen(vec!["two words".to_owned()]);
-    shown.screen.press(key::ENTER);
-    dialog(&shown, "Unexpected error");
-    assert!(
-        shown
-            .dialog_text()
-            .starts_with("Invalid tags: \"two words\"")
-    );
-    shown.answer("OK");
-    assert!(shown.exists("photos/c.txt"));
 }
 
 #[gtk::test]

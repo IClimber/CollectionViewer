@@ -5,9 +5,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use cv_app::dialogs::{self, InputRequest, Meanwhile, SHOW_DELAY};
-use cv_app::widgets::{Choice, label};
+use cv_app::widgets::{Choice, TagField, label};
 use cv_core::cancel::Cancel;
 use cv_core::name::check::InputCheck;
+use cv_core::name::retag::TagChange;
 use cv_core::progress::Progress;
 use cv_core::settings::{DisplayMode, Settings, SortBy};
 use cv_fileops::transfer::Conflict;
@@ -177,6 +178,47 @@ fn refused_text_shows_why_and_cannot_be_confirmed() {
 
     asked.screen.press(key::ESCAPE);
     assert_eq!(asked.answered(), None);
+}
+
+#[gtk::test]
+fn what_cannot_be_a_tag_is_explained_and_the_rest_stays() {
+    let old = vec!["sea".to_owned(), "sun".to_owned()];
+    let asked = Asked::ask({
+        let old = old.clone();
+        |owner| async move { dialogs::tags(&owner, &[], old).await }
+    });
+    let dialog = asked.dialog();
+    let done = button(&dialog, "Continue");
+    let height = dialog.height();
+
+    asked.screen.type_text("#two");
+    assert!(explanation(&dialog).is_empty());
+    asked.screen.type_text(" words");
+    assert!(wait_until(|| !explanation(&dialog).is_empty()));
+    assert_eq!(
+        explanation(&dialog),
+        "No spaces or # { } \\ / : * ? \" < > | in tags: \"#two words\""
+    );
+    assert!(!done.is_sensitive());
+    settle(&dialog);
+    assert_eq!(dialog.height(), height);
+    let message = with_class(&dialog, "input-message");
+    let message = message.downcast::<gtk::Label>().unwrap();
+    assert!(!message.layout().is_ellipsized());
+    // Навіть підтверджене Enter-ом, воно нічого не забирає: теги на місці, його можна прибрати.
+    asked.screen.press(key::ENTER);
+    asked.screen.press(key::ENTER);
+    let field: TagField = find(&dialog);
+    assert_eq!(field.chosen(), ["sea", "sun", "#two words"]);
+    assert!(asked.answer.borrow().is_none());
+
+    asked.screen.press(key::BACKSPACE);
+    assert!(wait_until(|| explanation(&dialog).is_empty()));
+    asked.screen.type_text("Two");
+    assert!(done.is_sensitive());
+    asked.screen.click(&done);
+    let typed = ["sea", "sun", "two"].map(str::to_owned);
+    assert_eq!(asked.answered(), TagChange::between(&old, &typed).ok());
 }
 
 #[gtk::test]
