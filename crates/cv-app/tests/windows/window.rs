@@ -579,6 +579,29 @@ fn new_entries_are_named_first_and_selected_after() {
 }
 
 #[gtk::test]
+fn undo_asks_before_it_deletes_what_is_already_in_a_new_folder() {
+    let shown = Shown::new(&[]);
+    shown.command("new-folder");
+    shown.dialog();
+    shown.screen.press(key::ENTER);
+    shown.wait_names("New Folder");
+    fs::write(shown.path("New Folder/cat.jpg"), "cat").unwrap();
+
+    shown.command("undo");
+    assert_eq!(
+        shown.dialog_text(),
+        "Are you sure you want to permanently delete \"New Folder\"?"
+    );
+    shown.answer("No");
+    assert!(shown.exists("New Folder/cat.jpg"));
+    // Відмова нічого не забирає: скасувати можна й потім.
+    shown.command("undo");
+    shown.answer("Yes");
+    shown.wait_names("");
+    assert!(!shown.exists("New Folder"));
+}
+
+#[gtk::test]
 fn a_cancelled_operation_is_told_in_the_status_bar() {
     let shown = Shown::new(&["dir/", "zeros"]);
     // Місця на диску не займає, а архівується довго.

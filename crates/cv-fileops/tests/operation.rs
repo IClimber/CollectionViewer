@@ -13,9 +13,33 @@ use common::{Desk, assert_ok};
 use cv_core::cancel::Cancel;
 use cv_fileops::error::Error;
 use cv_fileops::operation::{Context, FileOperation, save_new_file};
-use cv_fileops::undo::UndoHistory;
+use cv_fileops::transfer::Conflict;
+use cv_fileops::undo::{Attempt, UndoHistory};
 
 const NOTHING: [&str; 0] = [];
+
+/// Скасовує останню операцію, від чого нічого не мало б пропасти.
+fn undo(history: &mut UndoHistory, context: &Context<'_>) -> Vec<Error> {
+    match history.undo(&[], context).unwrap() {
+        Attempt::Done(errors) => errors,
+        Attempt::NeedsConsent(lost) => panic!("питає про {lost:?}"),
+    }
+}
+
+/// Скасування нічого не робить, доки не погодяться втратити саме ці елементи.
+fn undo_only_with_consent(desk: &Desk, history: &mut UndoHistory, lost: &[&str]) {
+    let (lost, before) = (desk.paths(lost), desk.tree(""));
+    for agreed in [vec![], vec![desk.path("something else")]] {
+        let Some(Attempt::NeedsConsent(asked)) = history.undo(&agreed, &desk.context()) else {
+            panic!("не питає");
+        };
+        assert_eq!(asked, lost);
+        assert_eq!(desk.tree(""), before);
+    }
+    let attempt = history.undo(&lost, &desk.context());
+    assert!(matches!(&attempt, Some(Attempt::Done(errors)) if errors.is_empty()));
+    desk.check();
+}
 
 fn rename(desk: &Desk, names: &[(&str, &str)]) -> FileOperation {
     let names = names
@@ -130,7 +154,7 @@ fn a_permanent_deletion_cannot_be_undone() {
     assert!(!deleted.can_undo());
     let mut history = UndoHistory::new();
     history.add(deleted);
-    assert!(history.undo(&desk.context()).is_none());
+    assert!(history.undo(&[], &desk.context()).is_none());
 }
 
 #[test]
@@ -244,22 +268,22 @@ fn pasted_data_is_saved_under_a_free_name() {
 fn history_undoes_and_repeats_in_order() {
     let desk = Desk::of(&["a=1"]);
     let mut history = UndoHistory::new();
-    assert!(history.undo(&desk.context()).is_none());
+    assert!(history.undo(&[], &desk.context()).is_none());
     assert!(history.redo(&desk.context()).is_none());
     history.add(desk.run(rename(&desk, &[("a", "b")])));
     history.add(desk.run(rename(&desk, &[("b", "c")])));
 
     for expected in ["b=1", "a=1"] {
-        assert_ok(&history.undo(&desk.context()).unwrap());
+        assert_ok(&undo(&mut history, &desk.context()));
         assert_eq!(desk.tree(""), [expected]);
     }
-    assert!(history.undo(&desk.context()).is_none());
+    assert!(history.undo(&[], &desk.context()).is_none());
     for expected in ["b=1", "c=1"] {
         assert_ok(&history.redo(&desk.context()).unwrap());
         assert_eq!(desk.tree(""), [expected]);
     }
     assert!(history.redo(&desk.context()).is_none());
-    assert_ok(&history.undo(&desk.context()).unwrap());
+    assert_ok(&undo(&mut history, &desk.context()));
     assert_eq!(desk.tree(""), ["b=1"]);
 
     // Нова операція забирає можливість повторити скасовану.
@@ -275,8 +299,8 @@ fn an_operation_that_cannot_be_undone_does_not_block_the_earlier_ones() {
     history.add(desk.run(rename(&desk, &[("x", "y")])));
     fs::remove_file(desk.path("y")).unwrap();
     desk.sync();
-    assert_eq!(history.undo(&desk.context()).unwrap().len(), 1);
-    assert_ok(&history.undo(&desk.context()).unwrap());
+    assert_eq!(undo(&mut history, &desk.context()).len(), 1);
+    assert_ok(&undo(&mut history, &desk.context()));
     assert_eq!(desk.tree(""), ["a=1"]);
 }
 
@@ -291,10 +315,10 @@ fn a_cancelled_undo_can_be_continued() {
         cancel: &cancel,
         ..desk.context()
     };
-    let errors = history.undo(&context).unwrap();
+    let errors = undo(&mut history, &context);
     assert!(errors.iter().all(Error::is_cancelled) && errors.len() == 1);
     assert!(Path::new(&desk.path("b")).exists());
-    assert_ok(&history.undo(&desk.context()).unwrap());
+    assert_ok(&undo(&mut history, &desk.context()));
     assert_eq!(desk.tree(""), ["a=1"]);
 }
 
@@ -324,4 +348,97 @@ fn everything_moved_or_deleted_is_reported_with_its_new_place() {
     // Чого не сталося, про те й не сказано.
     assert!(!rename(&desk, &[("missing", "x")]).run(&context).is_empty());
     assert_eq!(gone.take(), []);
+}
+
+#[test]
+fn undo_asks_before_it_deletes_what_was_put_into_a_new_file_or_folder() {
+    let desk = Desk::of(&["dir/"]);
+    let directory = desk.path("dir");
+    for name in ["photos", "notes.txt"] {
+        let is_folder = name == "photos";
+        let create = || {
+            let operation = if is_folder {
+                FileOperation::create_directory(&directory, name)
+            } else {
+                FileOperation::create_file(&directory, name)
+            };
+            let mut history = UndoHistory::new();
+            history.add(desk.run(operation.unwrap()));
+            history
+        };
+        // Порожнє зникає без запитань, хоч би його й чіпали.
+        let mut history = create();
+        let path = format!("dir/{name}");
+        if !is_folder {
+            desk.write(&format!("{path}="));
+        }
+        assert_ok(&undo(&mut history, &desk.context()));
+        assert_eq!(desk.tree("dir"), NOTHING);
+
+        let mut history = create();
+        desk.write(&if is_folder {
+            format!("{path}/sub/cat.jpg")
+        } else {
+            format!("{path}=two pages")
+        });
+        desk.sync();
+        undo_only_with_consent(&desk, &mut history, &[&path]);
+        assert_eq!(desk.tree("dir"), NOTHING);
+    }
+}
+
+#[test]
+fn undo_of_a_copy_asks_only_about_what_is_nowhere_else() {
+    let desk = Desk::of(&["src/a.txt=a", "src/b.txt=b", "src/d/c.txt=c", "dst/"]);
+    let sources = ["src/a.txt", "src/b.txt", "src/d"];
+    let copy = || {
+        let mut history = UndoHistory::new();
+        history.add(desk.copy(&sources, "dst", Conflict::Skip));
+        history
+    };
+    assert_ok(&undo(&mut copy(), &desk.context()));
+    assert_eq!(desk.tree("dst"), NOTHING);
+
+    for (changed, lost) in [
+        ("dst/a.txt=edited", "dst/a.txt"),
+        ("dst/d/c.txt=edited", "dst/d"),
+        ("dst/d/new.txt=", "dst/d"),
+        ("dst/d/new/", "dst/d"),
+    ] {
+        let mut history = copy();
+        desk.write(changed);
+        desk.sync();
+        undo_only_with_consent(&desk, &mut history, &[lost]);
+        assert_eq!(desk.tree("dst"), NOTHING);
+    }
+
+    // Файл із тим самим розміром, але вже інший.
+    let mut history = copy();
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    desk.write("dst/a.txt=z");
+    undo_only_with_consent(&desk, &mut history, &["dst/a.txt"]);
+
+    // Оригінали видалено: копії — єдине, що лишилося.
+    let mut history = copy();
+    desk.run(FileOperation::delete(desk.paths(&["src/b.txt", "src/d"])));
+    undo_only_with_consent(&desk, &mut history, &["dst/b.txt", "dst/d"]);
+    assert_eq!(desk.tree(""), ["dst/", "src/a.txt=a"]);
+}
+
+#[test]
+fn a_check_before_undo_can_be_cancelled() {
+    let desk = Desk::of(&["src/d/a.txt", "dst/"]);
+    let mut history = UndoHistory::new();
+    history.add(desk.copy(&["src/d"], "dst", Conflict::Skip));
+    let cancel = Cancel::new();
+    cancel.cancel();
+    let context = Context {
+        cancel: &cancel,
+        ..desk.context()
+    };
+    let errors = undo(&mut history, &context);
+    assert!(errors.len() == 1 && errors[0].is_cancelled(), "{errors:?}");
+    assert_eq!(desk.tree("dst"), ["d/a.txt=x"]);
+    assert_ok(&undo(&mut history, &desk.context()));
+    assert_eq!(desk.tree("dst"), NOTHING);
 }

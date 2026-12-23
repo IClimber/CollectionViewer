@@ -5,6 +5,7 @@
 //! [`undo::UndoHistory`] пам'ятає зроблене.
 
 pub mod archive;
+mod contents;
 pub mod copy;
 pub mod disk;
 pub mod drop;

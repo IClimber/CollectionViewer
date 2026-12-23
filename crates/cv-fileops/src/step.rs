@@ -146,6 +146,22 @@ impl Step {
         }
     }
 
+    /// Елемент, якого до цього кроку не було і який скасування видалить назавжди.
+    pub(crate) fn created(&self) -> Option<&str> {
+        match self {
+            Self::Copy { to: path, .. } | Self::CreateFile(path) | Self::CreateDirectory(path) => {
+                Some(path)
+            }
+            Self::Move { .. }
+            | Self::Link { .. }
+            | Self::Unlink { .. }
+            | Self::Delete { .. }
+            | Self::DeleteEmptied(_)
+            | Self::Trash(_)
+            | Self::Restore(_) => None,
+        }
+    }
+
     /// Чи можна його скасувати.
     pub(crate) fn is_reversible(&self) -> bool {
         !matches!(self, Self::Delete { .. })

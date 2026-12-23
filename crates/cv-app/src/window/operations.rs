@@ -14,6 +14,7 @@ use cv_desktop::programs;
 use cv_fileops::archive;
 use cv_fileops::error::Error;
 use cv_fileops::operation::FileOperation;
+use cv_fileops::undo::Attempt;
 use gtk::prelude::*;
 use gtk::{gio, glib};
 
@@ -28,6 +29,18 @@ const ARCHIVE_NAME: &str = "Archive";
 
 fn paths(entries: &[Entry]) -> Vec<String> {
     entries.iter().map(Entry::path).collect()
+}
+
+/// Як назвати ці елементи в запитанні про них.
+fn subject<'a>(mut names: impl ExactSizeIterator<Item = &'a str>) -> String {
+    match (names.len(), names.next()) {
+        (1, Some(name)) => format!("\"{name}\""),
+        (count, _) => format!("{count} items"),
+    }
+}
+
+fn deletion_question(subject: &str) -> String {
+    format!("Are you sure you want to permanently delete {subject}?")
 }
 
 impl MainWindow {
@@ -262,17 +275,12 @@ impl MainWindow {
     /// Після згоди видаляє виділене: назавжди чи в кошик.
     pub(super) async fn delete_selected(&self, is_permanent: bool) {
         let entries = self.selected();
-        let subject = match entries.as_slice() {
-            [] => return,
-            [entry] => format!("\"{}\"", entry.name()),
-            entries => format!("{} items", entries.len()),
-        };
+        if entries.is_empty() {
+            return;
+        }
+        let subject = subject(entries.iter().map(Entry::name));
         let (title, question, progress) = if is_permanent {
-            (
-                "Delete",
-                format!("Are you sure you want to permanently delete {subject}?"),
-                "Deleting files",
-            )
+            ("Delete", deletion_question(&subject), "Deleting files")
         } else {
             (
                 "Move to trash",
@@ -342,13 +350,28 @@ impl MainWindow {
         .await;
     }
 
+    /// Скасовує останню операцію. Якщо щось від цього зникло б назавжди, спершу питає.
     pub(super) async fn undo(&self) {
-        let errors = self
-            .run("Undoing operation", |job| {
-                job.with_context(|context| job.history().undo(context))
-            })
-            .await;
-        self.finish_undo(errors.flatten()).await;
+        let mut agreed = Vec::new();
+        loop {
+            let attempt = self
+                .run("Undoing operation", move |job| {
+                    job.with_context(|context| job.history().undo(&agreed, context))
+                })
+                .await;
+            match attempt.flatten() {
+                None => return,
+                Some(Attempt::Done(errors)) => return self.finish_undo(Some(errors)).await,
+                Some(Attempt::NeedsConsent(lost)) => {
+                    let subject = subject(lost.iter().map(|path| path::file_name(path)));
+                    let question = deletion_question(&subject);
+                    if !dialogs::confirm(self.upcast_ref(), "Undo", &question).await {
+                        return;
+                    }
+                    agreed = lost;
+                }
+            }
+        }
     }
 
     pub(super) async fn redo(&self) {
