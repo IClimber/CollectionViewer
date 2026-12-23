@@ -24,21 +24,10 @@ pub(crate) fn thumbnail_side(size: IconSize) -> i32 {
 
 /// Малює `paintable` у прямокутнику `place`.
 ///
-/// Зменшена текстура бере трилінійний фільтр: лінійний на великому зменшенні дає драбинку. Решті
-/// він зайвий: рівні зменшення забирали б пам'ять відеокарти для кожної мініатюри.
+/// Як стискати текстуру, вирішує GTK: зменшені копії, без яких на екрані видно драбинку, він робить
+/// лише для стискання більш як удвічі. З власним фільтром (`append_scaled_texture`) він робив би їх
+/// завжди, і на сотні мініатюр вікно завмирало б, а на екрані з масштабом ще й розмивав би.
 pub(crate) fn draw(snapshot: &gtk::Snapshot, paintable: &gdk::Paintable, place: &graphene::Rect) {
-    if let Some(texture) = paintable.downcast_ref::<gdk::Texture>() {
-        #[allow(clippy::cast_precision_loss)]
-        let is_shrunk =
-            texture.width() as f32 > place.width() || texture.height() as f32 > place.height();
-        let filter = if is_shrunk {
-            gsk::ScalingFilter::Trilinear
-        } else {
-            gsk::ScalingFilter::Linear
-        };
-        snapshot.append_scaled_texture(texture, filter, place);
-        return;
-    }
     snapshot.save();
     snapshot.translate(&place.top_left());
     paintable.snapshot(
