@@ -10,15 +10,13 @@ use gtk::prelude::*;
 use super::avatars::{Row, RowCell};
 use crate::files::search::UNNAMED;
 use crate::text::counted;
-use crate::tokens::{BORDER_2, SIZE_AVATAR_SM};
+use crate::tokens::{BORDER_2, SIZE_AVATAR_SM, SIZE_FACE};
 use crate::widgets::entry::{PersonTile, set_hidden_item};
 use crate::widgets::{Glyph, Picture, Size, icon, icon_button, line, set_class, show_text, stack};
 use crate::window::status::shown_path;
 
-/// Сторона обличчя в сітці облич людини.
-const FACE: i32 = 64;
-/// Те саме разом із кільцем.
-pub(super) const FACE_TILE: i32 = FACE + 2 * BORDER_2;
+/// Сторона обличчя в сітці облич людини разом із кільцем.
+pub(super) const FACE_TILE: i32 = SIZE_FACE + 2 * BORDER_2;
 
 /// Чиї це обличчя.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -176,7 +174,7 @@ pub(super) struct FaceCell {
 
 impl Default for FaceCell {
     fn default() -> Self {
-        let avatar = Picture::avatar(FACE);
+        let avatar = Picture::avatar(SIZE_FACE);
         let ring = stack(gtk::Orientation::Vertical, &["ring"]);
         ring.append(&avatar);
         let cover = stack(gtk::Orientation::Vertical, &["cover"]);

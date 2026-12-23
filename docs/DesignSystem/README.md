@@ -17,7 +17,7 @@ Here:
 
 - Content first. Window chrome is grey; colour belongs to thumbnails, faces and the few marks below.
 - One look per job. A text field, a button, a selected item or a menu looks the same in the main window, in dialogs, in Search, in People and in Settings.
-- Few sizes. Spacing, corners, heights and text come from the scales below. A value that is not a token is a mistake, not a variant.
+- Few sizes. Spacing, corners, heights and text come from the scales below. A value that repeats or belongs to the look of a component is a token; a size that belongs to one window only stays in its code (see Size).
 - States are layers. Hover, pressed, selected, focused, hidden, dropped and disabled change the same tokens on every component.
 
 ## Colour
@@ -82,7 +82,8 @@ Six steps: `space-1` 4, `space-2` 8, `space-3` 12, `space-4` 16, `space-6` 24, `
 - Controls: `size-control` (32) for buttons, fields, selects, choice buttons, search chips and navigation buttons; `size-control-lg` (36) for toolbar buttons; `size-control-sm` (24) inside fields and chips and for tag chips.
 - Rows: `size-row` (36) in the list view; `size-row-sm` (28) for sidebar entries and menu items.
 - Bars: `size-bar` (48) navigation bar and toolbar; `size-status` (28) status line; `size-footer` (56) dialog footer.
-- Content: `size-thumb` (200) thumbnail box in a `size-tile` (216) tile; `size-avatar` (96) in a `size-tile-sm` (128) person tile; `size-avatar-sm` (48) for faces; `size-icon` (20) for icons in rows and the sidebar; `size-sidebar` (224).
+- Content: `size-thumb` (200) thumbnail box in a `size-tile` (216) tile; `size-avatar` (96) in a `size-tile-sm` (128) person tile; `size-face` (64) for the faces of the chosen person in People; `size-avatar-sm` (48) for faces under a photo and in suggestions; `size-icon` (20) for icons in rows and the sidebar; `size-sidebar` (224).
+- Not tokens: the size of one window or dialog, the width of one column or field in it, the smallest size of its parts. Each depends on the content of that window alone, so it is a named constant at the top of the file that uses it. When a second place needs the same size for the same reason, it becomes a token.
 
 ## States
 

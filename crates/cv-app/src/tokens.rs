@@ -77,8 +77,11 @@ pub const SIZE_TILE_SM: i32 = 128;
 /// Person avatar.
 pub const SIZE_AVATAR: i32 = 96;
 
-/// Face avatars under a photo; faces in a person's list.
+/// Face avatars under a photo and in suggestions.
 pub const SIZE_AVATAR_SM: i32 = 48;
+
+/// Faces of the chosen person in the People window.
+pub const SIZE_FACE: i32 = 64;
 
 /// Sidebar width.
 pub const SIZE_SIDEBAR: i32 = 224;
