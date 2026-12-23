@@ -426,6 +426,39 @@ fn undo_of_a_copy_asks_only_about_what_is_nowhere_else() {
     desk.write("dst/a.txt=z");
     undo_only_with_consent(&desk, &mut history, &["dst/a.txt"]);
 
+    // З оригіналу зникло чи змінилося не все, а в копії є те, що було.
+    for changed in ["src/d/c.txt", "src/a.txt"] {
+        let mut history = copy();
+        let old = fs::read(desk.path(changed)).unwrap();
+        if changed == "src/a.txt" {
+            desk.write("src/a.txt=edited");
+        } else {
+            fs::remove_file(desk.path(changed)).unwrap();
+        }
+        desk.sync();
+        let lost = changed.replace("src", "dst").replace("/c.txt", "");
+        undo_only_with_consent(&desk, &mut history, &[&lost]);
+        fs::write(desk.path(changed), old).unwrap();
+        desk.sync();
+    }
+
+    // Замість оригіналу — посилання на копію.
+    let mut history = copy();
+    fs::remove_file(desk.path("src/a.txt")).unwrap();
+    symlink(desk.path("dst/a.txt"), desk.path("src/a.txt")).unwrap();
+    desk.sync();
+    undo_only_with_consent(&desk, &mut history, &["dst/a.txt"]);
+    fs::remove_file(desk.path("src/a.txt")).unwrap();
+    desk.write("src/a.txt=a");
+    desk.sync();
+
+    // Доданого до оригіналу скасування не зачіпає.
+    let mut history = copy();
+    desk.write("src/d/new.txt=new");
+    assert_ok(&undo(&mut history, &desk.context()));
+    fs::remove_file(desk.path("src/d/new.txt")).unwrap();
+    desk.sync();
+
     // Оригінали видалено: копії — єдине, що лишилося.
     let mut history = copy();
     desk.run(FileOperation::delete(desk.paths(&["src/b.txt", "src/d"])));

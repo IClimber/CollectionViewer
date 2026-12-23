@@ -3,15 +3,15 @@
 
 use std::collections::HashSet;
 use std::fs;
-use std::io;
 use std::os::unix::fs::symlink;
 use std::path::Path;
 
 use cv_collection::operation::{Change, Operation, Outcome, Running, StepPlan};
+use cv_core::cancel::Cancel;
 use cv_core::fs::{EntryLookup, LocalEntryLookup};
 use cv_core::path;
 
-use crate::contents::Copied;
+use crate::contents::{Copied, is_whole_in};
 use crate::copy::{self, delete_original};
 use crate::disk;
 use crate::error::{Error, Result};
@@ -28,7 +28,7 @@ pub(crate) enum Step {
         from: String,
         to: String,
         is_directory: bool,
-        /// Видалити файл, що лежить на новому місці.
+        /// Замінити файл, що лежить на новому місці.
         replaces: bool,
     },
     /// Переносить або перейменовує елемент.
@@ -148,11 +148,13 @@ impl Step {
         }
     }
 
-    /// Елемент, якого до цього кроку не було і який скасування видалить назавжди.
-    pub(crate) fn created(&self) -> Option<&str> {
-        match self {
-            Self::Copy { to: path, .. } | Self::CreateFile(path) | Self::CreateDirectory(path) => {
-                Some(path)
+    /// Створене цим кроком, чого після скасування не лишилося б ніде: у нову теку чи файл щось
+    /// поклали або в копії є те, чого немає в оригіналі.
+    pub(crate) fn lost_by_undo(&self, cancel: &Cancel) -> Option<&str> {
+        let (path, is_kept) = match self {
+            Self::Copy { from, to, .. } => (to, is_whole_in(to.as_ref(), from.as_ref(), cancel)),
+            Self::CreateFile(path) | Self::CreateDirectory(path) => {
+                (path, disk::is_empty(path.as_ref()))
             }
             Self::Move { .. }
             | Self::Link { .. }
@@ -160,8 +162,9 @@ impl Step {
             | Self::Delete { .. }
             | Self::DeleteEmptied(_)
             | Self::Trash(_)
-            | Self::Restore(_) => None,
-        }
+            | Self::Restore(_) => return None,
+        };
+        (!is_kept && disk::is_taken(path.as_ref())).then_some(path)
     }
 
     /// Файл, що лежить там, куди цей крок поклав би інший.
@@ -169,7 +172,8 @@ impl Step {
         let (Self::Copy { from, to, .. } | Self::Move { from, to, .. }) = self else {
             return None;
         };
-        (is_file(from) && is_file(to) && !disk::is_same(from.as_ref(), to.as_ref())).then_some(to)
+        let is_itself = || disk::is_same(from.as_ref(), to.as_ref()) || leads_to(from, to);
+        (is_file(to) && is_file(from) && !is_itself()).then_some(to)
     }
 
     /// Дозволяє замінити файл на новому місці, якщо він серед цих, а інакше забороняє.
@@ -372,14 +376,11 @@ impl Step {
             Self::Unlink { link, target } => delete_link(link, target)?,
             Self::Delete { path, is_directory } => disk::delete(Path::new(path), *is_directory)?,
             Self::DeleteEmptied(path) => {
-                return match fs::remove_dir(path) {
-                    Ok(()) => Ok(Outcome::Done),
-                    // Щось із неї не перенеслося.
-                    Err(error) if error.kind() == io::ErrorKind::DirectoryNotEmpty => {
-                        Ok(Outcome::Nothing)
-                    }
-                    Err(error) => Err(Error::Io(path.into(), error)),
-                };
+                let is_deleted = disk::remove_if_empty(Path::new(path));
+                // Інакше щось із неї не перенеслося.
+                if !is_deleted.map_err(Error::io(path.as_ref()))? {
+                    return Ok(Outcome::Nothing);
+                }
             }
             Self::Trash(path) => context.trash.put(path)?,
             Self::Restore(path) => {

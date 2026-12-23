@@ -25,7 +25,8 @@ const COMPOUND_EXTENSIONS: &[&str] = &[
 ];
 
 /// Символи, яких не може бути в тезі: пробільні, маркер і дужки блоку, заборонені в назві.
-const INVALID_TAG_CHARS: &[char] = &['#', '{', '}', '\\', '/', ':', '*', '?', '"', '<', '>', '|'];
+pub const INVALID_TAG_CHARS: &[char] =
+    &['#', '{', '}', '\\', '/', ':', '*', '?', '"', '<', '>', '|'];
 
 /// Тег, який не можна записати в назву файла.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -79,11 +80,16 @@ pub fn parse_tags(file_name: &str) -> Vec<String> {
 /// Повертає [`None`], якщо тег порожній або містить недопустимі символи.
 #[must_use]
 pub fn try_normalize_tag(raw: &str) -> Option<String> {
-    let tag = raw.trim().trim_start_matches('#').trim().to_lowercase();
+    let tag = bare(raw).to_lowercase();
     if !is_valid_tag(&tag) {
         return None;
     }
     Some(tag)
+}
+
+/// Набраний тег без пробілів по краях і без `#` на початку.
+pub(super) fn bare(typed: &str) -> &str {
+    typed.trim().trim_start_matches('#').trim()
 }
 
 /// Чи можна записати цей тег у назву файла.

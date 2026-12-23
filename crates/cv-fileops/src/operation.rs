@@ -12,7 +12,6 @@ use cv_core::fs::LocalEntryLookup;
 use cv_core::name::generate::{PlacedNames, available_name, with_suffix};
 use cv_core::path;
 
-use crate::contents::Contents;
 use crate::disk;
 use crate::error::{Error, Result};
 use crate::progress::Meter;
@@ -72,43 +71,7 @@ pub struct FileOperation {
     undo_verb: &'static str,
     /// Ще не зроблене або скасоване.
     pending: Vec<Step>,
-    done: Vec<DoneStep>,
-}
-
-/// Зроблений крок.
-#[derive(Debug)]
-struct DoneStep {
-    step: Step,
-    /// Яким крок лишив те, що створив; `None` — він нічого не створює або це не прочиталося.
-    left: Option<Contents>,
-}
-
-impl DoneStep {
-    fn new(step: &Step, cancel: &Cancel) -> Self {
-        let left = step.created().and_then(|path| {
-            let contents = Contents::of(Path::new(path), cancel);
-            contents.ok().flatten()
-        });
-        Self {
-            step: step.clone(),
-            left,
-        }
-    }
-
-    /// Чого після скасування не лишилося б ніде: у створене відтоді щось поклали чи записали
-    /// або зник оригінал копії.
-    fn lost_by_undo(&self, cancel: &Cancel) -> Result<Option<&str>> {
-        let Some(path) = self.step.created() else {
-            return Ok(None);
-        };
-        let has_original = match &self.step {
-            Step::Copy { from, .. } => Path::new(from).exists(),
-            _ => true,
-        };
-        let is_same = self.left.is_some() && self.left == Contents::of(Path::new(path), cancel)?;
-        let is_lost = disk::is_taken(Path::new(path)) && !(has_original && is_same);
-        Ok(is_lost.then_some(path))
-    }
+    done: Vec<Step>,
 }
 
 impl FileOperation {
@@ -222,7 +185,7 @@ impl FileOperation {
     /// Чи є що скасовувати.
     #[must_use]
     pub fn can_undo(&self) -> bool {
-        self.done.iter().any(|done| done.step.is_reversible())
+        self.done.iter().any(Step::is_reversible)
     }
 
     /// Робить усе, що ще не зроблено чи скасовано. Повертає помилки кроків, які не вдалися;
@@ -230,21 +193,22 @@ impl FileOperation {
     pub fn run(&mut self, context: &Context<'_>) -> Vec<Error> {
         let steps = std::mem::take(&mut self.pending);
         let (performed, errors) = perform(&steps, self.verb, context);
-        self.done.extend(performed.into_iter().flatten());
+        self.done.extend(
+            steps
+                .into_iter()
+                .zip(performed)
+                .filter_map(|(step, is_done)| is_done.then_some(step)),
+        );
         errors
     }
 
     /// Що скасування видалило б назавжди, хоча цього більше немає ніде.
-    ///
-    /// # Errors
-    ///
-    /// Попросили зупинитися.
-    pub(crate) fn lost_by_undo(&self, cancel: &Cancel) -> Result<Vec<String>> {
-        let mut lost = Vec::new();
-        for done in &self.done {
-            lost.extend(done.lost_by_undo(cancel)?.map(ToOwned::to_owned));
-        }
-        Ok(lost)
+    pub(crate) fn lost_by_undo(&self, cancel: &Cancel) -> Vec<String> {
+        let lost = self
+            .done
+            .iter()
+            .filter_map(|step| step.lost_by_undo(cancel));
+        lost.map(ToOwned::to_owned).collect()
     }
 
     /// Файли, на чиє місце стало б те, що повторюється.
@@ -275,20 +239,20 @@ impl FileOperation {
     pub fn undo(&mut self, context: &Context<'_>) -> Vec<Error> {
         // З кінця: останній зроблений крок скасовується першим.
         let (mut steps, mut reversed) = (Vec::new(), Vec::new());
-        for done in std::mem::take(&mut self.done).into_iter().rev() {
-            if let Some(back) = done.step.reversed() {
-                steps.push(done);
+        for step in std::mem::take(&mut self.done).into_iter().rev() {
+            if let Some(back) = step.reversed() {
+                steps.push(step);
                 reversed.push(back);
             }
         }
         let (performed, errors) = perform(&reversed, self.undo_verb, context);
         // Скасоване раніше, до зупинки, робилося пізніше: повторити його треба після цього.
         let later = std::mem::take(&mut self.pending);
-        for (done, undone) in steps.into_iter().zip(performed).rev() {
-            if undone.is_some() {
-                self.pending.push(done.step);
+        for (step, is_undone) in steps.into_iter().zip(performed).rev() {
+            if is_undone {
+                self.pending.push(step);
             } else {
-                self.done.push(done);
+                self.done.push(step);
             }
         }
         self.pending.extend(later);
@@ -346,12 +310,8 @@ pub(crate) fn create(
     )
 }
 
-/// Виконує кроки. `None` — крок нічого не зробив.
-fn perform(
-    steps: &[Step],
-    verb: &'static str,
-    context: &Context<'_>,
-) -> (Vec<Option<DoneStep>>, Vec<Error>) {
+/// Виконує кроки й каже про кожен, чи він щось зробив.
+fn perform(steps: &[Step], verb: &'static str, context: &Context<'_>) -> (Vec<bool>, Vec<Error>) {
     let mut plans = Vec::with_capacity(steps.len());
     let steps: Vec<Prepared<'_>> = steps
         .iter()
@@ -370,7 +330,7 @@ fn perform(
         trashed: None,
     };
 
-    let mut performed: Vec<Option<DoneStep>> = steps.iter().map(|_| None).collect();
+    let mut performed = vec![false; steps.len()];
     let mut errors = Vec::new();
     for (index, step) in steps.iter().enumerate() {
         let outcome = context.cancel.check().map_err(Error::from).and_then(|()| {
@@ -378,18 +338,19 @@ fn perform(
             step.perform(&mut operation, &mut tools)
         });
         match outcome {
-            Ok(Outcome::Done) => {
-                performed[index] = Some(DoneStep::new(step.step, context.cancel));
-                if let Some((from, to)) = step.step.moved() {
+            Ok(outcome) => {
+                performed[index] = outcome == Outcome::Done;
+                if performed[index]
+                    && let Some((from, to)) = step.step.moved()
+                {
                     (context.gone)(from, to);
                 }
             }
-            Ok(Outcome::Nothing) => {}
             // Перерваний крок прибрав за собою.
             Err(error) if error.is_cancelled() => {
                 errors.push(Error::Stopped {
                     verb,
-                    done: performed.iter().flatten().count(),
+                    done: performed.iter().filter(|is_done| **is_done).count(),
                     total: performed.len(),
                 });
                 break;

@@ -61,22 +61,6 @@ impl<T> History<T> {
         self.position == Position::Start
     }
 
-    /// Чи стоїть вказівник за останнім записом.
-    #[must_use]
-    pub fn is_at_end(&self) -> bool {
-        self.position == Position::End
-    }
-
-    /// Запис перед вказівником.
-    #[must_use]
-    pub fn previous(&self) -> Option<&T> {
-        match self.position {
-            Position::Start | Position::At(0) => None,
-            Position::At(index) => self.items.get(index - 1),
-            Position::End => self.items.last(),
-        }
-    }
-
     /// Запис після вказівника.
     #[must_use]
     pub fn next(&self) -> Option<&T> {
@@ -198,15 +182,15 @@ mod tests {
         for _ in 0..5 {
             history.move_forward();
         }
-        assert!(history.is_at_end());
-        assert_eq!(history.previous(), Some(&"c"));
+        assert_eq!(history.position, Position::End);
+        assert_eq!(history.back().next(), Some(&"c"));
     }
 
     #[test]
     fn adding_from_the_end_keeps_everything() {
         let mut history = filled();
         history.move_forward();
-        assert!(history.is_at_end());
+        assert_eq!(history.position, Position::End);
 
         history.add("d");
         assert_eq!(history.back().collect::<Vec<_>>(), [&"c", &"b", &"a"]);
@@ -226,6 +210,6 @@ mod tests {
         let mut history = filled();
         history.move_forward();
         assert_eq!(history.remove_current(), None);
-        assert!(history.is_at_end());
+        assert_eq!(history.position, Position::End);
     }
 }

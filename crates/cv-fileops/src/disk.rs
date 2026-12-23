@@ -105,6 +105,26 @@ pub(crate) fn is_directory(path: &Path) -> bool {
     path.symlink_metadata().is_ok_and(|data| data.is_dir())
 }
 
+/// Видаляє теку, якщо вона порожня. `false` — щось у ній є.
+pub(crate) fn remove_if_empty(directory: &Path) -> io::Result<bool> {
+    match fs::remove_dir(directory) {
+        Ok(()) => Ok(true),
+        Err(error) if error.kind() == io::ErrorKind::DirectoryNotEmpty => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
+/// Чи нічого немає у файлі або теці за цим шляхом.
+pub(crate) fn is_empty(path: &Path) -> bool {
+    path.symlink_metadata().is_ok_and(|data| {
+        if data.is_dir() {
+            fs::read_dir(path).is_ok_and(|mut entries| entries.next().is_none())
+        } else {
+            data.is_file() && data.len() == 0
+        }
+    })
+}
+
 pub(crate) fn remove(path: &Path) -> io::Result<()> {
     if is_directory(path) {
         fs::remove_dir_all(path)

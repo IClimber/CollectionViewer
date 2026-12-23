@@ -101,7 +101,7 @@ pub fn copy(
     if is_taken(to) {
         return Err(Error::AlreadyExists(to.to_owned()));
     }
-    let mut copier = Copier::new(from, progress, cancel);
+    let mut copier = Copier::new(progress, cancel);
     copier.copy(from, to)?;
     Ok(copier.copied)
 }
@@ -116,7 +116,7 @@ pub(crate) fn copy_over(
     ready: impl FnOnce(),
 ) -> Result<Copied> {
     cancel.check()?;
-    let mut copier = Copier::new(from, progress, cancel);
+    let mut copier = Copier::new(progress, cancel);
     // Відкриття каналу чекало б на того, хто в нього пише.
     if !copier.look_at(from)?.is_file() {
         return Err(Error::NotAFile(from.to_owned()));
@@ -150,8 +150,6 @@ pub(crate) fn delete_original(copied: &Copied, from: &Path, to: &Path) -> Result
 }
 
 struct Copier<'a> {
-    /// Що копіюється.
-    root: &'a Path,
     copied: Copied,
     progress: &'a mut dyn CopyProgress,
     cancel: &'a Cancel,
@@ -160,9 +158,8 @@ struct Copier<'a> {
 }
 
 impl<'a> Copier<'a> {
-    fn new(root: &'a Path, progress: &'a mut dyn CopyProgress, cancel: &'a Cancel) -> Self {
+    fn new(progress: &'a mut dyn CopyProgress, cancel: &'a Cancel) -> Self {
         Self {
-            root,
             copied: Copied::default(),
             progress,
             cancel,
@@ -175,8 +172,7 @@ impl<'a> Copier<'a> {
     /// розкривається.
     fn look_at(&mut self, path: &Path) -> Result<Metadata> {
         let data = path.symlink_metadata().map_err(Error::io(path))?;
-        let relative = path.strip_prefix(self.root).unwrap_or(path);
-        self.copied.add(relative, &data);
+        self.copied.add(path, &data);
         if data.is_symlink() {
             path.metadata().map_err(Error::io(path))
         } else {

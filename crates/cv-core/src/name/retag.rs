@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use super::tags::{InvalidTag, parse_tags, try_normalize_tag, write_tags};
+use super::tags::{InvalidTag, bare, parse_tags, try_normalize_tag, write_tags};
 
 /// Теги, які є хоч в одній із назв, у порядку появи.
 #[must_use]
@@ -27,7 +27,7 @@ impl TagChange {
     pub fn between(old: &[String], typed: &[String]) -> Result<Self, Vec<String>> {
         let typed = typed.iter().map(|typed| typed.trim());
         let (mut chosen, mut invalid) = (Vec::new(), Vec::new());
-        for typed in typed.filter(|typed| !typed.trim_start_matches('#').is_empty()) {
+        for typed in typed.filter(|typed| !bare(typed).is_empty()) {
             match try_normalize_tag(typed) {
                 Some(tag) => chosen.push(tag),
                 None => invalid.push(typed.to_owned()),

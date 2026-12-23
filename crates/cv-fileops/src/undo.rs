@@ -42,10 +42,12 @@ impl UndoHistory {
     /// попередніх; а якщо скасування лише зупинили, його можна продовжити.
     pub fn undo(&mut self, agreed: &[String], context: &Context<'_>) -> Option<Attempt> {
         let operation = self.0.current_mut()?;
-        match operation.lost_by_undo(context.cancel) {
-            Ok(lost) if lost != agreed => return Some(Attempt::NeedsConsent(lost)),
-            Ok(_) => {}
-            Err(error) => return Some(Attempt::Done(vec![error])),
+        let lost = operation.lost_by_undo(context.cancel);
+        if let Err(cancelled) = context.cancel.check() {
+            return Some(Attempt::Done(vec![cancelled.into()]));
+        }
+        if lost != agreed {
+            return Some(Attempt::NeedsConsent(lost));
         }
         let errors = operation.undo(context);
         if errors.is_empty() {
