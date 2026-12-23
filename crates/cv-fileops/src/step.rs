@@ -1,6 +1,7 @@
 //! Один крок файлової операції: що він робить із диском, що про це знає колекція і який крок
 //! його скасовує.
 
+use std::collections::HashSet;
 use std::fs;
 use std::io;
 use std::os::unix::fs::symlink;
@@ -159,6 +160,21 @@ impl Step {
             | Self::DeleteEmptied(_)
             | Self::Trash(_)
             | Self::Restore(_) => None,
+        }
+    }
+
+    /// Файл, що лежить там, куди цей крок поклав би інший.
+    pub(crate) fn in_the_way(&self) -> Option<&str> {
+        let (Self::Copy { from, to, .. } | Self::Move { from, to, .. }) = self else {
+            return None;
+        };
+        (is_file(from) && is_file(to) && !disk::is_same(from.as_ref(), to.as_ref())).then_some(to)
+    }
+
+    /// Дозволяє замінити файл на новому місці, якщо він серед цих, а інакше забороняє.
+    pub(crate) fn allow_replacing(&mut self, files: &HashSet<&str>) {
+        if let Self::Copy { to, replaces, .. } | Self::Move { to, replaces, .. } = self {
+            *replaces = files.contains(to.as_str());
         }
     }
 
@@ -379,10 +395,14 @@ impl Step {
     }
 }
 
+fn is_file(path: &str) -> bool {
+    LocalEntryLookup.existence(Path::new(path)).as_file
+}
+
 /// Чи лежить на новому місці файл, який крок має замінити. Під час повтору його вже може не
 /// бути, а якщо немає самого оригіналу чи він веде до цього самого файла, то замінювати нічим.
 fn is_replacing(from: &str, to: &str, replaces: bool) -> Result<bool> {
-    if !replaces || !LocalEntryLookup.existence(Path::new(to)).as_file {
+    if !replaces || !is_file(to) {
         return Ok(false);
     }
     Path::new(from)

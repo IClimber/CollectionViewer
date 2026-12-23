@@ -165,10 +165,15 @@ fn differs_only_by_case(from: &Path, to: &Path) -> bool {
     let (Some(old), Some(new)) = (from.to_str(), to.to_str()) else {
         return false;
     };
-    let (Ok(from), Ok(to)) = (from.symlink_metadata(), to.symlink_metadata()) else {
+    old.to_lowercase() == new.to_lowercase() && is_same(from, to)
+}
+
+/// Чи це той самий елемент під двома шляхами.
+pub(crate) fn is_same(first: &Path, second: &Path) -> bool {
+    let (Ok(first), Ok(second)) = (first.symlink_metadata(), second.symlink_metadata()) else {
         return false;
     };
-    old.to_lowercase() == new.to_lowercase() && (from.dev(), from.ino()) == (to.dev(), to.ino())
+    (first.dev(), first.ino()) == (second.dev(), second.ino())
 }
 
 pub(crate) fn taken_or_io(path: &Path, error: io::Error) -> Error {

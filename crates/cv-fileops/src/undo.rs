@@ -10,7 +10,8 @@ use crate::operation::{Context, FileOperation};
 pub enum Attempt {
     /// Зроблено; тут помилки кроків, які не вдалися.
     Done(Vec<Error>),
-    /// Не зроблено нічого: ці елементи зникли б назавжди, а згоди на це немає.
+    /// Не зроблено нічого: ці елементи зникли б назавжди, а згоди на це немає. Скасування їх
+    /// видалило б, а повтор поклав би на їхнє місце інші.
     NeedsConsent(Vec<String>),
 }
 
@@ -40,9 +41,6 @@ impl UndoHistory {
     /// Операція, яку не вдалося скасувати до кінця, з історії зникає, щоб не загороджувати
     /// попередніх; а якщо скасування лише зупинили, його можна продовжити.
     pub fn undo(&mut self, agreed: &[String], context: &Context<'_>) -> Option<Attempt> {
-        if self.0.is_at_end() {
-            self.0.move_back();
-        }
         let operation = self.0.current_mut()?;
         match operation.lost_by_undo(context.cancel) {
             Ok(lost) if lost != agreed => return Some(Attempt::NeedsConsent(lost)),
@@ -60,14 +58,21 @@ impl UndoHistory {
 
     /// Повторює наступну скасовану операцію. `None` — повторювати нічого.
     ///
+    /// `agreed` — які файли вже погодилися замінити: ті, що назвав [`Attempt::NeedsConsent`].
+    ///
     /// Операція, з якої не повторилося нічого, з історії зникає.
-    pub fn redo(&mut self, context: &Context<'_>) -> Option<Vec<Error>> {
+    pub fn redo(&mut self, agreed: &[String], context: &Context<'_>) -> Option<Attempt> {
+        let replaced = self.0.next()?.replaced_by_redo();
+        if replaced != agreed {
+            return Some(Attempt::NeedsConsent(replaced));
+        }
         self.0.move_forward();
         let operation = self.0.current_mut()?;
+        operation.allow_replacing(agreed);
         let errors = operation.run(context);
         if !operation.can_undo() {
             self.0.remove_current();
         }
-        Some(errors)
+        Some(Attempt::Done(errors))
     }
 }

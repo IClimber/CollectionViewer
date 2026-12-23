@@ -602,6 +602,32 @@ fn undo_asks_before_it_deletes_what_is_already_in_a_new_folder() {
 }
 
 #[gtk::test]
+fn redo_asks_before_it_replaces_a_file_that_came_later() {
+    let shown = Shown::new(&["a.txt", "dst/"]);
+    shown.click(&[], "a.txt");
+    shown.command("copy");
+    shown.open("dst");
+    shown.wait_folder("dst");
+    shown.command("paste");
+    shown.wait_names("a.txt");
+    shown.command("undo");
+    shown.wait_names("");
+    let text = || fs::read_to_string(shown.path("dst/a.txt")).unwrap();
+    fs::write(shown.path("dst/a.txt"), "came later").unwrap();
+
+    shown.command("redo");
+    assert_eq!(
+        shown.dialog_text(),
+        "“a.txt” already exists in “dst”. Do you want to replace it?"
+    );
+    shown.answer("No");
+    assert_eq!(text(), "came later");
+    shown.command("redo");
+    shown.answer("Yes");
+    assert!(wait_until(|| text() == "a.txt"));
+}
+
+#[gtk::test]
 fn a_cancelled_operation_is_told_in_the_status_bar() {
     let shown = Shown::new(&["dir/", "zeros"]);
     // Місця на диску не займає, а архівується довго.

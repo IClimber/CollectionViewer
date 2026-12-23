@@ -12,9 +12,8 @@ use cv_core::name::tags::split_name;
 use cv_core::path;
 use cv_desktop::programs;
 use cv_fileops::archive;
-use cv_fileops::error::Error;
-use cv_fileops::operation::FileOperation;
-use cv_fileops::undo::Attempt;
+use cv_fileops::operation::{Context, FileOperation};
+use cv_fileops::undo::{Attempt, UndoHistory};
 use gtk::prelude::*;
 use gtk::{gio, glib};
 
@@ -41,6 +40,24 @@ fn subject<'a>(mut names: impl ExactSizeIterator<Item = &'a str>) -> String {
 
 fn deletion_question(subject: &str) -> String {
     format!("Are you sure you want to permanently delete {subject}?")
+}
+
+fn undo_question(lost: &[String]) -> String {
+    deletion_question(&subject(lost.iter().map(|path| path::file_name(path))))
+}
+
+fn redo_question(replaced: &[String]) -> String {
+    match replaced {
+        [path] => {
+            let (name, place) = (path::file_name(path), path::parent(path));
+            let place = path::file_name(place);
+            format!("“{name}” already exists in “{place}”. Do you want to replace it?")
+        }
+        paths => {
+            let count = paths.len();
+            format!("{count} files already exist. Do you want to replace them?")
+        }
+    }
 }
 
 impl MainWindow {
@@ -350,42 +367,43 @@ impl MainWindow {
         .await;
     }
 
-    /// Скасовує останню операцію. Якщо щось від цього зникло б назавжди, спершу питає.
     pub(super) async fn undo(&self) {
+        let undo = UndoHistory::undo;
+        self.travel_history("Undo", "Undoing operation", undo, undo_question)
+            .await;
+    }
+
+    pub(super) async fn redo(&self) {
+        let redo = UndoHistory::redo;
+        self.travel_history("Redo", "Redoing operation", redo, redo_question)
+            .await;
+    }
+
+    /// Скасовує або повторює операцію. Якщо щось від цього зникло б назавжди, спершу питає.
+    async fn travel_history(
+        &self,
+        title: &str,
+        progress: &str,
+        travel: fn(&mut UndoHistory, &[String], &Context<'_>) -> Option<Attempt>,
+        question: fn(&[String]) -> String,
+    ) {
         let mut agreed = Vec::new();
-        loop {
+        let errors = loop {
             let attempt = self
-                .run("Undoing operation", move |job| {
-                    job.with_context(|context| job.history().undo(&agreed, context))
+                .run(progress, move |job| {
+                    job.with_context(|context| travel(&mut job.history(), &agreed, context))
                 })
                 .await;
             match attempt.flatten() {
                 None => return,
-                Some(Attempt::Done(errors)) => return self.finish_undo(Some(errors)).await,
+                Some(Attempt::Done(errors)) => break errors,
                 Some(Attempt::NeedsConsent(lost)) => {
-                    let subject = subject(lost.iter().map(|path| path::file_name(path)));
-                    let question = deletion_question(&subject);
-                    if !dialogs::confirm(self.upcast_ref(), "Undo", &question).await {
+                    if !dialogs::confirm(self.upcast_ref(), title, &question(&lost)).await {
                         return;
                     }
                     agreed = lost;
                 }
             }
-        }
-    }
-
-    pub(super) async fn redo(&self) {
-        let errors = self
-            .run("Redoing operation", |job| {
-                job.with_context(|context| job.history().redo(context))
-            })
-            .await;
-        self.finish_undo(errors.flatten()).await;
-    }
-
-    async fn finish_undo(&self, errors: Option<Vec<Error>>) {
-        let Some(errors) = errors else {
-            return;
         };
         self.reload_now().await;
         let with_errors = self.settings().show_undo_redo_error_dialogs;

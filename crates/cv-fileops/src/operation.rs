@@ -1,5 +1,6 @@
 //! Файлова операція, яку можна скасувати й повторити.
 
+use std::collections::HashSet;
 use std::fs::File;
 use std::io::Write;
 use std::path::Path;
@@ -244,6 +245,30 @@ impl FileOperation {
             lost.extend(done.lost_by_undo(cancel)?.map(ToOwned::to_owned));
         }
         Ok(lost)
+    }
+
+    /// Файли, на чиє місце стало б те, що повторюється.
+    pub(crate) fn replaced_by_redo(&self) -> Vec<String> {
+        // Місце може звільнити й сама операція: `b` → `c`, а тоді `a` → `b`.
+        let mut vacated = HashSet::new();
+        let mut replaced = Vec::new();
+        for step in &self.pending {
+            if let Some(path) = step.in_the_way()
+                && !path::ancestors(path).any(|above| vacated.contains(above))
+            {
+                replaced.push(path.to_owned());
+            }
+            vacated.extend(step.moved().map(|(from, _)| from));
+        }
+        replaced
+    }
+
+    /// Дозволяє повторові замінити ці файли, і лише їх.
+    pub(crate) fn allow_replacing(&mut self, files: &[String]) {
+        let files = files.iter().map(String::as_str).collect();
+        for step in &mut self.pending {
+            step.allow_replacing(&files);
+        }
     }
 
     /// Скасовує все зроблене. Що скасувати не вдалося, лишається зробленим.

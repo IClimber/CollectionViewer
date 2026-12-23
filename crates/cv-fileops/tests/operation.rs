@@ -26,6 +26,14 @@ fn undo(history: &mut UndoHistory, context: &Context<'_>) -> Vec<Error> {
     }
 }
 
+/// Повторює скасоване, від чого нічого не мало б пропасти.
+fn redo(history: &mut UndoHistory, context: &Context<'_>) -> Vec<Error> {
+    match history.redo(&[], context).unwrap() {
+        Attempt::Done(errors) => errors,
+        Attempt::NeedsConsent(replaced) => panic!("питає про {replaced:?}"),
+    }
+}
+
 /// Скасування нічого не робить, доки не погодяться втратити саме ці елементи.
 fn undo_only_with_consent(desk: &Desk, history: &mut UndoHistory, lost: &[&str]) {
     let (lost, before) = (desk.paths(lost), desk.tree(""));
@@ -269,7 +277,7 @@ fn history_undoes_and_repeats_in_order() {
     let desk = Desk::of(&["a=1"]);
     let mut history = UndoHistory::new();
     assert!(history.undo(&[], &desk.context()).is_none());
-    assert!(history.redo(&desk.context()).is_none());
+    assert!(history.redo(&[], &desk.context()).is_none());
     history.add(desk.run(rename(&desk, &[("a", "b")])));
     history.add(desk.run(rename(&desk, &[("b", "c")])));
 
@@ -279,16 +287,16 @@ fn history_undoes_and_repeats_in_order() {
     }
     assert!(history.undo(&[], &desk.context()).is_none());
     for expected in ["b=1", "c=1"] {
-        assert_ok(&history.redo(&desk.context()).unwrap());
+        assert_ok(&redo(&mut history, &desk.context()));
         assert_eq!(desk.tree(""), [expected]);
     }
-    assert!(history.redo(&desk.context()).is_none());
+    assert!(history.redo(&[], &desk.context()).is_none());
     assert_ok(&undo(&mut history, &desk.context()));
     assert_eq!(desk.tree(""), ["b=1"]);
 
     // Нова операція забирає можливість повторити скасовану.
     history.add(desk.run(rename(&desk, &[("b", "d")])));
-    assert!(history.redo(&desk.context()).is_none());
+    assert!(history.redo(&[], &desk.context()).is_none());
 }
 
 #[test]
@@ -441,4 +449,51 @@ fn a_check_before_undo_can_be_cancelled() {
     assert_eq!(desk.tree("dst"), ["d/a.txt=x"]);
     assert_ok(&undo(&mut history, &desk.context()));
     assert_eq!(desk.tree("dst"), NOTHING);
+}
+
+#[test]
+fn redo_asks_before_it_replaces_a_file_that_came_later() {
+    let desk = Desk::of(&["src/a.txt=new", "src/b.txt=b", "dst/a.txt=old"]);
+    for moves in [false, true] {
+        for conflict in [Conflict::Replace, Conflict::KeepBoth] {
+            let sources = ["src/a.txt", "src/b.txt"];
+            let mut history = UndoHistory::new();
+            if conflict == Conflict::KeepBoth {
+                fs::remove_file(desk.path("dst/a.txt")).unwrap();
+                desk.sync();
+            }
+            history.add(if moves {
+                desk.move_(&sources, "dst", conflict)
+            } else {
+                desk.copy(&sources, "dst", conflict)
+            });
+            assert_ok(&undo(&mut history, &desk.context()));
+            desk.write("dst/a.txt=came later");
+            desk.sync();
+            let before = desk.tree("");
+
+            let Some(Attempt::NeedsConsent(replaced)) = history.redo(&[], &desk.context()) else {
+                panic!("не питає");
+            };
+            assert_eq!(replaced, desk.paths(&["dst/a.txt"]));
+            assert_eq!(desk.tree(""), before);
+            let attempt = history.redo(&replaced, &desk.context());
+            assert!(matches!(&attempt, Some(Attempt::Done(errors)) if errors.is_empty()));
+            desk.check();
+            assert_eq!(desk.tree("dst"), ["a.txt=new", "b.txt=b"]);
+            assert_ok(&undo(&mut history, &desk.context()));
+            desk.write("dst/a.txt=old");
+            desk.sync();
+        }
+    }
+}
+
+#[test]
+fn redo_does_not_ask_about_a_place_the_operation_frees_itself() {
+    let desk = Desk::of(&["a=1", "b=2"]);
+    let mut history = UndoHistory::new();
+    history.add(desk.run(rename(&desk, &[("b", "c"), ("a", "b")])));
+    assert_ok(&undo(&mut history, &desk.context()));
+    assert_ok(&redo(&mut history, &desk.context()));
+    assert_eq!(desk.tree(""), ["b=1", "c=2"]);
 }
