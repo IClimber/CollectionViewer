@@ -20,6 +20,9 @@ use super::{FAILED_UNEXPECTEDLY, MainWindow};
 use crate::dialogs::{self, Meanwhile};
 use crate::files::Entry;
 
+/// Чому робота не почалася.
+const CLOSING: &str = "Wait until the collection is closed.";
+
 /// Те, що має робота у своєму потоці.
 #[derive(Debug, Clone)]
 pub(super) struct Job {
@@ -39,6 +42,19 @@ pub(super) enum Kind {
     Scan,
     /// На неї чекають, і другої такої не буває.
     Exclusive,
+    /// Закриття колекції. На нього теж чекають, і жодна інша робота тим часом не починається:
+    /// вона змінила б файли, коли бази, що про них знає, вже немає.
+    Closing,
+}
+
+impl Kind {
+    /// Що можна робити у вікні, доки вона триває.
+    fn meanwhile(self) -> Meanwhile {
+        match self {
+            Self::Ordinary | Self::Scan => Meanwhile::Work,
+            Self::Exclusive | Self::Closing => Meanwhile::Wait,
+        }
+    }
 }
 
 /// Робота, яка зараз іде.
@@ -195,7 +211,8 @@ impl MainWindow {
         self.run_as(Kind::Ordinary, title, work).await
     }
 
-    /// Те саме для роботи не зовсім звичайної. `None` — ще й тоді, коли така вже йде.
+    /// Те саме для роботи не зовсім звичайної. `None` — ще й тоді, коли така вже йде або
+    /// закривається колекція.
     pub(super) async fn run_as<T: Send + 'static>(
         &self,
         kind: Kind,
@@ -213,7 +230,10 @@ impl MainWindow {
         title: &str,
         work: impl FnOnce(&Job) -> T + Send + 'static,
     ) -> Option<T> {
-        if kind != Kind::Ordinary && self.is_running(kind) {
+        if !self.can_run(kind) {
+            if self.is_running(Kind::Closing) {
+                self.layout().status.set_notice(CLOSING);
+            }
             return None;
         }
         self.layout().status.set_notice("");
@@ -227,15 +247,10 @@ impl MainWindow {
             finished,
         });
         self.update_commands();
-        let meanwhile = if kind == Kind::Exclusive {
-            Meanwhile::Wait
-        } else {
-            Meanwhile::Work
-        };
         let result = dialogs::with_progress(
             owner,
             title,
-            meanwhile,
+            kind.meanwhile(),
             &progress,
             &cancel,
             gio::spawn_blocking(move || {
@@ -248,6 +263,9 @@ impl MainWindow {
             .working
             .borrow_mut()
             .retain(|other| !Arc::ptr_eq(&other.cancel, &cancel));
+        if kind == Kind::Closing {
+            self.layout().status.set_notice("");
+        }
         self.update_commands();
         self.follow_moves(&lock(&moves));
         self.follow_photos(&lock(&moves));
@@ -258,6 +276,12 @@ impl MainWindow {
             dialogs::error(owner, FAILED_UNEXPECTEDLY).await;
         }
         result.ok()
+    }
+
+    /// Чи можна зараз почати таку роботу.
+    pub(super) fn can_run(&self, kind: Kind) -> bool {
+        let is_doubled = kind != Kind::Ordinary && self.is_running(kind);
+        !is_doubled && !self.is_running(Kind::Closing)
     }
 
     /// Чи йде зараз така робота.

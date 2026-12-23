@@ -1,10 +1,15 @@
 //! Відкрита колекція в головному вікні: індекс, теги, мініатюри, дублікати, пошук.
 
 use std::fs;
+use std::sync::{Arc, mpsc};
+use std::thread;
 use std::time::Duration;
 
 use cv_app::dialogs::SHOW_DELAY;
 use cv_app::widgets::{Choice, SearchChip, SliderField, TagField};
+use cv_collection::error::Error;
+use cv_collection::operation::{Change, Operation, Outcome, StepPlan, WAITING_MESSAGE};
+use cv_core::cancel::Cancel;
 use cv_core::settings::Settings;
 use gtk::gdk;
 use gtk::glib;
@@ -194,6 +199,66 @@ fn closing_a_collection_leaves_its_search_results() {
     shown.command("undo");
     pause(Duration::from_millis(200));
     assert!(shown.exists("photos/New File"));
+}
+
+#[gtk::test]
+fn nothing_changes_files_while_a_collection_closes() {
+    let shown = Shown::new(&["photos/a.txt"]);
+    shown.open_collection("photos");
+    shown.command("new-file");
+    shown.dialog();
+    shown.screen.press(key::ENTER);
+    shown.wait_names("a.txt New File");
+
+    // Крок, на який закриття чекає.
+    let host = Arc::clone(shown.window.host());
+    let plan = StepPlan {
+        change: Change::Created(shown.path("photos/slow.txt")),
+        partly: false,
+    };
+    let (started, has_started) = mpsc::channel();
+    let (finish, may_finish) = mpsc::channel::<()>();
+    let slow = thread::spawn(move || {
+        Operation::run(&host, plan, &mut |_| (), &Cancel::new(), || {
+            started.send(()).unwrap();
+            may_finish.recv().unwrap();
+            Ok::<_, Error>(Outcome::Done)
+        })
+        .unwrap();
+    });
+    has_started.recv().unwrap();
+
+    let close_and_undo = || {
+        shown.command("close-collection");
+        shown.command("undo");
+        assert!(!shown.is_enabled("close-collection"));
+        assert!(
+            shown
+                .status()
+                .contains("Wait until the collection is closed.")
+        );
+        assert!(!shown.is_enabled("generate"));
+        assert!(shown.dialog().is_modal());
+        assert_eq!(shown.dialog_text(), WAITING_MESSAGE);
+    };
+    // Скасоване закриття лишає все, як було, і знайдене теж.
+    shown.search("a.txt");
+    close_and_undo();
+    shown.answer("Cancel");
+    assert!(wait_until(|| shown.is_enabled("close-collection")));
+    assert!(shown.window.collection().is_some());
+    assert!(!shown.status().contains("Wait"));
+    assert!(shown.is_enabled("close-search"));
+
+    close_and_undo();
+    finish.send(()).unwrap();
+    slow.join().unwrap();
+    assert!(wait_until(|| shown.window.collection().is_none()));
+    assert!(wait_until(|| shown.find_dialog().is_none()));
+    shown.command("undo");
+    pause(Duration::from_millis(200));
+    assert!(shown.exists("photos/New File"));
+    assert!(!shown.status().contains("Wait"));
 }
 
 #[gtk::test]

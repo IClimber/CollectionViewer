@@ -160,6 +160,21 @@ fn closing_writes_what_was_computed_before_waiting() {
 }
 
 #[test]
+fn a_cancelled_closing_leaves_the_collection_open() {
+    let app = App::of(&["a/0.jpg", "x.jpg"]);
+    let has_waited = waits_for_deletion(&app, &["a/0.jpg"], || {
+        let cancel = Cancel::new();
+        cancel.cancel();
+        let closed = app.host.close_or_cancel(&cancel);
+        assert!(matches!(closed, Err(Error::Cancelled)));
+        assert!(app.host.collection().is_some());
+    });
+    assert!(!has_waited);
+    app.create("b.jpg");
+    app.assert_matches_disk();
+}
+
+#[test]
 fn a_step_outside_the_collection_does_not_wait() {
     let app = App::of(&FILES);
     let outside = tempfile::tempdir().unwrap();

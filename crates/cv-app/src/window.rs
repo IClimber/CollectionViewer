@@ -350,8 +350,9 @@ impl MainWindow {
         let _ = closed.recv_timeout(deadline.saturating_duration_since(Instant::now()));
     }
 
-    /// Відкрита колекція та її сусідні служби.
-    fn host(&self) -> &Arc<Host> {
+    /// Відкрита колекція й черга до неї.
+    #[must_use]
+    pub fn host(&self) -> &Arc<Host> {
         &self.imp().host
     }
 }

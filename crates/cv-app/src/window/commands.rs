@@ -49,8 +49,8 @@ enum Need {
     Media,
     /// На екрані фото однієї людини.
     PersonResults,
-    /// Такої роботи зараз немає.
-    Not(Kind),
+    /// Таку роботу зараз можна почати.
+    CanRun(Kind),
 }
 
 struct Command {
@@ -129,7 +129,7 @@ const COMMANDS: &[Command] = &[
         tip: "Open collection",
         keys: &["<Control>o"],
         scope: Scope::Window,
-        needs: &[Need::NoCollection, Need::Not(Kind::Exclusive)],
+        needs: &[Need::NoCollection, Need::CanRun(Kind::Exclusive)],
         run: |window| window.spawn(async |window| window.choose_collection().await),
     },
     Command {
@@ -137,7 +137,7 @@ const COMMANDS: &[Command] = &[
         tip: "Close collection",
         keys: &["<Alt>q"],
         scope: Scope::Window,
-        needs: &[Need::Collection],
+        needs: &[Need::Collection, Need::CanRun(Kind::Closing)],
         run: |window| window.spawn(async |window| window.close_collection().await),
     },
     Command {
@@ -145,7 +145,11 @@ const COMMANDS: &[Command] = &[
         tip: "Synchronize with the disk",
         keys: &["<Control>r"],
         scope: Scope::Window,
-        needs: &[Need::Collection, Need::Folder, Need::Not(Kind::Exclusive)],
+        needs: &[
+            Need::Collection,
+            Need::Folder,
+            Need::CanRun(Kind::Exclusive),
+        ],
         run: |window| window.spawn(async |window| window.sync().await),
     },
     Command {
@@ -153,7 +157,7 @@ const COMMANDS: &[Command] = &[
         tip: "Generate thumbnails and hashes (current folder and subfolders)",
         keys: &[],
         scope: Scope::Window,
-        needs: &[Need::Collection, Need::Folder, Need::Not(Kind::Scan)],
+        needs: &[Need::Collection, Need::Folder, Need::CanRun(Kind::Scan)],
         run: |window| window.spawn(async |window| window.scan(FindFaces::Nowhere).await),
     },
     Command {
@@ -161,7 +165,7 @@ const COMMANDS: &[Command] = &[
         tip: "",
         keys: &[],
         scope: Scope::Window,
-        needs: &[Need::Collection, Need::Folder, Need::Not(Kind::Scan)],
+        needs: &[Need::Collection, Need::Folder, Need::CanRun(Kind::Scan)],
         run: |window| window.spawn(async |window| window.scan(FindFaces::WhereMissing).await),
     },
     Command {
@@ -169,7 +173,7 @@ const COMMANDS: &[Command] = &[
         tip: "",
         keys: &[],
         scope: Scope::Window,
-        needs: &[Need::Collection, Need::Folder, Need::Not(Kind::Scan)],
+        needs: &[Need::Collection, Need::Folder, Need::CanRun(Kind::Scan)],
         run: |window| window.spawn(async |window| window.scan(FindFaces::Everywhere).await),
     },
     Command {
@@ -231,7 +235,7 @@ const COMMANDS: &[Command] = &[
         needs: &[
             Need::Collection,
             Need::Selection,
-            Need::Not(Kind::Exclusive),
+            Need::CanRun(Kind::Exclusive),
         ],
         run: |window| window.spawn(async |window| window.assign_person().await),
     },
@@ -651,7 +655,7 @@ impl MainWindow {
             Need::PersonResults => self
                 .results_on_screen()
                 .is_some_and(|results| results.person().is_some()),
-            Need::Not(kind) => !self.is_running(kind),
+            Need::CanRun(kind) => self.can_run(kind),
         }
     }
 

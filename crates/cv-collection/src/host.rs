@@ -161,11 +161,21 @@ impl Host {
     ///
     /// Помилка `SQLite`; колекцію однаково закрито.
     pub fn close(&self) -> Result<()> {
+        self.close_or_cancel(&Cancel::new())
+    }
+
+    /// Те саме, але чекати на крок можна перестати.
+    ///
+    /// # Errors
+    ///
+    /// Попросили зупинитися: колекція лишається відкритою. Або помилка `SQLite`; тоді її
+    /// однаково закрито.
+    pub fn close_or_cancel(&self, cancel: &Cancel) -> Result<()> {
         // Одразу: крок, на який далі чекаємо, може не скінчитися до виходу з програми.
         if let Some(open) = self.collection() {
             open.flush_scan_results();
         }
-        let _exclusive = self.enter_exclusive(&Cancel::new())?;
+        let _exclusive = self.enter_exclusive(cancel)?;
         let open = lock(&self.state).open.take();
         open.map_or(Ok(()), |open| open.close())
     }

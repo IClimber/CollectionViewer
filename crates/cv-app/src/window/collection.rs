@@ -5,6 +5,7 @@ use std::sync::Arc;
 use cv_collection::collection::Collection;
 use cv_collection::error::Error;
 use cv_collection::media::{self, FindFaces};
+use cv_collection::operation::WAITING_MESSAGE;
 use cv_collection::people::Regroup;
 use cv_core::name::retag::tags_of;
 use cv_core::name::tags::InvalidTag;
@@ -102,25 +103,29 @@ impl MainWindow {
         self.open_directory(collection.place().root()).await
     }
 
-    /// Закриває колекцію; показана тека лишається.
+    /// Закриває колекцію; показана тека лишається. Закриття чекає на крок операції, що вже йде, і
+    /// доти його можна скасувати: колекція лишиться відкритою.
     pub async fn close_collection(&self) {
         if self.collection().is_none() {
             return;
         }
-        self.forget_search();
-        self.close_collection_windows();
+        let closed = self
+            .run_as(Kind::Closing, "Closing collection", |job| {
+                job.progress.report(None, WAITING_MESSAGE);
+                job.host.close_or_cancel(&job.cancel)
+            })
+            .await;
+        if self.collection().is_some() {
+            return;
+        }
         self.cancel_running(Kind::Scan);
-        let host = Arc::clone(self.host());
-        let closed = gio::spawn_blocking(move || host.close()).await;
-        // Закриття могло чекати на копіювання, а користувач тим часом — відкрити ще одне.
+        self.forget_search();
         self.close_collection_windows();
         // Скасування операції вже не оновило б індексу.
         self.forget_operations();
         self.apply_settings();
         self.reload_fully();
-        if let Ok(Err(error)) = closed {
-            self.show_error(&error.to_string()).await;
-        }
+        self.accept(closed).await;
     }
 
     /// Звіряє показану теку з диском на всю глибину.
