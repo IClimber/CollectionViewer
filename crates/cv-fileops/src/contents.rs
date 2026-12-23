@@ -1,5 +1,6 @@
 //! Відбиток вмісту: за ним видно, чи змінилося щось у файлі або теці.
 
+use std::collections::HashSet;
 use std::fs::{self, Metadata};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io;
@@ -39,6 +40,51 @@ impl Contents {
             }
         }
         Ok(())
+    }
+}
+
+/// Елементи, які вже скопійовано, — такими, якими їх застало копіювання.
+#[derive(Debug, Default)]
+pub struct Copied(HashSet<u64>);
+
+impl Copied {
+    /// Запам'ятовує елемент; `relative` — де він у тому, що копіюється.
+    pub(crate) fn add(&mut self, relative: &Path, data: &Metadata) {
+        self.0.insert(mark(relative, data));
+    }
+
+    /// Видаляє оригінал копії, крім того, що відтоді в ньому з'явилося чи змінилося. Каже, чи
+    /// видалилося все.
+    pub(crate) fn delete_original(&self, path: &Path) -> io::Result<bool> {
+        self.delete(path, Path::new(""))
+    }
+
+    fn delete(&self, path: &Path, relative: &Path) -> io::Result<bool> {
+        let data = match path.symlink_metadata() {
+            Ok(data) => data,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(true),
+            Err(error) => return Err(error),
+        };
+        if !self.0.contains(&mark(relative, &data)) {
+            return Ok(false);
+        }
+        if !data.is_dir() {
+            return fs::remove_file(path).map(|()| true);
+        }
+        let mut is_empty = true;
+        for entry in fs::read_dir(path)? {
+            let entry = entry?;
+            is_empty &= self.delete(&entry.path(), &relative.join(entry.file_name()))?;
+        }
+        if !is_empty {
+            return Ok(false);
+        }
+        match fs::remove_dir(path) {
+            Ok(()) => Ok(true),
+            // Щось з'явилося щойно.
+            Err(error) if error.kind() == io::ErrorKind::DirectoryNotEmpty => Ok(false),
+            Err(error) => Err(error),
+        }
     }
 }
 

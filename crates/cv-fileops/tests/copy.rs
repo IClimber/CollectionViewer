@@ -153,7 +153,7 @@ fn what_already_exists_is_neither_overwritten_nor_deleted() {
     ] {
         let (from, to) = (folder.path(from), folder.path(to));
         for result in [
-            copy(&from, &to, &mut (), &Cancel::new()),
+            copy(&from, &to, &mut (), &Cancel::new()).map(drop),
             disk::rename(&from, &to),
             disk::create_file(&to),
             disk::create_directory(&to),

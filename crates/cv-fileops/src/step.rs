@@ -11,6 +11,7 @@ use cv_collection::operation::{Change, Operation, Outcome, Running, StepPlan};
 use cv_core::fs::{EntryLookup, LocalEntryLookup};
 use cv_core::path;
 
+use crate::contents::Copied;
 use crate::copy::{self, delete_original};
 use crate::disk;
 use crate::error::{Error, Result};
@@ -271,7 +272,7 @@ impl<'a> Tools<'a> {
         to: &str,
         replaces: bool,
         running: &mut Running<'_, '_>,
-    ) -> Result<()> {
+    ) -> Result<Copied> {
         let is_replacing = is_replacing(from, to, replaces)?;
         let (from, to) = (Path::new(from), Path::new(to));
         let (meter, cancel) = (&mut self.meter, self.context.cancel);
@@ -321,15 +322,16 @@ impl Prepared<'_> {
             .context
             .host
             .check(&Change::Deleted(from.to_owned()))?;
+        let mut copied = Copied::default();
         tools.step(operation, self.first, |running, tools| {
-            tools.copy(from, to, replaces, running)?;
+            copied = tools.copy(from, to, replaces, running)?;
             Ok(Outcome::Done)
         })?;
 
         let mut is_entered = false;
         let deleted = tools.step(operation, self.first + 1, |_, _| {
             is_entered = true;
-            delete_original(original, copy).map(|()| Outcome::Done)
+            delete_original(&copied, original, copy).map(|()| Outcome::Done)
         });
         if !is_entered {
             // Оригінал ще на місці, тож і копії лишатися не має, як після перерваного
@@ -351,7 +353,9 @@ impl Step {
         match self {
             Self::Copy {
                 from, to, replaces, ..
-            } => tools.copy(from, to, *replaces, running)?,
+            } => {
+                tools.copy(from, to, *replaces, running)?;
+            }
             Self::Move { from, to, replaces } if way == Way::AtOnce => {
                 let is_replacing = is_replacing(from, to, *replaces)?;
                 let (from, to) = (Path::new(from), Path::new(to));
@@ -363,8 +367,8 @@ impl Step {
                 }
             }
             Self::Move { from, to, replaces } => {
-                tools.copy(from, to, *replaces, running)?;
-                delete_original(Path::new(from), Path::new(to))?;
+                let copied = tools.copy(from, to, *replaces, running)?;
+                delete_original(&copied, Path::new(from), Path::new(to))?;
             }
             Self::CreateFile(path) => disk::create_file(Path::new(path))?,
             Self::CreateDirectory(path) => disk::create_directory(Path::new(path))?,

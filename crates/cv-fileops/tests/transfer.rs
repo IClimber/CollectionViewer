@@ -5,8 +5,10 @@
 
 mod common;
 
+use std::cell::Cell;
 use std::fs::{self, Permissions};
 use std::os::unix::fs::{PermissionsExt, symlink};
+use std::path::Path;
 
 use common::{Desk, assert_ok, tree};
 use cv_core::cancel::Cancel;
@@ -588,6 +590,98 @@ fn a_move_to_another_volume_and_back_copies_everything() {
     desk.undo(&mut into);
     desk.undo(&mut out);
     assert_eq!(desk.tree("src"), before);
+}
+
+#[test]
+fn a_move_to_another_volume_leaves_what_came_or_changed_meanwhile() {
+    let files = ["d/a.txt=a", "d/empty.txt=", "d/sub/b.txt=b"];
+    for out in [true, false] {
+        let desk = Desk::of(&["src/", "in/", "real/r.txt=r"]);
+        let (from, to) = if out {
+            (desk.path("src"), desk.other(""))
+        } else {
+            (desk.other(""), desk.path("in"))
+        };
+        for file in files {
+            let (path, text) = file.split_once('=').unwrap();
+            let path = Path::new(&from).join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        }
+        symlink(desk.path("real"), format!("{from}/d/link")).unwrap();
+        desk.sync();
+        let transfer = Transfer {
+            sources: vec![format!("{from}/d")],
+            directory: to.clone(),
+            moves: true,
+        };
+        let mut moved = transfer.plan(Conflict::Skip, &desk.cancel).unwrap();
+        let is_changed = Cell::new(false);
+        let context = Context {
+            report: &|_, _| {
+                // Скопійовано все, а оригінал ще цілий.
+                let is_copied = ["a.txt", "empty.txt", "sub/b.txt", "link/r.txt"]
+                    .iter()
+                    .all(|file| Path::new(&format!("{to}/d/{file}")).exists());
+                if is_copied && !is_changed.replace(true) {
+                    fs::write(format!("{from}/d/a.txt"), "edited").unwrap();
+                    fs::write(format!("{from}/d/sub/new.txt"), "new").unwrap();
+                    fs::create_dir(format!("{from}/d/new")).unwrap();
+                }
+            },
+            ..desk.context()
+        };
+        let errors = moved.run(&context);
+        assert!(is_changed.get());
+        assert!(
+            matches!(&errors[..], [Error::OriginalLeft { error: None, .. }]),
+            "{errors:?}"
+        );
+        desk.sync();
+        desk.check();
+        assert_eq!(
+            tree(&from),
+            ["d/a.txt=edited", "d/new/", "d/sub/new.txt=new"]
+        );
+        // Що саме прочиталося зі зміненого файла, залежить від миті.
+        let mut copied = tree(&to);
+        assert!(copied.remove(0).starts_with("d/a.txt="));
+        assert_eq!(copied, ["d/empty.txt=", "d/link/r.txt=r", "d/sub/b.txt=b"]);
+        assert_eq!(desk.tree("real"), ["r.txt=r"]);
+    }
+}
+
+#[test]
+fn a_file_changed_while_it_moves_to_another_volume_stays() {
+    let desk = Desk::of(&["src/a.txt=a", "src/b.txt=b"]);
+    let transfer = Transfer {
+        directory: desk.other(""),
+        ..desk.transfer(true, &["src/a.txt", "src/b.txt"], "")
+    };
+    let mut moved = transfer.plan(Conflict::Skip, &desk.cancel).unwrap();
+    let copy = desk.other("a.txt");
+    let context = Context {
+        report: &|_, _| {
+            if fs::read_to_string(&copy).is_ok_and(|text| text == "a") {
+                fs::write(desk.path("src/a.txt"), "edited").unwrap();
+            }
+        },
+        ..desk.context()
+    };
+    let errors = moved.run(&context);
+    let text = format!(
+        "\"{}\" was copied to \"{copy}\", but what has changed in it meanwhile is still in the \
+         old place.",
+        desk.path("src/a.txt")
+    );
+    assert_eq!(errors.len(), 1);
+    assert_eq!(errors[0].to_string(), text);
+    desk.check();
+    assert_eq!(desk.tree("src"), ["a.txt=edited"]);
+    assert!(tree(&desk.other("")).contains(&"b.txt=b".to_owned()));
+    // Решта перенеслася і повертається.
+    desk.undo(&mut moved);
+    assert_eq!(desk.tree("src"), ["a.txt=edited", "b.txt=b"]);
 }
 
 #[test]

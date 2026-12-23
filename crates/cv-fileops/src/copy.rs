@@ -14,6 +14,7 @@ use cv_core::cancel::Cancel;
 use rustix::fs::{AtFlags, CWD, FallocateFlags, Mode, OFlags, fallocate, linkat, open};
 use rustix::io::Errno;
 
+use crate::contents::Copied;
 use crate::disk::{is_taken, remove, taken_or_io};
 use crate::error::{Error, Result};
 
@@ -87,7 +88,7 @@ fn count_data(path: &Path, cancel: &Cancel, open: &mut OpenFolders) -> u64 {
     size
 }
 
-/// Копіює файл або теку з усім вмістом на вільне місце `to`.
+/// Копіює файл або теку з усім вмістом на вільне місце `to`. Повертає, що саме скопійовано.
 ///
 /// # Errors
 ///
@@ -97,11 +98,13 @@ pub fn copy(
     to: &Path,
     progress: &mut dyn CopyProgress,
     cancel: &Cancel,
-) -> Result<()> {
+) -> Result<Copied> {
     if is_taken(to) {
         return Err(Error::AlreadyExists(to.to_owned()));
     }
-    Copier::new(progress, cancel).copy(from, to)
+    let mut copier = Copier::new(from, progress, cancel);
+    copier.copy(from, to)?;
+    Ok(copier.copied)
 }
 
 /// Копіює файл на місце іншого. Поки копіюються дані, старий лишається на місці; `make_room`
@@ -115,13 +118,13 @@ pub(crate) fn copy_over(
     progress: &mut dyn CopyProgress,
     cancel: &Cancel,
     make_room: impl FnOnce() -> Result<()>,
-) -> Result<()> {
+) -> Result<Copied> {
     cancel.check()?;
+    let mut copier = Copier::new(from, progress, cancel);
     // Відкриття каналу чекало б на того, хто в нього пише.
-    if !from.metadata().map_err(Error::io(from))?.is_file() {
+    if !copier.look_at(from)?.is_file() {
         return Err(Error::NotAFile(from.to_owned()));
     }
-    let mut copier = Copier::new(progress, cancel);
     let source = File::open(from).map_err(Error::io(from))?;
     let directory = to.parent().unwrap_or(to);
     let flags = OFlags::TMPFILE | OFlags::WRONLY | OFlags::CLOEXEC;
@@ -133,20 +136,26 @@ pub(crate) fn copy_over(
             // Єдиний спосіб дати назву такому файлові без особливих прав.
             let unnamed = format!("/proc/self/fd/{}", target.as_raw_fd());
             linkat(CWD, unnamed, CWD, to, AtFlags::SYMLINK_FOLLOW)
-                .map_err(|error| taken_or_io(to, error.into()))
+                .map_err(|error| taken_or_io(to, error.into()))?;
         }
         Err(Errno::OPNOTSUPP | Errno::ISDIR | Errno::INVAL | Errno::NOENT) => {
             make_room()?;
-            copier.copy_opened(&source, from, to)
+            copier.copy_opened(&source, from, to)?;
         }
-        Err(error) => Err(Error::Io(to.to_owned(), error.into())),
+        Err(error) => return Err(Error::Io(to.to_owned(), error.into())),
     }
+    Ok(copier.copied)
 }
 
-/// Друга половина перенесення на інший том: видаляє вже скопійований оригінал.
-/// Якщо не вдалося ([`Error::OriginalLeft`]), тека могла видалитися частково.
-pub(crate) fn delete_original(from: &Path, to: &Path) -> Result<()> {
-    remove(from).map_err(|error| Error::OriginalLeft {
+/// Друга половина перенесення на інший том: видаляє з оригіналу те, що скопійовано. Якщо
+/// лишилося щось іще, це помилка; тека тоді могла видалитися частково.
+pub(crate) fn delete_original(copied: &Copied, from: &Path, to: &Path) -> Result<()> {
+    let error = match copied.delete_original(from) {
+        Ok(true) => return Ok(()),
+        Ok(false) => None,
+        Err(error) => Some(error),
+    };
+    Err(Error::OriginalLeft {
         from: from.to_owned(),
         to: to.to_owned(),
         error,
@@ -154,6 +163,9 @@ pub(crate) fn delete_original(from: &Path, to: &Path) -> Result<()> {
 }
 
 struct Copier<'a> {
+    /// Що копіюється.
+    root: &'a Path,
+    copied: Copied,
     progress: &'a mut dyn CopyProgress,
     cancel: &'a Cancel,
     buffer: Vec<u8>,
@@ -161,8 +173,10 @@ struct Copier<'a> {
 }
 
 impl<'a> Copier<'a> {
-    fn new(progress: &'a mut dyn CopyProgress, cancel: &'a Cancel) -> Self {
+    fn new(root: &'a Path, progress: &'a mut dyn CopyProgress, cancel: &'a Cancel) -> Self {
         Self {
+            root,
+            copied: Copied::default(),
             progress,
             cancel,
             buffer: Vec::new(),
@@ -170,9 +184,22 @@ impl<'a> Copier<'a> {
         }
     }
 
+    /// Запам'ятовує елемент таким, яким він є до читання, і каже, що копіювати: посилання
+    /// розкривається.
+    fn look_at(&mut self, path: &Path) -> Result<Metadata> {
+        let data = path.symlink_metadata().map_err(Error::io(path))?;
+        let relative = path.strip_prefix(self.root).unwrap_or(path);
+        self.copied.add(relative, &data);
+        if data.is_symlink() {
+            path.metadata().map_err(Error::io(path))
+        } else {
+            Ok(data)
+        }
+    }
+
     fn copy(&mut self, from: &Path, to: &Path) -> Result<()> {
         self.cancel.check()?;
-        let data = from.metadata().map_err(Error::io(from))?;
+        let data = self.look_at(from)?;
         if data.is_dir() {
             self.open.enter(from, &data)?;
             fs::create_dir(to).map_err(|error| taken_or_io(to, error))?;

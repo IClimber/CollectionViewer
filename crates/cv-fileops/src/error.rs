@@ -47,14 +47,15 @@ pub enum Error {
     NotAFile(PathBuf),
     /// Помилка диска з цим шляхом.
     Io(PathBuf, io::Error),
-    /// Перенесення на інший том скопіювало елемент, але не видалило оригінал.
+    /// Перенесення на інший том скопіювало елемент, але оригінал зник не весь.
     OriginalLeft {
         /// Оригінал.
         from: PathBuf,
         /// Копія.
         to: PathBuf,
-        /// Чому він не видалився.
-        error: io::Error,
+        /// Чому він не видалився; `None` — у ньому тим часом щось з'явилося чи змінилося, і
+        /// видаляти цього не можна.
+        error: Option<io::Error>,
     },
     /// Відкрита колекція не дала цього зробити.
     Collection(cv_collection::error::Error),
@@ -134,12 +135,15 @@ impl std::fmt::Display for Error {
                 path.display()
             ),
             Self::Io(path, error) => write!(formatter, "\"{}\": {error}", path.display()),
-            Self::OriginalLeft { from, to, error } => write!(
-                formatter,
-                "\"{}\" was copied to \"{}\", but the original could not be deleted: {error}",
-                from.display(),
-                to.display()
-            ),
+            Self::OriginalLeft { from, to, error } => {
+                let (from, to) = (from.display(), to.display());
+                write!(formatter, "\"{from}\" was copied to \"{to}\", but ")?;
+                match error {
+                    Some(error) => write!(formatter, "the original could not be deleted: {error}"),
+                    None => formatter
+                        .write_str("what has changed in it meanwhile is still in the old place."),
+                }
+            }
             Self::Collection(error) => error.fmt(formatter),
         }
     }
@@ -148,7 +152,10 @@ impl std::fmt::Display for Error {
 impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            Self::Io(_, error) | Self::OriginalLeft { error, .. } => Some(error),
+            Self::Io(_, error)
+            | Self::OriginalLeft {
+                error: Some(error), ..
+            } => Some(error),
             Self::Collection(error) => Some(error),
             _ => None,
         }
