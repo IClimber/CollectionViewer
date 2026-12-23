@@ -324,7 +324,11 @@ impl FileView {
         if self.imp().with_tags.replace(with_tags) != with_tags {
             self.keep_keyboard(|| {
                 self.close_name_field();
-                self.refresh();
+                for (cell, shown) in self.imp().shown.borrow().iter() {
+                    if let Some(file) = shown.item.item().and_downcast::<FileItem>() {
+                        self.fill(file.entry(), cell);
+                    }
+                }
             });
         }
     }
@@ -356,15 +360,14 @@ impl FileView {
         }
     }
 
-    /// Наново заповнює показані рядки, з мініатюрами.
+    /// Наново читає мініатюри й значки показаних файлів. Доки нові не готові, видно старі: інакше
+    /// весь список мигнув би порожнім.
     pub fn refresh(&self) {
-        let items: Vec<_> = {
-            let shown = self.imp().shown.borrow();
-            shown.values().map(|shown| shown.item.clone()).collect()
-        };
-        for item in items {
-            self.unbind(&item);
-            self.bind(&item);
+        for shown in self.imp().shown.borrow_mut().values_mut() {
+            if let Some(file) = shown.item.item().and_downcast::<FileItem>() {
+                shown.loading.abort();
+                shown.loading = self.start_loading(&shown.item, file);
+            }
         }
     }
 
@@ -637,21 +640,30 @@ impl FileView {
         if let Some(tile) = cell.downcast_ref::<FileTile>() {
             tile.set_size(self.imp().icon_size.get());
         }
-        self.fill(file.entry(), &cell);
+        let entry = file.entry();
+        self.fill(entry, &cell);
+        if !Pictures::has_thumbnail(entry)
+            && let (Some(picture), Some(pictures)) = (picture_of(&cell), self.imp().pictures.get())
+        {
+            picture.set_paintable(Some(pictures.icon(entry, None, picture.side())));
+        }
         set_renamed_item(&cell, self.renamed_position() == Some(item.position()));
-        let loading = glib::spawn_future_local(glib::clone!(
+        let shown = imp::Shown {
+            item: item.clone(),
+            loading: self.start_loading(item, file),
+            facts: None,
+        };
+        self.imp().shown.borrow_mut().insert(cell, shown);
+    }
+
+    fn start_loading(&self, item: &gtk::ListItem, file: FileItem) -> glib::JoinHandle<()> {
+        glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = view)]
             self,
             #[weak]
             item,
             async move { view.load(&item, &file).await }
-        ));
-        let shown = imp::Shown {
-            item: item.clone(),
-            loading,
-            facts: None,
-        };
-        self.imp().shown.borrow_mut().insert(cell, shown);
+        ))
     }
 
     fn unbind(&self, item: &gtk::ListItem) {
@@ -666,7 +678,7 @@ impl FileView {
         }
     }
 
-    /// Показує те, що відомо й без диска.
+    /// Показує те, що відомо й без диска, крім зображення.
     fn fill(&self, entry: &Entry, cell: &gtk::Widget) {
         let name = self.shown_name(entry);
         if let Some(row) = cell.downcast_ref::<FileRow>() {
@@ -676,11 +688,8 @@ impl FileView {
             tile.set_name(&name);
         }
         set_hidden_item(cell, entry.is_hidden());
-        if let (Some(picture), Some(pictures)) = (picture_of(cell), self.imp().pictures.get()) {
+        if let Some(picture) = picture_of(cell) {
             picture.set_link(entry.is_link());
-            if !Pictures::has_thumbnail(entry) {
-                picture.set_paintable(Some(pictures.icon(entry, None, picture.side())));
-            }
         }
     }
 

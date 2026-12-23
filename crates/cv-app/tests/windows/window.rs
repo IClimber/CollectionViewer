@@ -1502,6 +1502,40 @@ fn the_folder_refreshes_itself() {
 }
 
 #[gtk::test]
+fn reloading_keeps_the_old_pictures_until_the_new_ones_are_ready() {
+    for display_mode in [DisplayMode::IconView, DisplayMode::ListView] {
+        let shown = Shown::with(
+            &["b.txt", "notes"],
+            Settings {
+                display_mode,
+                ..settings()
+            },
+        );
+        paint(&shown.path("a.png"), |x, _| u8::try_from(x * 4).unwrap());
+        shown.command("reload");
+        shown.wait_names("a.png b.txt notes");
+        let pictures = ["a.png", "b.txt", "notes"].map(|name| find::<Picture>(&shown.cell(name)));
+        let paintables = || pictures.each_ref().map(Picture::paintable);
+        let has_thumbnail = || {
+            let thumbnail = pictures[0].paintable();
+            thumbnail.and_downcast::<gtk::gdk::Texture>().is_some()
+        };
+        assert!(wait_until(has_thumbnail));
+        // Що файл без розширення — текст, видно лише з його вмісту.
+        assert!(wait_until(
+            || pictures[2].paintable() == pictures[1].paintable()
+        ));
+
+        settle(&shown.window);
+        let old = paintables();
+        shown.command("reload");
+        assert_eq!(paintables(), old, "{display_mode:?}");
+        assert!(wait_until(|| pictures[0].paintable() != old[0]));
+        assert!(has_thumbnail());
+    }
+}
+
+#[gtk::test]
 fn a_picture_rewritten_in_place_gets_a_new_thumbnail_by_itself() {
     for display_mode in [DisplayMode::IconView, DisplayMode::ListView] {
         let shown = Shown::with(
