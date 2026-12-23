@@ -14,6 +14,7 @@ cv-collection.workspace = true
 cv-core.workspace = true
 jiff.workspace = true
 rustix.workspace = true
+tempfile.workspace = true
 zip.workspace = true
 
 [dev-dependencies]
@@ -21,4 +22,3 @@ cv-fixtures.workspace = true
 proptest.workspace = true
 rusqlite.workspace = true
 rustix = { workspace = true, features = ["process"] }
-tempfile.workspace = true

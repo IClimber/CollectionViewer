@@ -279,11 +279,7 @@ impl<'a> Tools<'a> {
         if !is_replacing {
             return copy::copy(from, to, meter, cancel);
         }
-        copy::copy_over(from, to, meter, cancel, || {
-            disk::delete(to, false)?;
-            running.replaced();
-            Ok(())
-        })
+        copy::copy_over(from, to, meter, cancel, || running.replaced())
     }
 }
 

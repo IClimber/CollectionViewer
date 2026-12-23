@@ -285,6 +285,29 @@ fn a_file_stays_until_its_replacement_is_whole() {
     }
 }
 
+/// Так заміна однакова на кожному томі: файл без назви вміють тримати не всі.
+#[test]
+fn a_replacement_is_written_beside_the_old_file() {
+    let desk = Desk::of(&["src/a.txt=new", "dst/a.txt=old"]);
+    let transfer = desk.transfer(false, &["src/a.txt"], "dst");
+    let mut operation = transfer.plan(Conflict::Replace, &desk.cancel).unwrap();
+    let seen = Cell::new(false);
+    let context = Context {
+        report: &|_, _| {
+            let files = desk.tree("dst");
+            if files.len() == 2 {
+                assert!(files[0].starts_with('.'), "{files:?}");
+                assert_eq!(files[1], "a.txt=old");
+                seen.set(true);
+            }
+        },
+        ..desk.context()
+    };
+    assert_ok(&operation.run(&context));
+    assert!(seen.get());
+    assert_eq!(desk.tree("dst"), ["a.txt=new"]);
+}
+
 #[test]
 fn a_file_is_not_replaced_by_a_link_that_leads_to_it() {
     let desk = Desk::of(&["src/", "dst/a.txt=data", "dst/b.txt=data"]);

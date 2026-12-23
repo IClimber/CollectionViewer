@@ -4,14 +4,13 @@
 //! розкриваються: копіюється те, до чого вони ведуть. Копія, що не вдалася чи яку скасували,
 //! прибирається, а те, що вже лежало на її місці, не зачіпається.
 
-use std::fs::{self, File, FileTimes, Metadata};
+use std::fs::{self, File, FileTimes, Metadata, Permissions};
 use std::io::{Read, Write};
-use std::os::fd::AsRawFd;
-use std::os::unix::fs::MetadataExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::Path;
 
 use cv_core::cancel::Cancel;
-use rustix::fs::{AtFlags, CWD, FallocateFlags, Mode, OFlags, fallocate, linkat, open};
+use rustix::fs::{FallocateFlags, fallocate};
 use rustix::io::Errno;
 
 use crate::contents::Copied;
@@ -107,17 +106,14 @@ pub fn copy(
     Ok(copier.copied)
 }
 
-/// Копіює файл на місце іншого. Поки копіюються дані, старий лишається на місці; `make_room`
-/// видаляє його, коли копія вже готова.
-///
-/// Де файлова система не вміє тримати файл без назви (FAT, NTFS, мережеві), місце звільняється
-/// до копіювання, щойно видно, що оригінал читається.
+/// Копіює файл на місце іншого. Копія пишеться поруч, у прихований тимчасовий файл, і стає на
+/// місце старого вже готовою: доти старий цілий. `ready` кличеться саме перед заміною.
 pub(crate) fn copy_over(
     from: &Path,
     to: &Path,
     progress: &mut dyn CopyProgress,
     cancel: &Cancel,
-    make_room: impl FnOnce() -> Result<()>,
+    ready: impl FnOnce(),
 ) -> Result<Copied> {
     cancel.check()?;
     let mut copier = Copier::new(from, progress, cancel);
@@ -126,24 +122,15 @@ pub(crate) fn copy_over(
         return Err(Error::NotAFile(from.to_owned()));
     }
     let source = File::open(from).map_err(Error::io(from))?;
-    let directory = to.parent().unwrap_or(to);
-    let flags = OFlags::TMPFILE | OFlags::WRONLY | OFlags::CLOEXEC;
-    match open(directory, flags, Mode::from_raw_mode(NEW_FILE_MODE)) {
-        Ok(target) => {
-            let target = File::from(target);
-            copier.fill(&source, &target, from, to)?;
-            make_room()?;
-            // Єдиний спосіб дати назву такому файлові без особливих прав.
-            let unnamed = format!("/proc/self/fd/{}", target.as_raw_fd());
-            linkat(CWD, unnamed, CWD, to, AtFlags::SYMLINK_FOLLOW)
-                .map_err(|error| taken_or_io(to, error.into()))?;
-        }
-        Err(Errno::OPNOTSUPP | Errno::ISDIR | Errno::INVAL | Errno::NOENT) => {
-            make_room()?;
-            copier.copy_opened(&source, from, to)?;
-        }
-        Err(error) => return Err(Error::Io(to.to_owned(), error.into())),
-    }
+    let draft = tempfile::Builder::new()
+        .permissions(Permissions::from_mode(NEW_FILE_MODE))
+        .tempfile_in(to.parent().unwrap_or(to))
+        .map_err(Error::io(to))?;
+    copier.fill(&source, draft.as_file(), from, to)?;
+    ready();
+    draft
+        .persist(to)
+        .map_err(|error| Error::Io(to.to_owned(), error.error))?;
     Ok(copier.copied)
 }
 
