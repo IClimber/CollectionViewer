@@ -18,6 +18,17 @@ const EARLY: f64 = 1.0;
 /// Потік не буває коротший: така тривалість означає, що її не записано.
 const UNKNOWN: f64 = 0.01;
 
+/// Так `ffmpeg` каже, що кадру не записав, — байдуже чому.
+const NOTHING_WRITTEN: &str = "Nothing was written into output file";
+/// Так `ffmpeg` каже про збій, який може минути: файл не прочитався, забракло пам'яті чи потоків,
+/// його самого зупинили. У зіпсованого чи обрізаного відео цих слів немає.
+const FAILURES: [&str; 4] = [
+    "Error during demuxing",
+    "Cannot allocate memory",
+    "Resource temporarily unavailable",
+    "Exiting normally, received signal",
+];
+
 /// Кадр відео в тимчасовому файлі; файл зникає разом із цим значенням.
 #[derive(Debug)]
 pub(crate) struct Frame(TempDir);
@@ -57,35 +68,46 @@ impl Frame {
     pub(crate) fn take(video: &Path) -> Result<Self> {
         let place =
             place(&probe(video)?).ok_or_else(|| Error::Video("there is no video in it".into()))?;
-        match Self::at(video, &place) {
-            // Відео вже скінчилося: воно коротше за секунду чи за свій звук.
-            Err(Error::Video(_)) if place.second > 0.0 => Self::at(
-                video,
-                &Place {
-                    second: 0.0,
-                    ..place
-                },
-            ),
-            result => result,
+        let mut frame = Self::at(video, &place)?;
+        // Відео вже скінчилося: воно коротше за секунду чи за свій звук. Після збою перший кадр не
+        // береться: він лишився б у колекції замість потрібного.
+        if frame.is_none() && place.second > 0.0 {
+            let start = Place {
+                second: 0.0,
+                ..place
+            };
+            frame = Self::at(video, &start)?;
         }
+        frame.ok_or_else(|| Error::Video("there is no frame in it".into()))
     }
 
-    fn at(video: &Path, place: &Place) -> Result<Self> {
+    /// `None` — у цьому місці кадру немає.
+    fn at(video: &Path, place: &Place) -> Result<Option<Self>> {
         let frame = Self(tempfile::tempdir()?);
         let output = run("ffmpeg", &frame_arguments(video, place, &frame.path()))?;
-        if output.status.success() && frame.path().exists() {
-            Ok(frame)
-        } else {
-            let messages = String::from_utf8_lossy(&output.stderr);
-            Err(Error::Video(
-                messages.lines().last().unwrap_or_default().to_owned(),
-            ))
+        let is_success = output.status.success();
+        if is_success && frame.path().exists() {
+            return Ok(Some(frame));
         }
+        let messages = String::from_utf8_lossy(&output.stderr);
+        if is_frame_absent(is_success, &messages) {
+            return Ok(None);
+        }
+        Err(Error::Video(
+            messages.lines().last().unwrap_or_default().to_owned(),
+        ))
     }
 
     pub(crate) fn path(&self) -> PathBuf {
         self.0.path().join("frame.jpg")
     }
+}
+
+/// Чи кадру не вийшло тому, що його там немає, а не через збій. Буває, що `ffmpeg` і без кадру
+/// завершується успішно.
+fn is_frame_absent(is_success: bool, messages: &str) -> bool {
+    (is_success || messages.contains(NOTHING_WRITTEN))
+        && !FAILURES.iter().any(|failure| messages.contains(failure))
 }
 
 fn probe(video: &Path) -> Result<Probe> {
@@ -212,6 +234,44 @@ mod tests {
 
             let expected = video["commands"].as_array().unwrap().last().unwrap();
             assert_eq!(arguments, cv_fixtures::strings(expected)[1..], "{name}");
+        }
+    }
+
+    #[test]
+    fn a_missing_frame_is_told_from_a_failure() {
+        let videos = cv_fixtures::root().join("corpora/videos");
+        let place = Place {
+            second: 1.0,
+            stream: 0,
+        };
+        assert!(
+            Frame::at(&videos.join("short.mp4"), &place)
+                .unwrap()
+                .is_none()
+        );
+        let broken = Frame::at(&videos.join("broken.mp4"), &place);
+        assert!(matches!(broken, Err(Error::Video(_))), "{broken:?}");
+    }
+
+    #[test]
+    fn messages_of_ffmpeg_tell_a_failure() {
+        const ABSENT: &str = "[out#0/image2 @ 0x1] Nothing was written into output file, because \
+             at least one of its streams received no packets.\nConversion failed!";
+        assert!(is_frame_absent(false, ABSENT));
+        assert!(is_frame_absent(true, ""));
+
+        assert!(!is_frame_absent(false, ""));
+        // Кадру `ffmpeg` не записав і тут, але через збій.
+        for failure in [
+            "[in#0/matroska,webm @ 0x1] Error during demuxing: Input/output error",
+            "[vist#0:0/h264 @ 0x1] Error submitting packet to decoder: Cannot allocate memory",
+            "[out#0/image2 @ 0x1] pthread_create() failed: Resource temporarily unavailable",
+            "Exiting normally, received signal 15.",
+        ] {
+            assert!(
+                !is_frame_absent(false, &format!("{failure}\n{ABSENT}")),
+                "{failure}"
+            );
         }
     }
 
