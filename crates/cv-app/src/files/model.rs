@@ -237,17 +237,19 @@ impl FileModel {
     }
 
     /// Показує новий вміст тієї самої теки, чіпаючи лише змінені рядки. Файл, який змінився, але
-    /// лишився, виділення не втрачає.
+    /// лишився, хоч би й на іншому місці, виділення не втрачає.
     pub fn update(&self, patches: Vec<Patch>) {
+        let selected: HashSet<Box<str>> = {
+            let entries = self.imp().entries.borrow();
+            let removed = patches.iter().flat_map(|patch| patch.removed.clone());
+            removed
+                .filter(|index| self.is_selected(position(*index)))
+                .map(|index| entries[index].name().into())
+                .collect()
+        };
         // З кінця: попередні номери рядків від цього не зсуваються.
         for Patch { removed, added } in patches.into_iter().rev() {
             let start = position(removed.start);
-            let selected: HashSet<Box<str>> = self.imp().entries.borrow()[removed.clone()]
-                .iter()
-                .zip(start..)
-                .filter(|(_, position)| self.is_selected(*position))
-                .map(|(entry, _)| entry.name().into())
-                .collect();
             let still_selected: Vec<_> = (start..)
                 .zip(&added)
                 .filter(|(_, entry)| selected.contains(entry.name()))

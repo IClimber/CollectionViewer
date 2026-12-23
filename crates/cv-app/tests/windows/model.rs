@@ -61,6 +61,23 @@ fn an_update_touches_only_changed_rows_and_keeps_the_selection() {
 }
 
 #[gtk::test]
+fn a_changed_file_stays_selected_wherever_it_moves() {
+    let folder = tempfile::tempdir().unwrap();
+    let model = model(folder.path(), &["a", "b", "c", "d"]);
+    let patch = |removed, added: &[&str]| Patch {
+        removed,
+        added: entries(folder.path(), added),
+    };
+    model.select_where(|entry| entry.name() == "a" || entry.name() == "c");
+    // «a» — у кінець, а «d», якого не виділяли, — на початок.
+    model.update(vec![patch(0..1, &["d"]), patch(3..4, &["a"])]);
+    assert_eq!(selected(&model), ["c", "a"]);
+    // І назад, угору.
+    model.update(vec![patch(0..1, &["a"]), patch(3..4, &["d"])]);
+    assert_eq!(selected(&model), ["a", "c"]);
+}
+
+#[gtk::test]
 fn inverting_selects_exactly_the_rest() {
     let folder = tempfile::tempdir().unwrap();
     let model = model(folder.path(), &["a", "b", "c", "d"]);
