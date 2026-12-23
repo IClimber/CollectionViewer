@@ -9,15 +9,15 @@ use std::time::Duration;
 
 use cv_app::widgets::entry::{FileRow, FileTile};
 use cv_app::widgets::{Choice, Picture, RenameField, SearchChip, StatusBar};
-use cv_core::settings::{DisplayMode, Settings, SortBy, Theme};
+use cv_core::settings::{DisplayMode, IconSize, Settings, SortBy, Theme};
 use gtk::gio::prelude::*;
 use gtk::prelude::*;
 use gtk::{gio, glib};
 
 use crate::collection::paint;
 use crate::screen::{
-    all, button, choose, descendants, drawn, find, has_tooltip, key, menu_item, menu_items,
-    open_menu, pause, popovers, says, settle, wait_until, with_class, with_tooltip,
+    all, button, choose, descendants, drawn, drawn_lines, find, has_tooltip, key, menu_item,
+    menu_items, open_menu, pause, popovers, says, settle, wait_until, with_class, with_tooltip,
 };
 use crate::shown::{Field, Shown, create, settings};
 
@@ -348,6 +348,71 @@ fn the_view_switch_shows_the_setting_and_changes_it() {
     shown.screen.click(&switch.buttons()[0]);
     assert!(shown.cell("a.txt").is::<FileRow>());
     assert_eq!(shown.window.settings().display_mode, DisplayMode::ListView);
+}
+
+#[gtk::test]
+fn ctrl_and_the_wheel_change_the_size_of_tiles_and_it_is_remembered() {
+    let names: Vec<_> = (0..200).map(|index| format!("{index:03}.txt")).collect();
+    let names: Vec<_> = names.iter().map(String::as_str).collect();
+    let shown = Shown::with(
+        &names,
+        Settings {
+            display_mode: DisplayMode::IconView,
+            icon_size: IconSize::ExtraLarge,
+            ..settings()
+        },
+    );
+    let area = shown.view().area();
+    let side = || {
+        let tile = shown.cell("000.txt").downcast::<FileTile>().unwrap();
+        tile.picture().width()
+    };
+    assert_eq!(side(), 175);
+
+    // Далі за найбільший і найменший розмір немає нічого, і список не прокручується.
+    for (notches, expected, size) in [
+        (-3, 200, IconSize::Largest),
+        (1, 175, IconSize::ExtraLarge),
+        (6, 75, IconSize::ExtraSmall),
+        (-1, 100, IconSize::Small),
+    ] {
+        shown.screen.turn_wheel(&[key::CTRL], &area, notches);
+        assert_eq!(side(), expected);
+        assert_eq!(shown.saved_settings().icon_size, size);
+        assert!(shown.view().scroll_offset() <= 0.0);
+    }
+
+    // Доки правлять назву, розмір той самий.
+    shown.select("000.txt");
+    shown.command("rename");
+    shown.screen.turn_wheel(&[key::CTRL], &area, 1);
+    assert!(shown.name_field().is_visible());
+    assert_eq!(side(), 100);
+}
+
+#[gtk::test]
+fn a_name_goes_to_the_next_line_without_a_hyphen() {
+    let name = "WWWWWWWWWWWWWWWW";
+    let shown = Shown::with(
+        &[name],
+        Settings {
+            display_mode: DisplayMode::IconView,
+            icon_size: IconSize::ExtraSmall,
+            ..settings()
+        },
+    );
+    let check = |widget: &gtk::Widget| {
+        let lines = drawn_lines(widget);
+        assert!(lines.len() > 1, "{lines:?}");
+        assert_eq!(lines.concat(), name);
+    };
+    check(&shown.cell(name));
+
+    shown.select(name);
+    shown.command("rename");
+    // Виділене малюється двічі.
+    shown.screen.press(key::END);
+    check(shown.name_field().upcast_ref());
 }
 
 #[gtk::test]
@@ -1099,12 +1164,12 @@ fn the_wheel_does_not_move_the_list_under_the_field() {
     let view = shown.view();
     shown.click(&[], "103");
     shown.screen.press(key::F2);
-    shown.screen.click_with(&[], 5, &shown.cell("105"));
+    shown.screen.turn_wheel(&[], &shown.cell("105"), 1);
     pause(Duration::from_millis(100));
     assert_eq!(view.scroll_offset(), 0.0);
     assert!(shown.name_field().is_mapped());
     shown.screen.press(key::ESCAPE);
-    shown.screen.click_with(&[], 5, &shown.cell("105"));
+    shown.screen.turn_wheel(&[], &shown.cell("105"), 1);
     assert!(wait_until(|| view.scroll_offset() > 0.0));
 }
 

@@ -66,12 +66,20 @@ pub fn line(text: &str, cut: gtk::pango::EllipsizeMode, classes: &[&str]) -> gtk
     line
 }
 
+/// Без дефіса на місці переносу: у назві файла він здавався б її частиною.
+pub(crate) fn without_hyphens() -> gtk::pango::AttrList {
+    let attributes = gtk::pango::AttrList::new();
+    attributes.insert(gtk::pango::AttrInt::new_insert_hyphens(false));
+    attributes
+}
+
 /// Напис у кілька рядків.
 #[must_use]
 pub fn message(text: &str, classes: &[&str]) -> gtk::Label {
     let message = label(text, classes);
     message.set_wrap(true);
     message.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+    message.set_attributes(Some(&without_hyphens()));
     message
 }
 

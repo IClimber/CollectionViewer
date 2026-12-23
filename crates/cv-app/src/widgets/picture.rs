@@ -1,10 +1,26 @@
 //! Мініатюра чи значок файла, позначка посилання й аватар.
 
+use cv_core::settings::IconSize;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use gtk::{gdk, glib, graphene, gsk};
 
-use crate::tokens::{RADIUS_SM, SIZE_ICON, SIZE_THUMB};
+use crate::tokens::{
+    RADIUS_SM, SIZE_ICON, SIZE_THUMB_LG, SIZE_THUMB_MD, SIZE_THUMB_SM, SIZE_THUMB_XL,
+    SIZE_THUMB_XS, SIZE_THUMB_XXL,
+};
+
+/// Сторона місця під мініатюру на плитці такого розміру.
+pub(crate) fn thumbnail_side(size: IconSize) -> i32 {
+    match size {
+        IconSize::ExtraSmall => SIZE_THUMB_XS,
+        IconSize::Small => SIZE_THUMB_SM,
+        IconSize::Medium => SIZE_THUMB_MD,
+        IconSize::Large => SIZE_THUMB_LG,
+        IconSize::ExtraLarge => SIZE_THUMB_XL,
+        IconSize::Largest => SIZE_THUMB_XXL,
+    }
+}
 
 /// Малює `paintable` у прямокутнику `place`.
 ///
@@ -79,8 +95,10 @@ mod imp {
     use gtk::subclass::prelude::*;
     use gtk::{gdk, glib, graphene, gsk};
 
-    use super::{draw, draw_rounded, fit};
-    use crate::tokens::{BORDER_2, SIZE_CONTROL, SPACE_2, SPACE_3};
+    use super::{IconSize, draw, draw_rounded, fit, thumbnail_side};
+    use crate::tokens::{
+        BORDER_2, SIZE_CONTROL, SIZE_CONTROL_SM, SPACE_1, SPACE_2, SPACE_3, SPACE_4,
+    };
 
     /// Стрілка посилання на полі 16×16 (`LinkEmblem` у дизайн-системі).
     const LINK_ARROW: &str = "M 2,13 C 2,7 5,5 9,5 L 9,2 L 14,7 L 9,12 L 9,9 C 6,9 4,10 2,13 Z";
@@ -128,19 +146,42 @@ mod imp {
     }
 
     /// Що показує [`super::Picture`].
-    #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub(super) enum Kind {
         /// Мініатюра на плитці: із заокругленими кутами, меншої за своє місце не розтягує.
-        Thumbnail,
-        /// Значок чи обличчя: займає все своє місце.
-        #[default]
-        Icon,
+        Thumbnail(IconSize),
+        /// Значок чи обличчя з такою стороною: займає все своє місце.
+        Icon(i32),
+    }
+
+    impl Default for Kind {
+        fn default() -> Self {
+            Self::Icon(0)
+        }
+    }
+
+    impl Kind {
+        /// Сторона місця під зображення.
+        pub(super) fn side(self) -> i32 {
+            match self {
+                Self::Thumbnail(size) => thumbnail_side(size),
+                Self::Icon(side) => side,
+            }
+        }
+    }
+
+    /// Сторона позначки посилання на плитці й відступ від кута зображення.
+    fn emblem_on_tile(size: IconSize) -> (i32, i32) {
+        match size {
+            IconSize::Largest | IconSize::ExtraLarge | IconSize::Large => (SIZE_CONTROL, SPACE_2),
+            IconSize::Medium | IconSize::Small => (SIZE_CONTROL_SM, SPACE_1),
+            IconSize::ExtraSmall => (SPACE_4, BORDER_2),
+        }
     }
 
     #[derive(Debug, Default)]
     pub struct Picture {
         pub(super) kind: Cell<Kind>,
-        pub(super) size: Cell<i32>,
         pub(super) paintable: RefCell<Option<gdk::Paintable>>,
         /// З'являється з першим посиланням, а далі лише ховається: елементи списку переходять від
         /// файла до файла, і новий віджет щоразу тягнув би за собою розкладку.
@@ -169,7 +210,7 @@ mod imp {
 
     impl Picture {
         fn is_thumbnail(&self) -> bool {
-            self.kind.get() == Kind::Thumbnail
+            matches!(self.kind.get(), Kind::Thumbnail(_))
         }
 
         #[allow(clippy::cast_precision_loss)]
@@ -187,7 +228,8 @@ mod imp {
 
     impl WidgetImpl for Picture {
         fn measure(&self, _: gtk::Orientation, _: i32) -> (i32, i32, i32, i32) {
-            (self.size.get(), self.size.get(), -1, -1)
+            let side = self.kind.get().side();
+            (side, side, -1, -1)
         }
 
         #[allow(clippy::cast_precision_loss)]
@@ -197,9 +239,9 @@ mod imp {
             };
             // На плитці — у куті самого зображення, у рядку — у куті місця під значок.
             let whole = graphene::Rect::new(0.0, 0.0, width as f32, height as f32);
-            let (size, arrow_part, inside, corner) = match self.kind.get() {
-                Kind::Thumbnail => (SIZE_CONTROL, 0.8, SPACE_2, self.place().unwrap_or(whole)),
-                Kind::Icon => (SPACE_3, 0.7, -BORDER_2, whole),
+            let ((size, inside), arrow_part, corner) = match self.kind.get() {
+                Kind::Thumbnail(tile) => (emblem_on_tile(tile), 0.8, self.place().unwrap_or(whole)),
+                Kind::Icon(_) => ((SPACE_3, -BORDER_2), 0.7, whole),
             };
             emblem.imp().arrow_part.set(arrow_part);
             let shift = -(inside + size) as f32;
@@ -247,12 +289,18 @@ glib::wrapper! {
 }
 
 impl Picture {
-    /// Порожнє місце під мініатюру на плитці.
+    /// Порожнє місце під мініатюру на плитці такого розміру.
     #[must_use]
-    pub fn thumbnail() -> Self {
-        let thumbnail = Self::new(SIZE_THUMB);
-        thumbnail.imp().kind.set(imp::Kind::Thumbnail);
-        thumbnail
+    pub fn thumbnail(size: IconSize) -> Self {
+        Self::of(imp::Kind::Thumbnail(size))
+    }
+
+    /// Робить із місця місце під мініатюру на плитці такого розміру.
+    pub(crate) fn set_thumbnail_size(&self, size: IconSize) {
+        let kind = imp::Kind::Thumbnail(size);
+        if self.imp().kind.replace(kind) != kind {
+            self.queue_resize();
+        }
     }
 
     /// Порожнє місце під значок у рядку.
@@ -262,12 +310,16 @@ impl Picture {
     }
 
     /// Порожнє місце під зображення з такою стороною.
-    pub(crate) fn new(size: i32) -> Self {
+    pub(crate) fn new(side: i32) -> Self {
+        Self::of(imp::Kind::Icon(side))
+    }
+
+    fn of(kind: imp::Kind) -> Self {
         let picture: Self = glib::Object::builder()
             .property("halign", gtk::Align::Center)
             .property("valign", gtk::Align::Center)
             .build();
-        picture.imp().size.set(size);
+        picture.imp().kind.set(kind);
         picture
     }
 
@@ -283,7 +335,7 @@ impl Picture {
     /// Сторона місця під зображення.
     #[must_use]
     pub fn side(&self) -> i32 {
-        self.imp().size.get()
+        self.imp().kind.get().side()
     }
 
     /// Зображення, яке показано.

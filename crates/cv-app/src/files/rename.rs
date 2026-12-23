@@ -169,24 +169,6 @@ impl FileView {
                     }
                 }
             ));
-
-        // Доки назву правлять, коліщатко список не прокручує.
-        let wheel = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::BOTH_AXES);
-        wheel.set_propagation_phase(gtk::PropagationPhase::Capture);
-        wheel.connect_scroll(glib::clone!(
-            #[weak(rename_to = view)]
-            self,
-            #[upgrade_or]
-            glib::Propagation::Proceed,
-            move |_, _, _| {
-                if view.renamed_position().is_some() {
-                    glib::Propagation::Stop
-                } else {
-                    glib::Propagation::Proceed
-                }
-            }
-        ));
-        self.imp().scroller.add_controller(wheel);
     }
 
     /// Місце поля: текст у ньому стоїть там, де була назва.

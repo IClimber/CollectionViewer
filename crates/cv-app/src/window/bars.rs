@@ -91,5 +91,24 @@ impl MainWindow {
             self,
             move |_, place| window.show_files_menu(place)
         ));
+        files.connect_zoom(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_, is_in| window.zoom(is_in)
+        ));
+    }
+
+    /// Робить плитки на один розмір більшими чи меншими.
+    fn zoom(&self, is_in: bool) {
+        let current = self.settings().icon_size;
+        let size = if is_in {
+            current.larger()
+        } else {
+            current.smaller()
+        };
+        if size != current {
+            self.change_settings(|settings| settings.icon_size = size);
+            self.layout().files.set_icon_size(size);
+        }
     }
 }

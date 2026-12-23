@@ -4,13 +4,16 @@
 //! `TileArea` стоїть між нею і `ScrolledWindow` і дає їй рівно стільки ширини, скільки
 //! займають цілі плитки; прокрутка лишається справою самої сітки.
 
+use cv_core::settings::IconSize;
 use gtk::glib;
+use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 
-use crate::tokens::{SIZE_TILE, SPACE_2, SPACE_3};
+use crate::tokens::{SPACE_2, SPACE_3};
+use crate::widgets::picture::thumbnail_side;
 
 /// Розміри сітки.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Tiles {
     /// Ширина плитки.
     pub(crate) size: i32,
@@ -18,17 +21,15 @@ pub(crate) struct Tiles {
     pub(crate) padding: i32,
 }
 
-/// Плитки файлів.
-impl Default for Tiles {
-    fn default() -> Self {
+impl Tiles {
+    /// Плитки файлів такого розміру: мініатюра з відступами з обох боків.
+    pub(crate) fn files(size: IconSize) -> Self {
         Self {
-            size: SIZE_TILE,
+            size: thumbnail_side(size) + 2 * SPACE_2,
             padding: 2 * SPACE_3,
         }
     }
-}
 
-impl Tiles {
     /// Скільки цілих плиток стає в `width`.
     fn columns(self, width: i32) -> i32 {
         ((width - self.padding + SPACE_2) / (self.size + SPACE_2)).max(1)
@@ -141,22 +142,32 @@ impl TileArea {
     #[must_use]
     pub(crate) fn new(grid: &gtk::GridView, tiles: Tiles) -> Self {
         let area: Self = glib::Object::builder().property("grid", grid).build();
-        area.imp().tiles.set(tiles);
+        area.set_tiles(tiles);
         area
+    }
+
+    /// Розкладає сітку під інші плитки.
+    pub(crate) fn set_tiles(&self, tiles: Tiles) {
+        self.imp().tiles.set(tiles);
+        self.queue_resize();
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::Tiles;
+    use super::{IconSize, Tiles};
 
     #[test]
     fn as_many_whole_tiles_as_fit() {
-        let tiles = Tiles::default();
+        let tiles = Tiles::files(IconSize::Largest);
         assert_eq!(tiles.columns(100), 1);
         assert_eq!(tiles.width_of(2), 12 + 216 + 8 + 216 + 12);
         assert_eq!(tiles.columns(tiles.width_of(2) - 1), 1);
         assert_eq!(tiles.columns(tiles.width_of(2)), 2);
         assert_eq!(tiles.columns(tiles.width_of(3)), 3);
+
+        let width = tiles.width_of(5);
+        let columns = IconSize::ALL.map(|size| Tiles::files(size).columns(width));
+        assert_eq!(columns, [11, 9, 7, 6, 5, 5]);
     }
 }

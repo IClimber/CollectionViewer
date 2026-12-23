@@ -82,7 +82,7 @@ Six steps: `space-1` 4, `space-2` 8, `space-3` 12, `space-4` 16, `space-6` 24, `
 - Controls: `size-control` (32) for buttons, fields, selects, choice buttons, search chips and navigation buttons; `size-control-lg` (36) for toolbar buttons; `size-control-sm` (24) inside fields and chips and for tag chips.
 - Rows: `size-row` (36) in the list view; `size-row-sm` (28) for sidebar entries and menu items.
 - Bars: `size-bar` (48) navigation bar and toolbar; `size-status` (28) status line; `size-footer` (56) dialog footer.
-- Content: `size-thumb` (200) thumbnail box in a `size-tile` (216) tile; `size-avatar` (96) in a `size-tile-sm` (128) person tile; `size-face` (64) for the faces of the chosen person in People; `size-avatar-sm` (48) for faces under a photo and in suggestions; `size-icon` (20) for icons in rows and the sidebar; `size-sidebar` (224).
+- Content: `size-thumb-xs` (75), `-sm` (100), `-md` (125), `-lg` (150), `-xl` (175) and `-xxl` (200) for the picture box of a tile, whose size the user chooses (see `FileTile`); `size-avatar` (96) in a `size-tile-sm` (128) person tile; `size-face` (64) for the faces of the chosen person in People; `size-avatar-sm` (48) for faces under a photo and in suggestions; `size-icon` (20) for icons in rows and the sidebar; `size-sidebar` (224).
 - Not tokens: the size of one window or dialog, the width of one column or field in it, the smallest size of its parts. Each depends on the content of that window alone, so it is a named constant at the top of the file that uses it. When a second place needs the same size for the same reason, it becomes a token.
 
 ## States
@@ -113,5 +113,5 @@ Every component uses the same layers:
 
 - Toolbar and navigation glyphs come from the `icon` font; each icon-only button has a tooltip with its name.
 - Glyphs are centred by their ink, not by their advance: Nerd Font glyphs are wider than the cell the font gives them. In the app this is the `Glyph` control; a plain text block cuts them on the right.
-- `cv-folder`, `cv-file` and `cv-drive` in `crates/cv-app/resources/icons` are fallbacks, used when the system gives no icon and there is no thumbnail. They are full-colour: `size-icon` in list rows and the sidebar, the whole `size-thumb` box on a tile.
+- `cv-folder`, `cv-file` and `cv-drive` in `crates/cv-app/resources/icons` are fallbacks, used when the system gives no icon and there is no thumbnail. They are full-colour: `size-icon` in list rows and the sidebar, the whole picture box on a tile.
 - The app icon is one rounded tile made of four quarters without gaps: a photo, a person, a video and a tag, the four things a collection is about. It is multicolour, so don't recolour it. Place it on `bg` or `bg-raised`; it never sits on text.

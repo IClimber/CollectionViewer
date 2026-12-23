@@ -94,6 +94,71 @@ impl DisplayMode {
     }
 }
 
+/// Розмір мініатюр і значків, коли теку показано сіткою; скільки це пікселів, каже дизайн-система.
+///
+/// У файлі цей ключ є, лише коли розмір не типовий.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+pub enum IconSize {
+    /// Найменший.
+    ExtraSmall,
+    /// Малий.
+    Small,
+    /// Середній.
+    Medium,
+    /// Великий.
+    Large,
+    /// Дуже великий.
+    ExtraLarge,
+    /// Найбільший: такими мініатюри й зберігаються.
+    #[default]
+    Largest,
+}
+
+impl serde::Serialize for IconSize {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.name())
+    }
+}
+
+impl IconSize {
+    /// Усі розміри, від найменшого.
+    pub const ALL: [Self; 6] = [
+        Self::ExtraSmall,
+        Self::Small,
+        Self::Medium,
+        Self::Large,
+        Self::ExtraLarge,
+        Self::Largest,
+    ];
+
+    /// Назва значення у файлі налаштувань.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::ExtraSmall => "ExtraSmall",
+            Self::Small => "Small",
+            Self::Medium => "Medium",
+            Self::Large => "Large",
+            Self::ExtraLarge => "ExtraLarge",
+            Self::Largest => "Largest",
+        }
+    }
+
+    /// Наступний більший розмір; після найбільшого — він сам.
+    #[must_use]
+    pub fn larger(self) -> Self {
+        let mut sizes = Self::ALL.into_iter();
+        sizes.find(|size| *size > self).unwrap_or(self)
+    }
+
+    /// Наступний менший розмір; після найменшого — він сам.
+    #[must_use]
+    pub fn smaller(self) -> Self {
+        let mut sizes = Self::ALL.into_iter();
+        sizes.rfind(|size| *size < self).unwrap_or(self)
+    }
+}
+
 /// За чим упорядковувати вміст теки.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SortBy {
@@ -174,6 +239,9 @@ pub struct Settings {
     pub theme: Theme,
     /// Як показувати вміст теки.
     pub display_mode: DisplayMode,
+    /// Розмір плиток.
+    #[serde(skip_serializing_if = "is_default")]
+    pub icon_size: IconSize,
     /// За чим упорядковувати вміст теки.
     #[serde(rename = "defaultSort")]
     pub sorting_mode: SortBy,
@@ -225,6 +293,7 @@ impl Settings {
             terminal_args: platform.terminal_args.clone(),
             theme: Theme::Dark,
             display_mode: DisplayMode::ListView,
+            icon_size: IconSize::default(),
             sorting_mode: SortBy::Name,
             file_size_unit_limit: 4096,
             sort_reversed: false,
@@ -281,6 +350,11 @@ impl Settings {
                 .string("displayMode")?
                 .map_or_else(DisplayMode::default, |value| {
                     parse_enum(value, &DisplayMode::ALL.map(|mode| (mode.name(), mode)))
+                }),
+            icon_size: fields
+                .string("iconSize")?
+                .map_or_else(IconSize::default, |value| {
+                    parse_enum(value, &IconSize::ALL.map(|size| (size.name(), size)))
                 }),
             sorting_mode: fields
                 .string("defaultSort")?
@@ -371,6 +445,10 @@ impl Settings {
     }
 }
 
+fn is_default<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
+}
+
 /// Тека з налаштуваннями: `$XDG_CONFIG_HOME/CollectionViewer` або `~/.config/CollectionViewer`.
 #[must_use]
 pub fn config_directory(home: &Path, xdg_config_home: Option<&Path>) -> PathBuf {
@@ -452,6 +530,16 @@ mod tests {
         settings.new_image_name = "фото 🌊".to_owned();
 
         assert_eq!(Settings::load(&settings.to_json(), &platform()), settings);
+    }
+
+    #[test]
+    fn sizes_go_one_by_one_and_stop_at_the_ends() {
+        for pair in IconSize::ALL.windows(2) {
+            assert_eq!(pair[0].larger(), pair[1]);
+            assert_eq!(pair[1].smaller(), pair[0]);
+        }
+        assert_eq!(IconSize::Largest.larger(), IconSize::Largest);
+        assert_eq!(IconSize::ExtraSmall.smaller(), IconSize::ExtraSmall);
     }
 
     #[test]

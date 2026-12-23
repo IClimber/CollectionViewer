@@ -4,14 +4,15 @@ use std::path::{Path, PathBuf};
 
 use cv_app::style;
 use cv_app::tokens::{
-    SIZE_AVATAR, SIZE_CONTROL, SIZE_CONTROL_LG, SIZE_CONTROL_SM, SIZE_ICON, SIZE_STATUS, SIZE_THUMB,
+    SIZE_AVATAR, SIZE_CONTROL, SIZE_CONTROL_LG, SIZE_CONTROL_SM, SIZE_ICON, SIZE_STATUS,
+    SIZE_THUMB_XXL,
 };
 use cv_app::widgets::entry::{FileRow, FileTile, PersonTile};
 use cv_app::widgets::{
     Choice, Picture, SearchChip, Size, StatusBar, TagField, TextField, button, icon, icon_button,
     label, primary_button, select, stack,
 };
-use cv_core::settings::Theme;
+use cv_core::settings::{IconSize, Theme};
 use gtk::prelude::*;
 use gtk::{gdk, graphene};
 
@@ -66,12 +67,24 @@ fn controls_have_the_heights_of_the_design() {
 }
 
 #[gtk::test]
-fn the_link_mark_is_large_on_a_tile_and_small_in_a_row() {
+fn the_link_mark_follows_the_size_of_the_tile_and_is_small_in_a_row() {
     for (picture, mark) in [
-        // Зображення 200×100 стоїть посередині місця 200×200.
+        // Зображення, вдвічі ширше за свою висоту, стоїть посередині квадратного місця.
         (
-            Picture::thumbnail(),
+            Picture::thumbnail(IconSize::Largest),
             graphene::Rect::new(160.0, 110.0, 32.0, 32.0),
+        ),
+        (
+            Picture::thumbnail(IconSize::Large),
+            graphene::Rect::new(110.0, 73.0, 32.0, 32.0),
+        ),
+        (
+            Picture::thumbnail(IconSize::Small),
+            graphene::Rect::new(72.0, 47.0, 24.0, 24.0),
+        ),
+        (
+            Picture::thumbnail(IconSize::ExtraSmall),
+            graphene::Rect::new(57.0, 38.5, 16.0, 16.0),
         ),
         (Picture::icon(), graphene::Rect::new(10.0, 10.0, 12.0, 12.0)),
     ] {
@@ -97,7 +110,7 @@ fn size_of_an_entry_does_not_depend_on_its_text() {
         tile.set_name(name);
         row.set_name(name);
         person.set_person(Some(name), "Unnamed", name);
-        assert_eq!(tile.picture().preferred_size().0.width(), SIZE_THUMB);
+        assert_eq!(tile.picture().preferred_size().0.width(), SIZE_THUMB_XXL);
         assert_eq!(row.picture().preferred_size().0.width(), SIZE_ICON);
         assert!(size_of(&person).0 > SIZE_AVATAR);
         [size_of(&tile), size_of(&row), size_of(&person)]

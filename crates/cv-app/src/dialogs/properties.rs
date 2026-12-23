@@ -153,7 +153,7 @@ fn picture(entry: &Entry, pictures: &Rc<Pictures>) -> Picture {
     let picture = Picture::new(PICTURE_SIZE);
     picture.set_valign(gtk::Align::Start);
     picture.set_link(entry.is_link());
-    picture.set_paintable(Some(pictures.icon(entry, PICTURE_SIZE)));
+    picture.set_paintable(Some(pictures.icon(entry, None, PICTURE_SIZE)));
     if Pictures::has_thumbnail(entry) {
         let (entry, pictures) = (entry.clone(), Rc::clone(pictures));
         glib::spawn_future_local(glib::clone!(

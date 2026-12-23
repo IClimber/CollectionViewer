@@ -1,0 +1,29 @@
+{
+  "newImageName": "лапка \" скоса \\ 🌊",
+  "newTextFileName": "рядок\nдругий",
+  "newFileName": "New File",
+  "newDirectoryName": "New Directory",
+  "notepadApp": "gedit",
+  "notepadAppArgs": "",
+  "terminal": "kitty",
+  "terminalArgs": "--directory",
+  "useDarkMode": true,
+  "displayMode": "IconView",
+  "iconSize": "Small",
+  "defaultSort": "Name",
+  "fileSizeUnitLimit": 1024,
+  "sortReversed": false,
+  "showSpecialFolders": true,
+  "showProtectedFiles": false,
+  "showHiddenFiles": true,
+  "treatDotFilesAsHidden": true,
+  "showUndoRedoErrorDialogs": true,
+  "automaticRefresh": true,
+  "automaticRefreshInterval": 3000,
+  "quickAccess": [
+    "/дом/фото",
+    "/a b/c"
+  ],
+  "syncHiddenFiles": false,
+  "showTagsInNames": false
+}

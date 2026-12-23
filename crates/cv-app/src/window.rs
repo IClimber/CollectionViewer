@@ -236,6 +236,7 @@ impl MainWindow {
         let settings = self.settings().clone();
         let files = &self.layout().files;
         files.set_mode(settings.display_mode);
+        files.set_icon_size(settings.icon_size);
         files.set_sorting(settings.sorting_mode, settings.sort_reversed);
         files.set_with_tags(settings.show_tags_in_names || self.collection().is_none());
         self.layout().show_display_mode(settings.display_mode);

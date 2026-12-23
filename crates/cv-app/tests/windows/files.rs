@@ -1,6 +1,7 @@
 //! Список файлів під мишею й клавіатурою.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -9,7 +10,7 @@ use cv_app::files::{Entry, FileModel, FileView, Pictures};
 use cv_app::widgets::entry::FileTile;
 use cv_app::widgets::has_keyboard;
 use cv_collection::host::Host;
-use cv_core::settings::DisplayMode;
+use cv_core::settings::{DisplayMode, IconSize};
 use gtk::prelude::*;
 
 use crate::screen::{Screen, drawn, key, settle, text_of, wait_until};
@@ -19,6 +20,7 @@ use crate::shown::{create, file_cell, file_cells};
 struct Shown {
     screen: Rc<Screen>,
     window: gtk::Window,
+    pictures: Rc<Pictures>,
     view: FileView,
     model: FileModel,
     folder: tempfile::TempDir,
@@ -39,6 +41,7 @@ impl Shown {
         let shown = Self {
             screen,
             window,
+            pictures,
             view,
             model,
             folder,
@@ -378,14 +381,131 @@ fn tiles_move_by_their_columns_and_by_pages() {
 fn whole_tiles_of_the_design_size_stand_from_the_left_edge() {
     let shown = Shown::many();
     shown.view.set_mode(DisplayMode::IconView);
-    settle(&shown.window);
     // Виділення не зсуває сітку вбік.
     shown.view.select_only(1);
-    let places: Vec<_> = (0..2)
-        .map(|position| shown.cell(position).compute_bounds(&shown.view).unwrap())
-        .map(|bounds| (bounds.x(), bounds.width()))
-        .collect();
-    assert_eq!(places, [(12.0, 216.0), (12.0 + 216.0 + 8.0, 216.0)]);
+    for (size, picture) in IconSize::ALL.into_iter().zip([75, 100, 125, 150, 175, 200]) {
+        shown.view.set_icon_size(size);
+        settle(&shown.window);
+        #[allow(clippy::cast_precision_loss)]
+        let tile = (picture + 16) as f32;
+        let places: Vec<_> = (0..2)
+            .map(|position| shown.cell(position).compute_bounds(&shown.view).unwrap())
+            .map(|bounds| (bounds.x(), bounds.width()))
+            .collect();
+        assert_eq!(places, [(12.0, tile), (12.0 + tile + 8.0, tile)]);
+        for cell in shown.cells().into_iter().filter(WidgetExt::is_mapped) {
+            let tile = cell.downcast::<FileTile>().unwrap();
+            assert_eq!(tile.picture().width(), picture);
+            let icon = tile.picture().paintable().unwrap();
+            assert_eq!(icon.intrinsic_width(), picture);
+        }
+    }
+}
+
+#[gtk::test]
+fn another_size_keeps_the_thumbnail_and_the_icon_found_by_the_contents() {
+    let shown = Shown::new(&["photo.jpg", "notes"]);
+    shown.view.set_mode(DisplayMode::IconView);
+    settle(&shown.window);
+    let picture = |position| {
+        let tile = shown.cell(position).downcast::<FileTile>().unwrap();
+        tile.picture().clone()
+    };
+    let looks_unknown = || {
+        let picture = picture(1);
+        picture.paintable() == Some(shown.pictures.named("cv-file", picture.side()))
+    };
+    // Усередині не зображення, тож замість мініатюри прийде значок.
+    assert!(wait_until(
+        || !looks_unknown() && picture(0).paintable().is_some()
+    ));
+    let thumbnail = gtk::gdk::MemoryTexture::new(
+        2,
+        1,
+        gtk::gdk::MemoryFormat::R8g8b8,
+        &gtk::glib::Bytes::from_static(&[0; 6]),
+        6,
+    );
+    picture(0).set_paintable(Some(thumbnail.clone().upcast()));
+
+    shown.view.set_icon_size(IconSize::ExtraSmall);
+    assert_eq!(picture(0).paintable(), Some(thumbnail.upcast()));
+    assert!(!looks_unknown());
+}
+
+/// Файли, яких видно хоча б частину.
+fn on_screen(shown: &Shown) -> BTreeSet<u32> {
+    let area = shown.view.area();
+    let frame = area.compute_bounds(&area).unwrap();
+    let cells = shown.cells().into_iter().filter(WidgetExt::is_mapped);
+    cells
+        .filter(|cell| {
+            let bounds = cell.compute_bounds(&area).unwrap();
+            frame.intersection(&bounds).is_some()
+        })
+        .map(|cell| {
+            let name = text_of(&cell, "name");
+            name.strip_suffix(".txt").unwrap().parse().unwrap()
+        })
+        .collect()
+}
+
+#[gtk::test]
+fn another_size_keeps_the_place_and_the_selection() {
+    // Виділений файл на екрані й далеко від нього.
+    for (selected, scroll) in [(301, None), (0, Some(30_000.0))] {
+        let shown = Shown::many();
+        shown.view.set_mode(DisplayMode::IconView);
+        shown.view.select_only(selected);
+        settle(&shown.window);
+        if let Some(scroll) = scroll {
+            shown.view.restore_scroll(scroll);
+            assert!(wait_until(|| shown.view.scroll_offset() >= scroll));
+            settle(&shown.window);
+        }
+        for size in [
+            IconSize::ExtraLarge,
+            IconSize::Small,
+            IconSize::ExtraSmall,
+            IconSize::Largest,
+        ] {
+            let before = on_screen(&shown);
+            shown.view.set_icon_size(size);
+            settle(&shown.window);
+            let after = on_screen(&shown);
+            // Ряди стали іншої довжини, тож скраю файли трохи не ті.
+            let kept = after.intersection(&before).count();
+            assert!(
+                2 * kept > before.len().min(after.len()),
+                "{size:?}: було {before:?}, стало {after:?}"
+            );
+            assert_eq!(shown.selected(), selected.to_string());
+        }
+    }
+}
+
+#[gtk::test]
+fn only_the_wheel_with_ctrl_over_tiles_asks_for_another_size() {
+    let shown = Shown::many();
+    let asked = Rc::new(RefCell::new(Vec::new()));
+    shown.view.connect_zoom({
+        let asked = Rc::clone(&asked);
+        move |_, is_in| asked.borrow_mut().push(is_in)
+    });
+    let area = shown.view.area();
+    // Рядки мають один розмір: їх Ctrl лише прокручує.
+    shown.screen.turn_wheel(&[key::CTRL], &area, 1);
+    assert!(wait_until(|| shown.view.scroll_offset() > 0.0));
+
+    shown.view.set_mode(DisplayMode::IconView);
+    settle(&shown.window);
+    shown.screen.turn_wheel(&[key::CTRL], &area, 2);
+    shown.screen.turn_wheel(&[key::CTRL], &area, -1);
+    assert!(shown.view.scroll_offset() <= 0.0);
+
+    shown.screen.turn_wheel(&[], &area, 1);
+    assert!(wait_until(|| shown.view.scroll_offset() > 0.0));
+    assert_eq!(asked.take(), [false, false, true]);
 }
 
 #[gtk::test]

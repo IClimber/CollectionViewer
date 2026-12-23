@@ -136,6 +136,13 @@ impl RenameField {
     /// віддається й не забирається вдруге в ту саму мить, від чого виділення губилося б.
     pub fn set_name(&self, name: &str, selected: i32) {
         let buffer = gtk::TextBuffer::new(None);
+        // Те саме, що `without_hyphens` для написів.
+        let whole = gtk::TextTag::builder().insert_hyphens(false).build();
+        buffer.tag_table().add(&whole);
+        buffer.connect_changed(move |buffer| {
+            let (start, end) = buffer.bounds();
+            buffer.apply_tag(&whole, &start, &end);
+        });
         buffer.set_text(name);
         buffer.select_range(&buffer.iter_at_offset(selected), &buffer.start_iter());
         // Назва — один рядок, тож розриви вставленого тексту стають пробілами.

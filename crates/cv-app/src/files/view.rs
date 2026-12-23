@@ -6,14 +6,15 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use cv_core::settings::{DisplayMode, SortBy};
+use cv_core::settings::{DisplayMode, IconSize, SortBy};
 use futures_util::future::{OptionFuture, join};
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use gtk::{gdk, glib};
 
 use super::model::FileModel;
-use super::pictures::Pictures;
+use super::pictures::{Facts, Pictures};
+use super::tiles::Tiles;
 use super::{Entry, FileItem, file_list};
 use crate::tokens::SIZE_ICON;
 use crate::widgets::entry::{FileRow, FileTile, set_hidden_item, set_renamed_item};
@@ -30,7 +31,7 @@ mod imp {
     use gtk::subclass::prelude::*;
     use gtk::{gdk, glib};
 
-    use super::{DisplayMode, Pictures};
+    use super::{DisplayMode, Facts, IconSize, Pictures};
     use crate::files::FileModel;
     use crate::files::rename::Renaming;
     use crate::files::tiles::{TileArea, Tiles};
@@ -42,6 +43,8 @@ mod imp {
     pub(super) struct Shown {
         pub(super) item: gtk::ListItem,
         pub(super) loading: glib::JoinHandle<()>,
+        /// Прочитане з диска, за яким уточнено значок.
+        pub(super) facts: Option<Facts>,
     }
 
     /// Куди прокрутити список, щойно він розкладеться.
@@ -62,10 +65,14 @@ mod imp {
         pub(in crate::files) hint: gtk::Label,
         pub(super) list: gtk::ListView,
         pub(super) grid: gtk::GridView,
-        tiles: TileArea,
+        pub(super) tiles: TileArea,
         pub(in crate::files) mode: Cell<DisplayMode>,
         /// Чи показувати в назвах теги.
         pub(in crate::files) with_tags: Cell<bool>,
+        /// Розмір плиток.
+        pub(super) icon_size: Cell<IconSize>,
+        /// Прокручене з Ctrl, чого ще замало на наступний розмір, у поділках коліщатка.
+        pub(in crate::files) turned: Cell<f64>,
         pub(super) pictures: OnceCell<Rc<Pictures>>,
         /// Показане зараз, за віджетом усередині рядка.
         pub(super) shown: RefCell<HashMap<gtk::Widget, Shown>>,
@@ -101,11 +108,13 @@ mod imp {
                     .vexpand(true)
                     .build(),
                 hint: floating_hint("", gtk::Align::End),
-                tiles: TileArea::new(&grid, Tiles::default()),
+                tiles: TileArea::new(&grid, Tiles::files(IconSize::default())),
                 list,
                 grid,
                 mode: Cell::new(DisplayMode::ListView),
                 with_tags: Cell::new(true),
+                icon_size: Cell::default(),
+                turned: Cell::default(),
                 pictures: OnceCell::new(),
                 shown: RefCell::default(),
                 deferred: Cell::new(None),
@@ -140,6 +149,9 @@ mod imp {
                     Signal::builder("show-menu")
                         .param_types([gdk::Rectangle::static_type()])
                         .build(),
+                    Signal::builder("zoom")
+                        .param_types([bool::static_type()])
+                        .build(),
                 ]
             })
         }
@@ -169,6 +181,7 @@ mod imp {
                 .set_factory(Some(&view.factory(DisplayMode::IconView)));
             view.connect_pointer();
             view.connect_drag();
+            view.connect_wheel();
             view.watch_scrolling();
             self.show_list(None);
         }
@@ -262,7 +275,7 @@ glib::wrapper! {
     /// Список файлів із заголовками стовпців, повідомленням і набраними літерами поверх.
     ///
     /// Сигнали: `open-entry` — двічі клацнули по файлу; `show-menu` — попросили контекстне меню
-    /// біля цього місця (файл під ним уже виділено).
+    /// біля цього місця (файл під ним уже виділено); `zoom` — попросили більші плитки або менші.
     pub struct FileView(ObjectSubclass<imp::FileView>)
         @extends gtk::Box, gtk::Widget,
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget, gtk::Orientable;
@@ -313,6 +326,33 @@ impl FileView {
                 self.close_name_field();
                 self.refresh();
             });
+        }
+    }
+
+    /// Показує плитки такого розміру.
+    pub fn set_icon_size(&self, size: IconSize) {
+        let imp = self.imp();
+        if imp.icon_size.replace(size) == size {
+            return;
+        }
+        imp.tiles.set_tiles(Tiles::files(size));
+        for (cell, shown) in imp.shown.borrow().iter() {
+            let (Some(tile), Some(file)) = (
+                cell.downcast_ref::<FileTile>(),
+                shown.item.item().and_downcast::<FileItem>(),
+            ) else {
+                continue;
+            };
+            tile.set_size(size);
+            // Мініатюра та сама для всіх розмірів, а значок у кожного свій.
+            let picture = tile.picture();
+            let has_icon = picture
+                .paintable()
+                .is_some_and(|paintable| !paintable.is::<gdk::Texture>());
+            if has_icon && let Some(pictures) = imp.pictures.get() {
+                let icon = pictures.icon(file.entry(), shown.facts.as_ref(), picture.side());
+                picture.set_paintable(Some(icon));
+            }
         }
     }
 
@@ -594,6 +634,9 @@ impl FileView {
         else {
             return;
         };
+        if let Some(tile) = cell.downcast_ref::<FileTile>() {
+            tile.set_size(self.imp().icon_size.get());
+        }
         self.fill(file.entry(), &cell);
         set_renamed_item(&cell, self.renamed_position() == Some(item.position()));
         let loading = glib::spawn_future_local(glib::clone!(
@@ -606,6 +649,7 @@ impl FileView {
         let shown = imp::Shown {
             item: item.clone(),
             loading,
+            facts: None,
         };
         self.imp().shown.borrow_mut().insert(cell, shown);
     }
@@ -635,7 +679,7 @@ impl FileView {
         if let (Some(picture), Some(pictures)) = (picture_of(cell), self.imp().pictures.get()) {
             picture.set_link(entry.is_link());
             if !Pictures::has_thumbnail(entry) {
-                picture.set_paintable(Some(pictures.icon(entry, picture.side())));
+                picture.set_paintable(Some(pictures.icon(entry, None, picture.side())));
             }
         }
     }
@@ -685,8 +729,12 @@ impl FileView {
             if let Some(row) = row {
                 Self::fill_details(entry, row);
             }
-            if needs_icon && let Some(icon) = pictures.icon_from(&facts, picture.side()) {
+            if needs_icon {
+                let icon = pictures.icon(entry, Some(&facts), picture.side());
                 picture.set_paintable(Some(icon));
+                if let Some(shown) = self.imp().shown.borrow_mut().get_mut(&cell) {
+                    shown.facts = Some(facts);
+                }
             }
         };
         let show_thumbnail = async {
@@ -694,7 +742,7 @@ impl FileView {
                 return;
             };
             picture.set_paintable(Some(
-                thumbnail.map_or_else(|| pictures.icon(entry, picture.side()), Cast::upcast),
+                thumbnail.map_or_else(|| pictures.icon(entry, None, picture.side()), Cast::upcast),
             ));
         };
         join(show_facts, show_thumbnail).await;

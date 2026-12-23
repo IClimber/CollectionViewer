@@ -24,7 +24,7 @@ use cv_app::widgets::{
     bar_separator, button, check_button, floating_hint, ghost_button, icon, icon_button, label,
     labelled, line, message, number_field, primary_button, select, stack,
 };
-use cv_core::settings::{Settings, SortBy, Theme};
+use cv_core::settings::{IconSize, Settings, SortBy, Theme};
 use gtk::prelude::*;
 use gtk::{Orientation, StateFlags, gdk, gio, glib, graphene, pango};
 
@@ -666,6 +666,19 @@ fn file_rows() -> gtk::Box {
     files
 }
 
+/// Тека, якщо ширина нульова, інакше файл із мініатюрою.
+fn file_tile(size: IconSize, name: &str, width: i32, height: i32) -> FileTile {
+    let tile = FileTile::default();
+    tile.set_size(size);
+    tile.set_name(name);
+    tile.picture().set_paintable(Some(if width == 0 {
+        themed_icon("folder", tile.picture().side())
+    } else {
+        picture(width, height, [150, 100, 80])
+    }));
+    tile
+}
+
 fn file_tiles() -> gtk::Box {
     let files = stack(Orientation::Vertical, &["files", "gap-2"]);
     let first = stack(Orientation::Horizontal, &["gap-2"]);
@@ -682,13 +695,7 @@ fn file_tiles() -> gtk::Box {
     .into_iter()
     .enumerate()
     {
-        let tile = FileTile::default();
-        tile.set_name(name);
-        tile.picture().set_paintable(Some(if width == 0 {
-            themed_icon("folder", tile.picture().side())
-        } else {
-            picture(width, height, [150, 100, 80])
-        }));
+        let tile = file_tile(IconSize::default(), name, width, height);
         tile.picture().set_link(matches!(index, 1 | 4));
         match index {
             2 => {
@@ -703,6 +710,19 @@ fn file_tiles() -> gtk::Box {
     }
     files.append(&first);
     files.append(&second);
+    for size in IconSize::ALL.into_iter().rev() {
+        let tiles = row();
+        for (name, width, height) in [
+            ("Best shots", 0, 0),
+            ("IMG_2031 {#mountains #2024}.jpg", 200, 133),
+            ("IMG_2047.jpg", 150, 200),
+        ] {
+            let tile = file_tile(size, name, width, height);
+            tile.picture().set_link(width == 0);
+            tiles.append(&tile);
+        }
+        files.append(&captioned(size.name(), &tiles));
+    }
     files
 }
 
@@ -769,7 +789,12 @@ fn link_emblems() -> gtk::Box {
     let page = page();
     let emblems = row();
     for (text, picture) in [
-        ("On a tile", Picture::thumbnail()),
+        ("On a tile", Picture::thumbnail(IconSize::Largest)),
+        ("On a small tile", Picture::thumbnail(IconSize::Small)),
+        (
+            "On the smallest tile",
+            Picture::thumbnail(IconSize::ExtraSmall),
+        ),
         ("On a list icon", Picture::icon()),
     ] {
         picture.set_paintable(Some(themed_icon("folder", picture.side())));

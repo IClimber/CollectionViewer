@@ -2,7 +2,7 @@
 
 #![allow(clippy::expect_used, clippy::unwrap_used, missing_docs)]
 
-use cv_core::settings::{DisplayMode, PlatformDefaults, Settings, SortBy, Theme};
+use cv_core::settings::{DisplayMode, IconSize, PlatformDefaults, Settings, SortBy, Theme};
 use serde_json::Value;
 
 /// Типові значення, з якими записано очікувані відповіді: справжні залежать від того, який
@@ -114,6 +114,23 @@ fn the_theme_of_the_system_is_kept_in_the_file() {
         ),
     ] {
         assert_eq!(Settings::load(text, &platform()).theme, theme, "{text}");
+    }
+}
+
+#[test]
+fn the_size_of_icons_is_kept_in_the_file() {
+    let text = cv_fixtures::text("corpora/settings/52-icon-size.input");
+    let settings = Settings::load(&text, &platform());
+    assert_eq!(settings.icon_size, IconSize::Small);
+    assert_eq!(settings.to_json(), text.trim_end());
+
+    for (text, size) in [
+        (r#"{"iconSize": "extrasmall"}"#, IconSize::ExtraSmall),
+        (r#"{"iconSize": "Largest"}"#, IconSize::Largest),
+        (r#"{"iconSize": "Enormous"}"#, IconSize::Largest),
+        (r#"{"displayMode": "IconView"}"#, IconSize::Largest),
+    ] {
+        assert_eq!(Settings::load(text, &platform()).icon_size, size, "{text}");
     }
 }
 

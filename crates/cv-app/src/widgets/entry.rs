@@ -3,16 +3,17 @@
 //! Плитки й рядки файлів — для списків на мільйони елементів: їхній розмір не залежить від
 //! вмісту, тож прокрутка не тягне за собою нової розкладки.
 
-use cv_core::settings::SortBy;
+use cv_core::settings::{IconSize, SortBy};
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use gtk::{glib, pango};
 
-use super::{Glyph, Picture, icon, label, line, set_class, stack};
+use super::{Glyph, Picture, icon, label, line, set_class, stack, without_hyphens};
 
 /// Напис, розмір якого не залежить від тексту.
 fn cell(classes: &[&str]) -> gtk::Inscription {
     gtk::Inscription::builder()
+        .attributes(&without_hyphens())
         .css_classes(classes.to_vec())
         .text_overflow(gtk::InscriptionOverflow::EllipsizeEnd)
         .min_chars(0)
@@ -40,7 +41,7 @@ mod imp {
     use gtk::subclass::prelude::*;
     use gtk::{glib, pango};
 
-    use super::cell;
+    use super::{IconSize, cell};
     use crate::tokens::SIZE_AVATAR;
     use crate::widgets::Picture;
 
@@ -53,7 +54,7 @@ mod imp {
     impl Default for FileTile {
         fn default() -> Self {
             Self {
-                picture: Picture::thumbnail(),
+                picture: Picture::thumbnail(IconSize::default()),
                 name: cell(&["name"]),
             }
         }
@@ -188,6 +189,11 @@ impl FileTile {
     #[must_use]
     pub fn picture(&self) -> &Picture {
         &self.imp().picture
+    }
+
+    /// Дає плитці розмір.
+    pub fn set_size(&self, size: IconSize) {
+        self.imp().picture.set_thumbnail_size(size);
     }
 
     /// Місце назви.

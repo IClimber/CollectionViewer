@@ -120,17 +120,24 @@ button.fs-field .value { flex: 1; min-width: 0; overflow: hidden; text-overflow:
 .fs-side .item.is-drop { box-shadow: inset 0 0 0 var(--border-2) var(--drop); }
 .fs-side .item img { width: var(--size-icon); height: var(--size-icon); object-fit: contain; flex: none; }
 
-/* File list: icon view */
+/* File list: icon view. The size of the pictures is a class on any parent; without one it is the largest */
+:root { --thumb: var(--size-thumb-xxl); --tile: calc(var(--thumb) + 2 * var(--space-2)); }
+.thumb-xs { --thumb: var(--size-thumb-xs); }
+.thumb-sm { --thumb: var(--size-thumb-sm); }
+.thumb-md { --thumb: var(--size-thumb-md); }
+.thumb-lg { --thumb: var(--size-thumb-lg); }
+.thumb-xl { --thumb: var(--size-thumb-xl); }
+.thumb-xs, .thumb-sm, .thumb-md, .thumb-lg, .thumb-xl { --tile: calc(var(--thumb) + 2 * var(--space-2)); }
 .fs-files { flex: 1; min-width: 0; overflow: hidden; padding: var(--space-3); }
 .fs-files.is-drop { box-shadow: inset 0 0 0 var(--border-2) var(--drop); }
-.fs-grid { display: grid; grid-template-columns: repeat(auto-fill, var(--size-tile)); gap: var(--space-2); }
-.fs-tile { width: var(--size-tile); padding: var(--space-2); border-radius: var(--radius-md); display: flex; flex-direction: column; align-items: center; gap: var(--space-2); }
+.fs-grid { display: grid; grid-template-columns: repeat(auto-fill, var(--tile)); gap: var(--space-2); }
+.fs-tile { width: var(--tile); padding: var(--space-2); border-radius: var(--radius-md); display: flex; flex-direction: column; align-items: center; gap: var(--space-2); }
 .fs-tile:hover, .fs-tile.is-hover { background: var(--bg-hover); }
 .fs-tile.is-selected { background: var(--selection); }
 .fs-tile.is-drop { box-shadow: inset 0 0 0 var(--border-2) var(--drop); }
-.fs-thumb { width: var(--size-thumb); height: var(--size-thumb); display: grid; place-items: center; }
+.fs-thumb { width: var(--thumb); height: var(--thumb); display: grid; place-items: center; }
 .fs-pic { position: relative; line-height: 0; }
-.fs-pic > img, .fs-pic > svg { display: block; max-width: var(--size-thumb); max-height: var(--size-thumb); }
+.fs-pic > img, .fs-pic > svg { display: block; max-width: var(--thumb); max-height: var(--thumb); }
 .fs-pic > svg { border-radius: var(--radius-sm); }
 .fs-tile .name { width: 100%; min-height: 32px; text-align: center; font-size: 12px; line-height: 16px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 
@@ -155,12 +162,14 @@ button.fs-field .value { flex: 1; min-width: 0; overflow: hidden; text-overflow:
 .fs-field.rename mark { background: var(--selection); color: var(--text); }
 .fs-tile.is-renamed { position: relative; }
 .fs-tile.is-renamed .name { visibility: hidden; }
-.fs-tile.is-renamed .fs-field { position: absolute; z-index: 1; top: calc(var(--size-thumb) + var(--space-2)); left: 0; width: 100%; height: auto; min-height: var(--size-control); padding: calc((var(--size-control) - 16px) / 2 - var(--border-1)) calc(var(--space-2) - var(--border-1)); box-shadow: inset 0 0 0 var(--border-1) var(--accent); font-size: 12px; line-height: 16px; }
+.fs-tile.is-renamed .fs-field { position: absolute; z-index: 1; top: calc(var(--thumb) + var(--space-2)); left: 0; width: 100%; height: auto; min-height: var(--size-control); padding: calc((var(--size-control) - 16px) / 2 - var(--border-1)) calc(var(--space-2) - var(--border-1)); box-shadow: inset 0 0 0 var(--border-1) var(--accent); font-size: 12px; line-height: 16px; }
 .fs-tile.is-renamed .value { text-align: center; white-space: pre-wrap; overflow-wrap: anywhere; }
 .fs-tr.is-renamed .fs-field { margin-left: calc(-1 * (var(--space-2) + var(--border-1))); }
 
 /* Link emblem */
 .fs-emblem { position: absolute; right: var(--space-2); bottom: var(--space-2); width: var(--size-control); height: var(--size-control); display: grid; place-items: center; border: var(--border-1) solid var(--line-strong); border-radius: var(--radius-sm); background: var(--bg-raised); color: var(--text); line-height: 0; }
+.thumb-sm .fs-emblem, .thumb-md .fs-emblem { right: var(--space-1); bottom: var(--space-1); width: var(--size-control-sm); height: var(--size-control-sm); }
+.thumb-xs .fs-emblem { right: var(--border-2); bottom: var(--border-2); width: var(--space-4); height: var(--space-4); }
 .fs-emblem.sm { width: var(--space-3); height: var(--space-3); right: calc(var(--border-2) * -1); bottom: calc(var(--border-2) * -1); }
 .fs-emblem svg { width: 80%; height: 80%; fill: currentColor; }
 .fs-emblem.sm svg { width: 70%; height: 70%; }

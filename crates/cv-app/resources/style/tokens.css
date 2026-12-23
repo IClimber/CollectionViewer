@@ -22,8 +22,12 @@
   --size-footer: 56px;
   --size-button: 80px;
   --size-icon: 20px;
-  --size-thumb: 200px;
-  --size-tile: 216px;
+  --size-thumb-xs: 75px;
+  --size-thumb-sm: 100px;
+  --size-thumb-md: 125px;
+  --size-thumb-lg: 150px;
+  --size-thumb-xl: 175px;
+  --size-thumb-xxl: 200px;
   --size-tile-sm: 128px;
   --size-avatar: 96px;
   --size-avatar-sm: 48px;

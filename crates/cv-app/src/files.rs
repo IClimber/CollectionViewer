@@ -10,6 +10,7 @@ pub mod tiles;
 pub mod type_ahead;
 pub mod view;
 pub mod walk;
+pub mod zoom;
 
 pub use entry::{Details, Entry};
 pub use model::{FileItem, FileModel};

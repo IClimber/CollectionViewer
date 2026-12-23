@@ -207,6 +207,16 @@ impl Screen {
         self.handle_events();
     }
 
+    /// Крутить коліщатко над віджетом, тримаючи клавіші; від'ємні поділки — вгору.
+    pub(crate) fn turn_wheel(&self, held: &[u32], widget: &impl IsA<gtk::Widget>, notches: i32) {
+        // Коліщатко на X11 — це кнопки 4 і 5.
+        let button = if notches < 0 { 4 } else { 5 };
+        for _ in 0..notches.abs() {
+            self.click_with(held, button, widget);
+        }
+        settle(widget);
+    }
+
     /// Клацає кнопкою `button` у цій точці віджета.
     pub(crate) fn click_into(&self, button: u8, widget: &impl IsA<gtk::Widget>, x: i32, y: i32) {
         self.point_into(widget, x, y);
@@ -381,6 +391,16 @@ pub(crate) fn drawn(widget: &gtk::Widget) -> glib::Bytes {
         widget.height().into(),
     );
     snapshot.to_node().unwrap().serialize()
+}
+
+/// Рядки тексту, які віджет малює: літери, а решта гліфів — номерами.
+pub(crate) fn drawn_lines(widget: &impl IsA<gtk::Widget>) -> Vec<String> {
+    let drawn = drawn(widget.upcast_ref());
+    let lines = str::from_utf8(&drawn).unwrap().lines();
+    lines
+        .filter_map(|line| line.trim().strip_prefix("glyphs: "))
+        .map(|glyphs| glyphs.replace(['"', ';'], ""))
+        .collect()
 }
 
 /// Чи видно у вікні такий напис.

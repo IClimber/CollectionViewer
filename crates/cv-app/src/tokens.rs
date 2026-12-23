@@ -65,11 +65,23 @@ pub const SIZE_BUTTON: i32 = 80;
 /// File and folder icons in list rows and the sidebar.
 pub const SIZE_ICON: i32 = 20;
 
-/// Thumbnail box in the icon view.
-pub const SIZE_THUMB: i32 = 200;
+/// Thumbnail box in the icon view, the smallest size.
+pub const SIZE_THUMB_XS: i32 = 75;
 
-/// Icon view tile: thumbnail plus space-2 padding on each side.
-pub const SIZE_TILE: i32 = 216;
+/// Thumbnail box in the icon view.
+pub const SIZE_THUMB_SM: i32 = 100;
+
+/// Thumbnail box in the icon view.
+pub const SIZE_THUMB_MD: i32 = 125;
+
+/// Thumbnail box in the icon view.
+pub const SIZE_THUMB_LG: i32 = 150;
+
+/// Thumbnail box in the icon view.
+pub const SIZE_THUMB_XL: i32 = 175;
+
+/// Thumbnail box in the icon view, the largest and default size: thumbnails are stored in it.
+pub const SIZE_THUMB_XXL: i32 = 200;
 
 /// Person tile.
 pub const SIZE_TILE_SM: i32 = 128;

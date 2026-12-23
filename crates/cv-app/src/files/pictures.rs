@@ -28,7 +28,7 @@ pub const DRIVE: &str = "cv-drive";
 
 /// Що дізналися про файл із диска.
 #[derive(Debug, Clone)]
-pub(super) struct Facts {
+pub(crate) struct Facts {
     pub(super) details: Details,
     /// Тип вмісту; питається лише тоді, коли з назви він незрозумілий.
     content_type: Option<String>,
@@ -160,10 +160,13 @@ impl Pictures {
         !entry.is_directory() && MediaKind::of(entry.name()).is_some()
     }
 
-    /// Значок файла, доки про нього відома лише назва.
-    pub(crate) fn icon(&self, entry: &Entry, size: i32) -> gdk::Paintable {
+    /// Значок файла за прочитаним із диска, а доки відома лише назва — за нею.
+    pub(crate) fn icon(&self, entry: &Entry, facts: Option<&Facts>, size: i32) -> gdk::Paintable {
         if entry.is_directory() {
             return self.named(FOLDER, size);
+        }
+        if let Some(content_type) = facts.and_then(|facts| facts.content_type.as_ref()) {
+            return self.for_content(content_type, size);
         }
         let (content_type, is_uncertain) =
             gio::content_type_guess(Some(entry.name()), None::<&[u8]>);
@@ -172,12 +175,6 @@ impl Pictures {
         } else {
             self.for_content(&content_type, size)
         }
-    }
-
-    /// Значок, який уточнили дані з диска.
-    pub(super) fn icon_from(&self, facts: &Facts, size: i32) -> Option<gdk::Paintable> {
-        let content_type = facts.content_type.as_ref()?;
-        Some(self.for_content(content_type, size))
     }
 
     fn for_content(&self, content_type: &str, size: i32) -> gdk::Paintable {
