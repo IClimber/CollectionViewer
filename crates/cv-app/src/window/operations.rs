@@ -18,9 +18,10 @@ use gtk::prelude::*;
 use gtk::{gio, glib};
 
 use super::{FAILED_UNEXPECTEDLY, MainWindow};
-use crate::dialogs::{self, InputRequest};
+use crate::dialogs::{self, InputRequest, already_exists};
 use crate::files::Entry;
 use crate::style;
+use crate::text::counted;
 use crate::widgets::has_keyboard;
 
 /// Назва архіву з кількох файлів.
@@ -30,11 +31,16 @@ fn paths(entries: &[Entry]) -> Vec<String> {
     entries.iter().map(Entry::path).collect()
 }
 
+/// Тека й назва: за ними видно, чи це той самий файл.
+fn place(entry: &Entry) -> (&str, &str) {
+    (entry.directory(), entry.name())
+}
+
 /// Як назвати ці елементи в запитанні про них.
 fn subject<'a>(mut names: impl ExactSizeIterator<Item = &'a str>) -> String {
     match (names.len(), names.next()) {
         (1, Some(name)) => format!("\"{name}\""),
-        (count, _) => format!("{count} items"),
+        (count, _) => counted(count as u64, "item"),
     }
 }
 
@@ -51,11 +57,12 @@ fn redo_question(replaced: &[String]) -> String {
         [path] => {
             let (name, place) = (path::file_name(path), path::parent(path));
             let place = path::file_name(place);
-            format!("“{name}” already exists in “{place}”. Do you want to replace it?")
+            let exists = already_exists(name, place);
+            format!("{exists} Do you want to replace it?")
         }
         paths => {
-            let count = paths.len();
-            format!("{count} files already exist. Do you want to replace them?")
+            let files = counted(paths.len() as u64, "file");
+            format!("{files} already exist. Do you want to replace them?")
         }
     }
 }
@@ -279,14 +286,15 @@ impl MainWindow {
     pub(super) async fn rename(&self, title: &str, names: Vec<(String, String)>) -> bool {
         let renamed: HashSet<String> = names.iter().map(|(_, name)| name.clone()).collect();
         let directory = self.directory();
-        let selected: HashSet<String> = paths(&self.selected()).into_iter().collect();
+        let selected = self.selected();
         let is_done = self
             .perform(title, move || FileOperation::rename(names))
             .await;
+        let selected: HashSet<_> = selected.iter().map(place).collect();
         let now_selected = self.selected();
         let is_same_selection = now_selected
             .iter()
-            .all(|entry| selected.contains(&entry.path()));
+            .all(|entry| selected.contains(&place(entry)));
         if is_done && !self.is_searching() && self.directory() == directory && is_same_selection {
             self.shown_files()
                 .select_where(|entry| renamed.contains(entry.name()));

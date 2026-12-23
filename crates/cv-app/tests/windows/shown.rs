@@ -238,6 +238,12 @@ impl Shown {
         );
     }
 
+    /// Виділяє файл без миші: над списком може лежати інше вікно.
+    pub(crate) fn select(&self, name: &str) {
+        let files = self.window.shown_files();
+        files.select_where(|entry| entry.name() == name);
+    }
+
     pub(crate) fn command(&self, name: &str) {
         settle(&self.window);
         let action = self.window.lookup_action(name).unwrap();

@@ -210,6 +210,45 @@ fn quick_steps_through_the_history_add_up() {
     press(&["go-forward", "go-forward", "go-forward"]);
     shown.wait_folder("a/b/c");
     assert!(!shown.is_enabled("go-forward"));
+
+    press(&["go-up", "go-up"]);
+    shown.wait_folder("a");
+    shown.wait_selected("b");
+    press(&["go-back", "go-up"]);
+    shown.wait_folder("a/b");
+}
+
+#[gtk::test]
+fn a_file_rewritten_in_place_shows_its_new_size_and_moves_by_it() {
+    for (sorting_mode, names) in [
+        (SortBy::Name, "a.txt bb.txt cccc.txt"),
+        (SortBy::Size, "bb.txt a.txt cccc.txt"),
+    ] {
+        let shown = Shown::with(
+            &["a.txt", "bb.txt", "cccc.txt"],
+            Settings {
+                display_mode: DisplayMode::ListView,
+                sorting_mode,
+                automatic_refresh: true,
+                automatic_refresh_interval: 100,
+                ..settings()
+            },
+        );
+        // Уміст кожного — його назва.
+        shown.wait_names("a.txt bb.txt cccc.txt");
+        let has = |text: &str| {
+            let texts = all::<gtk::Inscription>(&shown.cell("a.txt"));
+            texts
+                .iter()
+                .any(|it| it.text().is_some_and(|it| it == text))
+        };
+        assert!(wait_until(|| has("5 B")));
+        shown.select("a.txt");
+        fs::write(shown.path("a.txt"), "7 bytes").unwrap();
+        assert!(wait_until(|| has("7 B")), "{sorting_mode:?}");
+        shown.wait_names(names);
+        assert_eq!(shown.selected(), "a.txt");
+    }
 }
 
 #[gtk::test]
@@ -735,14 +774,10 @@ fn one_file_is_renamed_by_its_whole_name_and_several_by_a_pattern() {
 #[gtk::test]
 fn the_file_under_the_name_field_is_renamed_whatever_is_selected() {
     let shown = Shown::new(&["a.txt", "b.txt", "c.txt", "d.txt"]);
-    let select = |name: &str| {
-        let files = shown.window.shown_files();
-        files.select_where(|entry| entry.name() == name);
-    };
     shown.click(&[], "b.txt");
     shown.screen.press(key::F2);
     shown.set_new_name("x.txt");
-    select("a.txt");
+    shown.select("a.txt");
     shown.screen.press(key::ENTER);
     shown.wait_names("a.txt c.txt d.txt x.txt");
     shown.wait_selected("x.txt");
@@ -752,7 +787,7 @@ fn the_file_under_the_name_field_is_renamed_whatever_is_selected() {
     shown.click(&[key::CTRL], "c.txt");
     shown.screen.press(key::F2);
     shown.set_new_name("y");
-    select("a.txt");
+    shown.select("a.txt");
     fs::remove_file(shown.path("d.txt")).unwrap();
     shown.command("reload");
     shown.wait_names("a.txt c.txt x.txt");
@@ -773,8 +808,7 @@ fn a_file_chosen_while_another_is_renamed_stays_chosen() {
         gtk::glib::MainContext::default().iteration(false);
     }
     assert_eq!(shown.names(), "a.txt b.txt");
-    let files = shown.window.shown_files();
-    files.select_where(|entry| entry.name() == "b.txt");
+    shown.select("b.txt");
     shown.wait_names("b.txt z.txt");
     assert_eq!(shown.selected(), "b.txt");
 }

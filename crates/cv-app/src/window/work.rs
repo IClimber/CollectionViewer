@@ -249,10 +249,8 @@ impl MainWindow {
             .borrow_mut()
             .retain(|other| !Arc::ptr_eq(&other.cancel, &cancel));
         self.update_commands();
-        // Окремою змінною: вікна від цього перечитують своє, а замок тим часом ні до чого.
-        let moves = std::mem::take(&mut *lock(&moves));
-        self.follow_moves(&moves);
-        self.follow_photos(&moves);
+        self.follow_moves(&lock(&moves));
+        self.follow_photos(&lock(&moves));
         // Знайшлися обличчя, перейменовано чи видалено фото.
         self.refresh_people();
         self.check_journal().await;

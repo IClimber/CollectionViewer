@@ -1,7 +1,6 @@
 //! Перехід по теках: читання, історія, оновлення.
 
 use std::path::Path;
-use std::rc::Rc;
 use std::sync::Arc;
 use std::time::SystemTime;
 
@@ -16,7 +15,7 @@ use gtk::subclass::prelude::*;
 use super::MainWindow;
 use crate::dialogs::{self, Meanwhile};
 use crate::files::listing::{self, Filter, Order, Update};
-use crate::files::{Details, FileModel};
+use crate::files::{Entry, FileModel};
 use crate::widgets::has_keyboard;
 
 const EMPTY_FOLDER: &str = "This directory is empty.";
@@ -25,6 +24,9 @@ const EMPTY_FOLDER: &str = "This directory is empty.";
 #[derive(Debug)]
 pub(super) struct Loading {
     directory: String,
+    /// На скільки тек історії вона від показаної: назад — від'ємне. `0` — відкривається не з
+    /// історії.
+    offset: isize,
     cancel: Arc<Cancel>,
 }
 
@@ -40,6 +42,15 @@ struct Loaded {
 
 fn modified(directory: &str) -> Option<SystemTime> {
     Path::new(directory).metadata().ok()?.modified().ok()
+}
+
+/// Ті з показаних файлів, що відтоді змінилися, — такими, як вони тепер. Про зниклі скаже тека.
+fn reread(shown: Vec<(u32, Entry)>) -> Vec<(u32, Entry)> {
+    let reread = shown.into_iter().filter_map(|(position, old)| {
+        let new = Entry::at(&old.path())?;
+        (new.known_details() != old.known_details()).then_some((position, new))
+    });
+    reread.collect()
 }
 
 impl MainWindow {
@@ -71,8 +82,7 @@ impl MainWindow {
 
     /// Відкриває теку й додає її в історію. `false` — не відкрилася, і чому, вже сказано.
     pub async fn open_directory(&self, directory: &str) -> bool {
-        self.imp().travel.take();
-        let is_shown = self.show_directory(directory).await;
+        let is_shown = self.show_directory(directory, 0).await.is_ok();
         if is_shown {
             let mut history = self.imp().history.borrow_mut();
             if history.current().map(String::as_str) != Some(directory) {
@@ -83,8 +93,9 @@ impl MainWindow {
         is_shown
     }
 
-    /// Показує теку, не чіпаючи історії.
-    async fn show_directory(&self, directory: &str) -> bool {
+    /// Показує теку, не чіпаючи історії; `offset` — де вона в ній ([`Loading::offset`]). Чому не
+    /// вийшло, вже сказано, крім того, що теки з історії більше немає.
+    async fn show_directory(&self, directory: &str, offset: isize) -> Result<(), listing::Error> {
         if let Some(collection) = self.host().collection()
             && collection.place().relative(directory).is_none()
         {
@@ -94,22 +105,24 @@ impl MainWindow {
                  Close the collection to browse other folders."
             ))
             .await;
-            return false;
+            return Err(listing::Error::Cancelled);
         }
-        match self.load(directory).await {
+        match self.load(directory, offset).await {
             Ok(loaded) => {
                 self.show_loaded(directory, loaded);
-                true
+                Ok(())
             }
             Err(error) => {
                 // Лишилася попередня тека, а її тим часом могли змінити.
                 if self.imp().loading.borrow().is_none() && self.imp().is_reload_due.take() {
                     self.reload();
                 }
-                if !matches!(error, listing::Error::Cancelled) {
-                    self.show_error(&error.to_string()).await;
+                match error {
+                    listing::Error::Cancelled => {}
+                    listing::Error::Missing(_) if offset != 0 => {}
+                    _ => self.show_error(&error.to_string()).await,
                 }
-                false
+                Err(error)
             }
         }
     }
@@ -124,14 +137,17 @@ impl MainWindow {
     }
 
     /// Читає теку у фоні. Нове читання скасовує те, що йде.
-    async fn load(&self, directory: &str) -> Result<Loaded, listing::Error> {
+    async fn load(&self, directory: &str, offset: isize) -> Result<Loaded, listing::Error> {
         let imp = self.imp();
         self.cancel_loading();
         let cancel = Arc::new(Cancel::new());
         imp.loading.replace(Some(Loading {
             directory: directory.to_owned(),
+            offset,
             cancel: Arc::clone(&cancel),
         }));
+        // Куди можна далі, залежить від того, що вже відкривається.
+        self.update_commands();
 
         let filter = self.filter();
         let order = Order::of(&self.settings());
@@ -318,7 +334,7 @@ impl MainWindow {
         if is_leaving {
             self.imp().is_reload_due.set(true);
         } else {
-            self.show_directory(&directory).await;
+            let _ = self.show_directory(&directory, 0).await;
         }
     }
 
@@ -328,40 +344,46 @@ impl MainWindow {
         self.reload();
     }
 
-    /// Перечитує теку, якщо змінили її або котрийсь із файлів на екрані: про файл, записаний на
-    /// тому самому місці, тека не знає.
+    /// Показує, що змінилося в теці. Про файл, записаний на тому самому місці, вона не знає, тож
+    /// файли на екрані перевіряються й самі.
     pub(super) fn refresh_if_changed(&self) {
         let imp = self.imp();
         let is_loading = imp.loading.borrow().is_some();
         let is_dragging = self.layout().files.dragged_with().is_some();
-        if self.is_searching() || is_loading || is_dragging {
+        // Диск може відповідати довше, ніж чекає таймер.
+        if self.is_searching() || is_loading || is_dragging || imp.is_checking.replace(true) {
             return;
         }
         let (directory, shown) = (self.directory(), imp.modified.get());
-        let files = self.layout().files.shown_details();
+        let files = self.layout().files.shown_entries();
         self.spawn(async move |window| {
             let read = gio::spawn_blocking({
                 let directory = directory.clone();
                 move || {
                     let changed = modified(&directory)?;
-                    let is_same = Some(changed) == shown
-                        && files
-                            .iter()
-                            .all(|(path, details)| Details::read(path) == *details);
-                    Some((changed, is_same))
+                    let is_same = Some(changed) == shown;
+                    let files = if is_same { reread(files) } else { Vec::new() };
+                    (!is_same || !files.is_empty()).then_some((changed, files))
                 }
             })
             .await;
-            // Теку, якої вже немає, лишаємо показаною.
-            let Ok(Some((changed, is_same))) = read else {
+            let imp = window.imp();
+            imp.is_checking.set(false);
+            // Не змінилося нічого, або теки вже немає: тоді вона лишається показаною.
+            let Ok(Some((changed, files))) = read else {
                 return;
             };
             let is_there = window.directory() == directory && !window.is_searching();
-            let is_loading = window.imp().loading.borrow().is_some();
-            if is_same || window.imp().modified.get() != shown || !is_there || is_loading {
+            let is_loading = imp.loading.borrow().is_some();
+            if imp.modified.get() != shown || !is_there || is_loading {
                 return;
             }
-            match window.load(&directory).await {
+            if !files.is_empty() && !Order::of(&window.settings()).needs_details() {
+                let view = &window.layout().files;
+                view.keep_keyboard(|| imp.folder.replace_rows(files));
+                return;
+            }
+            match window.load(&directory, 0).await {
                 Ok(loaded) => window.show_loaded(&directory, loaded),
                 Err(error) => {
                     // Про це ніхто не просив, тож і повідомлення немає; знову — після нової зміни.
@@ -380,27 +402,30 @@ impl MainWindow {
     }
 
     pub(super) fn has_way_back(&self) -> bool {
-        self.place_at(self.heading() - 1).is_some()
+        self.can_travel(self.heading() - 1)
     }
 
     pub(super) fn can_go_forward(&self) -> bool {
-        self.place_at(self.heading() + 1).is_some()
+        self.can_travel(self.heading() + 1)
+    }
+
+    /// Чи є в історії тека за стільки кроків від показаної.
+    fn can_travel(&self, offset: isize) -> bool {
+        let (direction, steps) = Direction::of(offset);
+        offset == 0 || direction.nth(&self.imp().history.borrow(), steps).is_some()
     }
 
     /// На скільки тек історії від показаної та, яка зараз відкривається.
     fn heading(&self) -> isize {
-        let travel = self.imp().travel.borrow();
-        travel.as_deref().copied().unwrap_or(0)
+        let loading = self.imp().loading.borrow();
+        loading.as_ref().map_or(0, |loading| loading.offset)
     }
 
-    /// Тека історії за стільки кроків від показаної.
-    fn place_at(&self, offset: isize) -> Option<String> {
-        if offset == 0 {
-            return Some(self.directory());
-        }
-        let (direction, steps) = Direction::of(offset);
-        let history = self.imp().history.borrow();
-        direction.nth(&history, steps).cloned()
+    /// Тека, яка зараз відкривається, а якщо ніяка — показана. Кожен наступний крок іде від неї.
+    fn destination(&self) -> String {
+        let loading = self.imp().loading.borrow();
+        let opening = loading.as_ref().map(|loading| loading.directory.clone());
+        opening.unwrap_or_else(|| self.directory())
     }
 
     /// Назад; із результатів пошуку — до теки під ними.
@@ -409,11 +434,8 @@ impl MainWindow {
             self.close_search().await;
             return;
         }
-        let heading = self.heading();
-        let left = self.place_at(heading);
-        if self.travel(heading - 1).await
-            && let Some(left) = left
-        {
+        let left = self.destination();
+        if self.travel(self.heading() - 1).await {
             self.select_path(&left);
         }
     }
@@ -424,66 +446,41 @@ impl MainWindow {
     }
 
     /// Переходить на `offset` тек історії від показаної: назад — від'ємне. Теки, яких уже немає,
-    /// з неї зникають. Новий перехід чи інша тека скасовують той, що триває. Каже, чи тека
-    /// відкрилася.
+    /// з неї зникають. Каже, чи тека відкрилася.
     pub(super) async fn travel(&self, offset: isize) -> bool {
-        if self.place_at(offset).is_none() {
+        if offset == 0 {
+            // Тека, від якої йшли, ще на екрані.
+            self.cancel_loading();
+            self.update_commands();
             return false;
         }
-        let imp = self.imp();
-        self.cancel_loading();
-        let travel = Rc::new(offset);
-        imp.travel.replace(Some(Rc::clone(&travel)));
-        self.update_commands();
-        let is_shown = self.follow_history(&travel).await;
-        let is_latest = self.is_latest(&travel);
-        if is_latest {
-            imp.travel.take();
-        }
-        self.update_commands();
-        is_latest && is_shown
-    }
-
-    fn is_latest(&self, travel: &Rc<isize>) -> bool {
-        let latest = self.imp().travel.borrow();
-        latest
-            .as_ref()
-            .is_some_and(|latest| Rc::ptr_eq(latest, travel))
-    }
-
-    async fn follow_history(&self, travel: &Rc<isize>) -> bool {
+        let (direction, steps) = Direction::of(offset);
         let history = &self.imp().history;
-        let (direction, steps) = Direction::of(**travel);
-        loop {
+        let is_shown = loop {
             let target = direction.nth(&history.borrow(), steps).cloned();
             let Some(target) = target else {
-                return false;
+                break false;
             };
-            let is_there = gio::spawn_blocking({
-                let target = target.clone();
-                move || Path::new(&target).is_dir()
-            })
-            .await
-            .unwrap_or(false);
-            if !self.is_latest(travel) {
-                return false;
-            }
-            if is_there {
+            match self.show_directory(&target, offset).await {
                 // Доки тека не відкрилася, історія стоїть на показаній.
-                let is_shown = self.show_directory(&target).await;
-                if is_shown {
+                Ok(()) => {
                     self.return_to_scroll(&target);
                     direction.go(&mut history.borrow_mut(), steps);
+                    break true;
                 }
-                return is_shown;
+                Err(listing::Error::Missing(_)) => {
+                    direction.forget(&mut history.borrow_mut(), steps);
+                }
+                Err(_) => break false,
             }
-            direction.forget(&mut history.borrow_mut(), steps);
-        }
+        };
+        self.update_commands();
+        is_shown
     }
 
     /// На теку вище; вище кореня колекції піднятися не можна.
     pub async fn go_up(&self) {
-        let left = self.directory();
+        let left = self.destination();
         let is_root = self
             .host()
             .collection()

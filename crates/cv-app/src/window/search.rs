@@ -291,7 +291,6 @@ impl MainWindow {
             return;
         };
         self.cancel_loading();
-        imp.travel.take();
         self.remember_scroll();
         imp.is_searching.set(true);
         let files = &self.layout().files;

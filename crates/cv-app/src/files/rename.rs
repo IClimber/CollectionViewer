@@ -31,7 +31,6 @@ struct Renamed {
     position: u32,
     /// Усе, що було виділено, коли поле відкрили.
     entries: Vec<Entry>,
-    is_pattern: bool,
 }
 
 impl FileView {
@@ -64,8 +63,9 @@ impl FileView {
         let listed = self.model()?.entries();
         let left = listed
             .iter()
-            .filter(|entry| asked.remove(&(entry.directory(), entry.name())));
-        Some((left.cloned().collect(), renamed.is_pattern))
+            .filter(|entry| asked.remove(&(entry.directory(), entry.name())))
+            .take(renamed.entries.len());
+        Some((left.cloned().collect(), renamed.entries.len() > 1))
     }
 
     /// Відкриває поле над назвою виділеного. Кілька файлів дістають спільну назву, а розширення в
@@ -95,7 +95,6 @@ impl FileView {
             entry,
             position,
             entries,
-            is_pattern,
         }));
         field.grab_focus();
         // Обрізаний краєм файл показується цілим.

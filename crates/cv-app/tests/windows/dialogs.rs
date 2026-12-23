@@ -97,11 +97,12 @@ fn input(dialog: &gtk::Window) -> gtk::Text {
     find(dialog)
 }
 
+fn explanation_label(dialog: &gtk::Window) -> gtk::Label {
+    with_class(dialog, "input-message").downcast().unwrap()
+}
+
 fn explanation(dialog: &gtk::Window) -> glib::GString {
-    with_class(dialog, "input-message")
-        .downcast::<gtk::Label>()
-        .unwrap()
-        .label()
+    explanation_label(dialog).label()
 }
 
 #[gtk::test]
@@ -202,9 +203,7 @@ fn what_cannot_be_a_tag_is_explained_and_the_rest_stays() {
     assert!(!done.is_sensitive());
     settle(&dialog);
     assert_eq!(dialog.height(), height);
-    let message = with_class(&dialog, "input-message");
-    let message = message.downcast::<gtk::Label>().unwrap();
-    assert!(!message.layout().is_ellipsized());
+    assert!(!explanation_label(&dialog).layout().is_ellipsized());
     // Навіть підтверджене Enter-ом, воно нічого не забирає: теги на місці, його можна прибрати.
     asked.screen.press(key::ENTER);
     asked.screen.press(key::ENTER);

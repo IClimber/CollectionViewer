@@ -11,13 +11,17 @@ const WIDTH: i32 = 560;
 /// Скільки назв показати.
 const MAX_NAMES: usize = 5;
 
+/// Каже, що в теці `place` вже є такий файл.
+pub(crate) fn already_exists(name: &str, place: &str) -> String {
+    format!("“{name}” already exists in “{place}”.")
+}
+
 /// Питає, що робити з однойменними; `names` не порожні. `None` — не вставляти нічого.
 pub async fn conflict(parent: &gtk::Window, place: &str, names: &[String]) -> Option<Conflict> {
     let dialog = Dialog::new(parent, "Replace or skip files");
     dialog.window().set_default_width(WIDTH);
     if let [name] = names {
-        let text = format!("“{name}” already exists in “{place}”.");
-        dialog.add_message(&message(&text, &[]));
+        dialog.add_message(&message(&already_exists(name, place), &[]));
     } else {
         let text = format!(
             "{} items with the same names already exist in “{place}”:",

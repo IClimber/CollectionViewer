@@ -1,6 +1,7 @@
 //! Вміст теки: що в ній є, у якому порядку це показати й що змінилося відтоді.
 
 use std::cmp::Ordering;
+use std::collections::HashSet;
 use std::fmt;
 use std::fs;
 use std::io;
@@ -36,6 +37,11 @@ impl Order {
         }
     }
 
+    /// Чи залежить порядок від часу зміни чи розміру.
+    pub(crate) fn needs_details(self) -> bool {
+        matches!(self.by, SortBy::Date | SortBy::Size)
+    }
+
     /// Хто з двох іде першим; рівні — лише елементи з однією назвою.
     fn compare(self, left: &Entry, right: &Entry) -> Ordering {
         let directories_first = right.is_directory().cmp(&left.is_directory());
@@ -57,7 +63,7 @@ impl Order {
 
     /// Впорядковує; дані, потрібні для порядку, читаються з диска.
     fn sort(self, entries: &mut [Entry], cancel: &Cancel) -> Result<(), Cancelled> {
-        if matches!(self.by, SortBy::Date | SortBy::Size) {
+        if self.needs_details() {
             entries.par_iter().try_for_each(|entry| {
                 cancel.check()?;
                 entry.details();
@@ -176,6 +182,16 @@ impl Update {
     /// Файл, дані якого вже показано, змінений, якщо змінилися вони: тоді й мініатюра його інша.
     #[must_use]
     pub fn between(old: &[Entry], mut new: Vec<Entry>, order: Order) -> Self {
+        if !order.needs_details() {
+            // Разом це швидше, ніж по одному під час порівняння.
+            let known = old.iter().filter(|entry| entry.known_details().is_some());
+            let known: HashSet<_> = known.map(Entry::name).collect();
+            new.par_iter()
+                .filter(|entry| known.contains(entry.name()))
+                .for_each(|entry| {
+                    entry.details();
+                });
+        }
         let Some(changes) = changes(old, &new, order) else {
             return Self::Whole(new);
         };

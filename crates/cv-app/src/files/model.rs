@@ -311,6 +311,21 @@ impl FileModel {
                 .filter_map(|(position, entry)| Some((position, replace(entry)?)))
                 .collect()
         };
+        self.put(replaced);
+    }
+
+    /// Ставить ці файли на місце самих себе, якщо вони досі у своїх рядках: змінилися їхні дані.
+    pub fn replace_rows(&self, mut changed: Vec<(u32, Entry)>) {
+        changed.retain(|(position, new)| {
+            self.entry(*position)
+                .is_some_and(|old| old.is_at_same_path(new))
+        });
+        changed.sort_unstable_by_key(|(position, _)| *position);
+        self.put(changed);
+    }
+
+    /// Ставить файли в ці рядки, номери яких ідуть за зростанням.
+    fn put(&self, replaced: Vec<(u32, Entry)>) {
         let (Some((first, _)), Some((last, _))) = (replaced.first(), replaced.last()) else {
             return;
         };

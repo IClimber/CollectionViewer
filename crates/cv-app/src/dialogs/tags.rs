@@ -3,6 +3,7 @@
 use std::rc::Rc;
 
 use cv_core::name::retag::TagChange;
+use cv_core::name::tags::INVALID_TAG_CHARS;
 use gtk::glib;
 use gtk::prelude::*;
 
@@ -13,7 +14,9 @@ use crate::widgets::{TagField, primary_button};
 fn invalid_tags(typed: &[String]) -> String {
     let typed: Vec<_> = typed.iter().map(|typed| format!("\"{typed}\"")).collect();
     let typed = typed.join(", ");
-    format!("No spaces or # {{ }} \\ / : * ? \" < > | in tags: {typed}")
+    let symbols: Vec<_> = INVALID_TAG_CHARS.iter().map(char::to_string).collect();
+    let symbols = symbols.join(" ");
+    format!("No spaces or {symbols} in tags: {typed}")
 }
 
 /// Питає, якими мають стати теги: `options` — усі відомі, `old` — ті, що є зараз. `None` —

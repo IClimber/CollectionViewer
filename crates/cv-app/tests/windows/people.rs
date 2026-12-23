@@ -1256,13 +1256,8 @@ fn the_window_of_a_photo_follows_it() {
     assert!(wait_until(|| rows(&window).len() == 2));
     let has_title =
         |name: &str| wait_until(|| window.title().unwrap() == format!("People in “{name}”"));
-    // Не мишею: вікно фото лежить над списком.
-    let select = |name: &str| {
-        let files = shown.window.shown_files();
-        files.select_where(|entry| entry.name() == name);
-    };
 
-    select("photo.png");
+    shown.select("photo.png");
     shown.command("rename");
     shown.set_new_name("new.png");
     shown.name_field().emit_by_name::<()>("activate", &[]);
@@ -1281,12 +1276,11 @@ fn the_window_of_a_photo_follows_it() {
     shown.command("undo");
     assert!(has_title("photo.png"));
     assert!(wait_until(|| shown.names().contains("photo.png")));
-    select("photo.png");
+    shown.select("photo.png");
     shown.command("delete");
     let asked = || {
-        let windows = gtk::Window::list_toplevels().into_iter();
-        let mut windows = windows.filter_map(|window| window.downcast::<gtk::Window>().ok());
-        windows.find(|window| window.is_mapped() && window.title().is_some_and(|it| it == "Delete"))
+        let mut messages = messages(shown.window.upcast_ref()).into_iter();
+        messages.find(|window| window.title().is_some_and(|title| title == "Delete"))
     };
     assert!(wait_until(|| asked().is_some()));
     button(&asked().unwrap(), "Yes").emit_clicked();

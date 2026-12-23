@@ -7,13 +7,14 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use cv_core::settings::{DisplayMode, SortBy};
+use futures_util::future::{OptionFuture, join};
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use gtk::{gdk, glib};
 
 use super::model::FileModel;
 use super::pictures::Pictures;
-use super::{Details, Entry, FileItem, file_list};
+use super::{Entry, FileItem, file_list};
 use crate::tokens::SIZE_ICON;
 use crate::widgets::entry::{FileRow, FileTile, set_hidden_item, set_renamed_item};
 use crate::widgets::{Picture, cancel_drag_with_escape, has_keyboard, point, spot};
@@ -670,12 +671,13 @@ impl FileView {
         let needs_details = has_use_for_details && entry.known_details().is_none();
         let needs_icon = !has_thumbnail && !entry.is_directory();
 
-        // Замовляється все одразу: потоки в них різні.
+        // Замовляється все одразу, і ніщо не чекає на інше: потоки в них різні.
         let facts = (needs_details || needs_icon).then(|| pictures.facts(entry, position));
         let thumbnail = has_thumbnail.then(|| pictures.thumbnail(entry, position));
-        if let Some(facts) = facts
-            && let Some(facts) = facts.await
-        {
+        let show_facts = async {
+            let Some(facts) = OptionFuture::from(facts).await.flatten() else {
+                return;
+            };
             entry.set_details(facts.details);
             if let Some(model) = self.model() {
                 model.set_details(item.position(), entry, facts.details);
@@ -686,24 +688,29 @@ impl FileView {
             if needs_icon && let Some(icon) = pictures.icon_from(&facts, picture.side()) {
                 picture.set_paintable(Some(icon));
             }
-        }
-        if let Some(thumbnail) = thumbnail {
-            let thumbnail = thumbnail.await;
+        };
+        let show_thumbnail = async {
+            let Some(thumbnail) = OptionFuture::from(thumbnail).await else {
+                return;
+            };
             picture.set_paintable(Some(
                 thumbnail.map_or_else(|| pictures.icon(entry, picture.side()), Cast::upcast),
             ));
-        }
+        };
+        join(show_facts, show_thumbnail).await;
     }
 
-    /// Показані файли, час і розмір яких уже відомі: за ними видно, чи відтоді їх змінили.
-    pub(crate) fn shown_details(&self) -> Vec<(String, Details)> {
+    /// Показані файли, час і розмір яких уже відомі, і їхні рядки: за ними видно, чи відтоді
+    /// файли змінили.
+    pub(crate) fn shown_entries(&self) -> Vec<(u32, Entry)> {
         let shown = self.imp().shown.borrow();
         shown
             .values()
             .filter_map(|shown| {
                 let file = shown.item.item().and_downcast::<FileItem>()?;
                 let entry = file.entry();
-                Some((entry.path(), entry.known_details()?))
+                entry.known_details()?;
+                Some((shown.item.position(), entry.clone()))
             })
             .collect()
     }

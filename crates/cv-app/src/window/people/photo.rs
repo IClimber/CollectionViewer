@@ -213,9 +213,9 @@ impl PhotoPeopleWindow {
         self.window.insert_action_group("face", Some(&group));
     }
 
-    /// Лишається з фото, де б воно тепер не лежало. Без фото, якого в колекції вже немає, вікно
-    /// закривається.
-    pub(super) fn follow(self: &Rc<Self>, moves: &Moves) {
+    /// Лишається з фото, де б воно тепер не лежало: обличчя звідти прочитає наступне
+    /// [`Self::reload_if_changed`]. Без фото, якого в колекції вже немає, вікно закривається.
+    pub(super) fn follow(&self, moves: &Moves) {
         let place = moves.place_of(&self.path.borrow());
         match place {
             Place::Same => {}
@@ -223,7 +223,6 @@ impl PhotoPeopleWindow {
                 self.window.set_title(Some(&title(&path)));
                 self.path.replace(path);
                 self.fresh.forget();
-                self.reload_if_changed();
             }
             Place::At(_) | Place::Gone => self.window.close(),
         }

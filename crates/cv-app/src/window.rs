@@ -82,9 +82,6 @@ mod imp {
         /// Тека, яку показано (або яка лишилася під результатами пошуку).
         pub(super) directory: RefCell<String>,
         pub(super) history: RefCell<History<String>>,
-        /// На скільки тек від показаної веде перехід історією, який зараз триває; назад —
-        /// від'ємне.
-        pub(super) travel: RefCell<Option<Rc<isize>>>,
         /// Де була прокрутка в теках, з яких пішли.
         pub(super) left_scrolls: RefCell<HashMap<String, f64>>,
         pub(super) folder: FileModel,
@@ -123,6 +120,8 @@ mod imp {
         /// Підрахунок розміру виділеного, що йде зараз.
         pub(super) measuring: RefCell<Option<Arc<Cancel>>>,
         pub(super) refresh_timer: RefCell<Option<glib::SourceId>>,
+        /// Чи саме зараз перевіряється, чи щось змінилося.
+        pub(super) is_checking: Cell<bool>,
     }
 
     #[glib::object_subclass]

@@ -16,6 +16,7 @@ pub mod settings;
 mod suggest;
 mod tags;
 
+pub(crate) use conflict::already_exists;
 pub use conflict::conflict;
 pub use duplicates::{DuplicateSearch, duplicates};
 pub use frame::{Dialog, Reply};
