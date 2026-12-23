@@ -16,7 +16,6 @@ use gtk::subclass::prelude::*;
 use gtk::{gio, glib};
 
 use super::MainWindow;
-use super::navigation::Direction;
 use super::work::{Follower, Moves, Place};
 use crate::dialogs;
 use crate::dialogs::search::{CollectionSamples, Known, Samples, SearchOptions, SearchWindow};
@@ -292,6 +291,7 @@ impl MainWindow {
             return;
         };
         self.cancel_loading();
+        imp.travel.take();
         self.remember_scroll();
         imp.is_searching.set(true);
         let files = &self.layout().files;
@@ -327,7 +327,7 @@ impl MainWindow {
         // За час пошуку тека могла змінитися чи зникнути.
         self.reload_now().await;
         if self.directory() == directory && !std::path::Path::new(&directory).is_dir() {
-            self.travel(1, Direction::Back).await;
+            self.travel(-1).await;
         }
     }
 

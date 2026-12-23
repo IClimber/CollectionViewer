@@ -175,6 +175,44 @@ fn removed_folders_leave_the_history() {
 }
 
 #[gtk::test]
+fn quick_steps_through_the_history_add_up() {
+    let shown = Shown::new(&["a/b/c/"]);
+    for name in ["a", "a/b", "a/b/c"] {
+        shown.type_into(Field::Path, &shown.path(name));
+        shown.wait_folder(name);
+    }
+    // Кожен наступний крок — доки тека попереднього ще не відкрилася.
+    let press = |names: &[&str]| {
+        settle(&shown.window);
+        for name in names {
+            let action = shown.window.lookup_action(name).unwrap();
+            assert!(action.is_enabled(), "{name}");
+            action.activate(None);
+            // Команда починається з наступним обертом циклу.
+            gtk::glib::MainContext::default().iteration(false);
+        }
+    };
+    press(&["go-back", "go-back"]);
+    shown.wait_folder("a");
+    shown.wait_selected("b");
+    press(&["go-forward", "go-forward"]);
+    shown.wait_folder("a/b/c");
+    press(&["go-back", "go-back", "go-forward"]);
+    shown.wait_folder("a/b");
+    press(&["go-back", "go-forward"]);
+    pause(Duration::from_millis(200));
+    shown.wait_folder("a/b");
+
+    // Далі нема куди вже тоді, коли перша тека ще відкривається.
+    press(&["go-back", "go-back"]);
+    assert!(!shown.window.lookup_action("go-back").unwrap().is_enabled());
+    shown.wait_folder("");
+    press(&["go-forward", "go-forward", "go-forward"]);
+    shown.wait_folder("a/b/c");
+    assert!(!shown.is_enabled("go-forward"));
+}
+
+#[gtk::test]
 fn reloading_changes_only_what_changed_and_keeps_the_selection() {
     let shown = Shown::new(&["a.txt", "b.txt", "c.txt"]);
     shown.click(&[], "b.txt");

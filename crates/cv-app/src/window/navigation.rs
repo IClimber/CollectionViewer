@@ -1,6 +1,7 @@
 //! Перехід по теках: читання, історія, оновлення.
 
 use std::path::Path;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::SystemTime;
 
@@ -70,6 +71,7 @@ impl MainWindow {
 
     /// Відкриває теку й додає її в історію. `false` — не відкрилася, і чому, вже сказано.
     pub async fn open_directory(&self, directory: &str) -> bool {
+        self.imp().travel.take();
         let is_shown = self.show_directory(directory).await;
         if is_shown {
             let mut history = self.imp().history.borrow_mut();
@@ -378,11 +380,27 @@ impl MainWindow {
     }
 
     pub(super) fn has_way_back(&self) -> bool {
-        self.imp().history.borrow().previous().is_some()
+        self.place_at(self.heading() - 1).is_some()
     }
 
     pub(super) fn can_go_forward(&self) -> bool {
-        self.imp().history.borrow().next().is_some()
+        self.place_at(self.heading() + 1).is_some()
+    }
+
+    /// На скільки тек історії від показаної та, яка зараз відкривається.
+    fn heading(&self) -> isize {
+        let travel = self.imp().travel.borrow();
+        travel.as_deref().copied().unwrap_or(0)
+    }
+
+    /// Тека історії за стільки кроків від показаної.
+    fn place_at(&self, offset: isize) -> Option<String> {
+        if offset == 0 {
+            return Some(self.directory());
+        }
+        let (direction, steps) = Direction::of(offset);
+        let history = self.imp().history.borrow();
+        direction.nth(&history, steps).cloned()
     }
 
     /// Назад; із результатів пошуку — до теки під ними.
@@ -391,23 +409,55 @@ impl MainWindow {
             self.close_search().await;
             return;
         }
-        let left = self.directory();
-        self.travel(1, Direction::Back).await;
-        self.select_path(&left);
+        let heading = self.heading();
+        let left = self.place_at(heading);
+        if self.travel(heading - 1).await
+            && let Some(left) = left
+        {
+            self.select_path(&left);
+        }
     }
 
     /// Вперед.
     pub async fn go_forward(&self) {
-        self.travel(1, Direction::Forward).await;
+        self.travel(self.heading() + 1).await;
     }
 
-    /// Переходить на `steps` тек історії. Теки, яких уже немає, з неї зникають.
-    pub(super) async fn travel(&self, steps: usize, direction: Direction) {
+    /// Переходить на `offset` тек історії від показаної: назад — від'ємне. Теки, яких уже немає,
+    /// з неї зникають. Новий перехід чи інша тека скасовують той, що триває. Каже, чи тека
+    /// відкрилася.
+    pub(super) async fn travel(&self, offset: isize) -> bool {
+        if self.place_at(offset).is_none() {
+            return false;
+        }
+        let imp = self.imp();
+        self.cancel_loading();
+        let travel = Rc::new(offset);
+        imp.travel.replace(Some(Rc::clone(&travel)));
+        self.update_commands();
+        let is_shown = self.follow_history(&travel).await;
+        let is_latest = self.is_latest(&travel);
+        if is_latest {
+            imp.travel.take();
+        }
+        self.update_commands();
+        is_latest && is_shown
+    }
+
+    fn is_latest(&self, travel: &Rc<isize>) -> bool {
+        let latest = self.imp().travel.borrow();
+        latest
+            .as_ref()
+            .is_some_and(|latest| Rc::ptr_eq(latest, travel))
+    }
+
+    async fn follow_history(&self, travel: &Rc<isize>) -> bool {
         let history = &self.imp().history;
+        let (direction, steps) = Direction::of(**travel);
         loop {
             let target = direction.nth(&history.borrow(), steps).cloned();
             let Some(target) = target else {
-                break;
+                return false;
             };
             let is_there = gio::spawn_blocking({
                 let target = target.clone();
@@ -415,17 +465,20 @@ impl MainWindow {
             })
             .await
             .unwrap_or(false);
+            if !self.is_latest(travel) {
+                return false;
+            }
             if is_there {
                 // Доки тека не відкрилася, історія стоїть на показаній.
-                if self.show_directory(&target).await {
+                let is_shown = self.show_directory(&target).await;
+                if is_shown {
                     self.return_to_scroll(&target);
                     direction.go(&mut history.borrow_mut(), steps);
                 }
-                break;
+                return is_shown;
             }
             direction.forget(&mut history.borrow_mut(), steps);
         }
-        self.update_commands();
     }
 
     /// На теку вище; вище кореня колекції піднятися не можна.
@@ -468,6 +521,25 @@ pub(super) enum Direction {
 }
 
 impl Direction {
+    /// Стільки кроків у цей бік одним числом: назад — від'ємним.
+    pub(super) fn offset(self, steps: usize) -> isize {
+        let steps = isize::try_from(steps).unwrap_or(isize::MAX);
+        match self {
+            Self::Back => -steps,
+            Self::Forward => steps,
+        }
+    }
+
+    /// Куди й на скільки кроків веде `offset`.
+    fn of(offset: isize) -> (Self, usize) {
+        let direction = if offset < 0 {
+            Self::Back
+        } else {
+            Self::Forward
+        };
+        (direction, offset.unsigned_abs())
+    }
+
     /// Тека за `steps` кроків звідси.
     fn nth(self, history: &History<String>, steps: usize) -> Option<&String> {
         let skipped = steps.checked_sub(1)?;

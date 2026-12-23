@@ -162,7 +162,9 @@ impl MainWindow {
             move |_, row| {
                 popover.popdown();
                 let steps = usize::try_from(row.index()).unwrap_or(0) + 1;
-                window.spawn(async move |window| window.travel(steps, direction).await);
+                window.spawn(async move |window| {
+                    window.travel(direction.offset(steps)).await;
+                });
             }
         ));
         show_popover(&popover, button.upcast_ref());
