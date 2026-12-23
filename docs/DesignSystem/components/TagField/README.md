@@ -9,7 +9,7 @@ A text field that holds a list of tags (or people) as chips, with suggestions wh
 - Suggestions: a popup (`bg-raised`, `border-1` `line`, `radius-md`, `shadow-popup`, `space-1` padding) right under the field, `space-1` away. Rows are `size-control` high, `radius-sm`; the one highlighted with the arrow keys is `selection`, the one under the pointer `bg-hover`.
 
 ## Behaviour
-- Enter or a click adds the highlighted suggestion; Backspace in an empty input removes the last chip.
+- Enter or a click adds the highlighted suggestion; Backspace in an empty input removes the last chip, one per press: held down to erase the text, it leaves the chips alone.
 - Recently used tags come first in the suggestions.
 
 ## Do / don't

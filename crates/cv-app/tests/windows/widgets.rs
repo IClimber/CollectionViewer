@@ -1,12 +1,15 @@
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::time::Duration;
 
 use cv_app::widgets::face_photo::Selecting;
 use cv_app::widgets::{Choice, FacePhoto, TagField, TextField, number_field, stack};
 use gtk::prelude::*;
 use gtk::{gdk, glib, graphene};
 
-use crate::screen::{Screen, caption, descendants, find, key, settle, wait_until, with_class};
+use crate::screen::{
+    Screen, caption, descendants, find, key, pause, settle, wait_until, with_class,
+};
 
 struct Choices {
     screen: Rc<Screen>,
@@ -253,8 +256,9 @@ fn typed_and_suggested_tags_are_added() {
 fn tags_are_removed_and_taken_back_for_editing() {
     let tags = Tags::open();
     tags.field
-        .set_chosen(["one", "two", "three"].map(String::from));
+        .set_chosen(["one", "two", "three", "four"].map(String::from));
 
+    tags.screen.press(key::BACKSPACE);
     tags.screen.press(key::BACKSPACE);
     assert_eq!(tags.field.chosen(), ["one", "two"]);
 
@@ -265,6 +269,38 @@ fn tags_are_removed_and_taken_back_for_editing() {
     let name = with_class(&tags.field, "tag").first_child().unwrap();
     tags.screen.click_times(&name, 2);
     assert_eq!(tags.text(), "two");
+}
+
+#[gtk::test]
+fn backspace_held_to_erase_the_text_keeps_the_tags() {
+    let tags = Tags::open();
+
+    // Утримувану клавішу екран повторює сам.
+    tags.screen.type_text("ab");
+    tags.screen.key_down(&[key::BACKSPACE]);
+    let erased = wait_until(|| tags.text().is_empty());
+    pause(Duration::from_millis(300));
+    tags.screen.key_up(&[key::BACKSPACE]);
+    assert!(erased);
+    assert_eq!(tags.field.chosen(), ["work_1"]);
+
+    tags.screen.press(key::BACKSPACE);
+    assert_eq!(tags.field.chosen(), [""; 0]);
+}
+
+#[gtk::test]
+fn backspace_released_outside_the_field_is_not_held_any_more() {
+    let tags = Tags::open();
+
+    tags.screen.type_text("a");
+    tags.screen.key_down(&[key::BACKSPACE]);
+    gtk::prelude::GtkWindowExt::set_focus(&tags.window, None::<&gtk::Widget>);
+    tags.screen.key_up(&[key::BACKSPACE]);
+    tags.field.grab_focus();
+    assert_eq!(tags.field.chosen(), ["work_1"]);
+
+    tags.screen.press(key::BACKSPACE);
+    assert_eq!(tags.field.chosen(), [""; 0]);
 }
 
 #[gtk::test]

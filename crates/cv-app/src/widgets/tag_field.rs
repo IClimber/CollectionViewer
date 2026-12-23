@@ -6,7 +6,7 @@ use gtk::glib;
 use gtk::subclass::prelude::*;
 
 mod imp {
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
     use std::sync::OnceLock;
 
     use gtk::glib::subclass::Signal;
@@ -26,6 +26,8 @@ mod imp {
         pub(super) tags: RefCell<Tags>,
         chips: RefCell<Vec<gtk::Box>>,
         suggestions: Suggestions,
+        /// GTK не каже, чи натискання — повтор утримуваної клавіші.
+        is_backspace_held: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -73,6 +75,15 @@ mod imp {
                 glib::Propagation::Proceed,
                 move |_, key, _, _| field.imp().key_pressed(key)
             ));
+            keys.connect_key_released(glib::clone!(
+                #[weak]
+                field,
+                move |_, key, _, _| {
+                    if key == gdk::Key::BackSpace {
+                        field.imp().is_backspace_held.set(false);
+                    }
+                }
+            ));
             self.text.add_controller(keys);
 
             let focus = gtk::EventControllerFocus::new();
@@ -81,6 +92,8 @@ mod imp {
                 field,
                 move |_| {
                     field.imp().suggestions.hide();
+                    // Про відпускання дізнається вже той, у кого клавіатура.
+                    field.imp().is_backspace_held.set(false);
                 }
             ));
             self.text.add_controller(focus);
@@ -192,13 +205,7 @@ mod imp {
             let handled = match key {
                 gdk::Key::Return | gdk::Key::KP_Enter | gdk::Key::ISO_Enter => self.accept(),
                 gdk::Key::Escape => self.suggestions.hide(),
-                gdk::Key::BackSpace if self.text.text().is_empty() => {
-                    let removed = self.tags.borrow_mut().remove_last();
-                    if removed {
-                        self.chosen_changed();
-                    }
-                    removed
-                }
+                gdk::Key::BackSpace => self.backspace(),
                 _ => self.suggestions.key_pressed(key),
             };
             if handled {
@@ -206,6 +213,18 @@ mod imp {
             } else {
                 glib::Propagation::Proceed
             }
+        }
+
+        /// Backspace у порожньому полі прибирає останній тег. Одне натискання — один тег: утриманий,
+        /// щоб стерти набране, він не йде далі й на теги.
+        fn backspace(&self) -> bool {
+            let is_repeated = self.is_backspace_held.replace(true);
+            let removed =
+                !is_repeated && self.text.text().is_empty() && self.tags.borrow_mut().remove_last();
+            if removed {
+                self.chosen_changed();
+            }
+            removed
         }
 
         /// Enter: підсвічена підказка, а без неї — те, що набрано. Порожнє поле Enter не
