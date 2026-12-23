@@ -20,7 +20,7 @@ use gtk::subclass::prelude::*;
 use gtk::{gio, glib};
 
 use super::MainWindow;
-use super::work::Kind;
+use super::work::{Kind, Moves};
 use crate::dialogs::{self, InputRequest};
 use crate::files::Entry;
 use crate::files::search::{Person, Query, Request};
@@ -130,6 +130,14 @@ impl MainWindow {
             }
         ));
         self.people_windows().photos.borrow_mut().push(opened);
+    }
+
+    /// Вікна «People in photo» лишаються зі своїми фото.
+    pub(super) fn follow_photos(&self, moves: &Moves) {
+        let photos = self.people_windows().photos.borrow().clone();
+        for photo in photos {
+            photo.follow(moves);
+        }
     }
 
     /// Оновлює вікна про людей, якщо люди змінилися.

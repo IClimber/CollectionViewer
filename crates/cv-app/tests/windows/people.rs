@@ -1249,6 +1249,51 @@ fn chosen(window: &gtk::Window) -> Vec<bool> {
 }
 
 #[gtk::test]
+fn the_window_of_a_photo_follows_it() {
+    let people = People::new();
+    let window = photo_of_two(&people);
+    let shown = &people.0;
+    assert!(wait_until(|| rows(&window).len() == 2));
+    let has_title =
+        |name: &str| wait_until(|| window.title().unwrap() == format!("People in “{name}”"));
+    // Не мишею: вікно фото лежить над списком.
+    let select = |name: &str| {
+        let files = shown.window.shown_files();
+        files.select_where(|entry| entry.name() == name);
+    };
+
+    select("photo.png");
+    shown.command("rename");
+    shown.set_new_name("new.png");
+    shown.name_field().emit_by_name::<()>("activate", &[]);
+    assert!(has_title("new.png"));
+    // Людей змінили — вікно читає обличчя вже з нового місця.
+    let collection = people.collection();
+    collection.rename_person(people.first().id, "Anna").unwrap();
+    shown.screen.focus(shown.window.upcast_ref());
+    shown.screen.focus(&window);
+    let photo: FacePhoto = find(&window);
+    assert!(wait_until(|| {
+        let boxes = photo.boxes();
+        boxes.len() == 2 && boxes[0].tooltip_text().is_some_and(|tip| tip == "Anna")
+    }));
+
+    shown.command("undo");
+    assert!(has_title("photo.png"));
+    assert!(wait_until(|| shown.names().contains("photo.png")));
+    select("photo.png");
+    shown.command("delete");
+    let asked = || {
+        let windows = gtk::Window::list_toplevels().into_iter();
+        let mut windows = windows.filter_map(|window| window.downcast::<gtk::Window>().ok());
+        windows.find(|window| window.is_mapped() && window.title().is_some_and(|it| it == "Delete"))
+    };
+    assert!(wait_until(|| asked().is_some()));
+    button(&asked().unwrap(), "Yes").emit_clicked();
+    assert!(wait_until(|| !window.is_visible()));
+}
+
+#[gtk::test]
 fn faces_on_a_photo_are_framed_and_chosen_together_with_the_list() {
     let people = People::new();
     let window = photo_of_two(&people);

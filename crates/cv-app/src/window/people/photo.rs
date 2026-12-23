@@ -1,5 +1,6 @@
 //! Вікно «People in photo»: фото, обличчя на ньому й чиї вони.
 
+use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -21,7 +22,7 @@ use crate::widgets::face_photo::Selecting;
 use crate::widgets::{Clamp, FacePhoto, button, message, show_text, stack};
 use crate::window::MainWindow;
 use crate::window::menus::popup;
-use crate::window::work::Kind;
+use crate::window::work::{Kind, Moves, Place};
 
 const WIDTH: i32 = 440;
 const HEIGHT: i32 = 600;
@@ -34,7 +35,7 @@ pub(in crate::window) struct PhotoPeopleWindow {
     pub(super) window: gtk::Window,
     main: MainWindow,
     collection: Arc<Collection>,
-    path: String,
+    path: RefCell<String>,
     photo: FacePhoto,
     faces: Rc<Avatars<PhotoFace>>,
     message: gtk::Label,
@@ -50,10 +51,14 @@ fn read_faces(collection: &Collection, path: &str) -> Result<(Vec<PhotoFace>, bo
     ))
 }
 
+fn title(path: &str) -> String {
+    format!("People in “{}”", path::file_name(path))
+}
+
 impl PhotoPeopleWindow {
     pub(super) fn open(main: &MainWindow, collection: Arc<Collection>, path: String) -> Rc<Self> {
         let window = gtk::Window::builder()
-            .title(format!("People in “{}”", path::file_name(&path)))
+            .title(title(&path))
             .default_width(WIDTH)
             .default_height(HEIGHT)
             .transient_for(main)
@@ -64,7 +69,7 @@ impl PhotoPeopleWindow {
             window,
             main: main.clone(),
             collection,
-            path,
+            path: RefCell::new(path),
             photo: FacePhoto::default(),
             faces: Avatars::list(&["avatar-rows"], main.pictures()),
             message: message("", &["muted"]),
@@ -208,6 +213,22 @@ impl PhotoPeopleWindow {
         self.window.insert_action_group("face", Some(&group));
     }
 
+    /// Лишається з фото, де б воно тепер не лежало. Без фото, якого в колекції вже немає, вікно
+    /// закривається.
+    pub(super) fn follow(self: &Rc<Self>, moves: &Moves) {
+        let place = moves.place_of(&self.path.borrow());
+        match place {
+            Place::Same => {}
+            Place::At(path) if self.collection.place().relative(&path).is_some() => {
+                self.window.set_title(Some(&title(&path)));
+                self.path.replace(path);
+                self.fresh.forget();
+                self.reload_if_changed();
+            }
+            Place::At(_) | Place::Gone => self.window.close(),
+        }
+    }
+
     fn spawn(self: &Rc<Self>, work: impl AsyncFnOnce(Rc<Self>) + 'static) {
         let people = Rc::clone(self);
         dialogs::spawn(&self.window, async move { work(people).await });
@@ -226,7 +247,7 @@ impl PhotoPeopleWindow {
     async fn show_photo(&self) {
         // Кадр відео читається секунди: місце під фото не стоїть порожнім.
         self.photo.set_message("Loading…");
-        let path = self.path.clone();
+        let path = self.path.borrow().clone();
         let photo = gio::spawn_blocking(move || {
             let photo = media::face_photo(&path);
             photo
@@ -250,15 +271,25 @@ impl PhotoPeopleWindow {
             return;
         }
         self.spawn(async |people| {
-            let path = people.path.clone();
+            let path = people.path.borrow().clone();
+            let read = path.clone();
             let loading = people.fresh.load(
                 &people.main,
                 &people.window,
                 &people.collection,
-                move |collection| read_faces(collection, &path),
-                |(faces, is_scanned)| people.show_faces(faces, is_scanned),
+                move |collection| read_faces(collection, &read),
+                |(faces, is_scanned)| {
+                    if *people.path.borrow() == path {
+                        people.show_faces(faces, is_scanned);
+                    }
+                },
             );
             loading.await;
+            // Фото перейшло на інше місце посеред читання.
+            if *people.path.borrow() != path {
+                people.fresh.forget();
+                people.reload_if_changed();
+            }
         });
     }
 
@@ -308,7 +339,7 @@ impl PhotoPeopleWindow {
         }
         self.find_faces.set_visible(false);
         show_text(&self.message, "Finding faces...");
-        let (collection, path) = (Arc::clone(&self.collection), self.path.clone());
+        let (collection, path) = (Arc::clone(&self.collection), self.path.borrow().clone());
         let found = self
             .main
             .run_over(&self.window, Kind::Scan, TITLE, move |job| {

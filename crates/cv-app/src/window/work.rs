@@ -71,7 +71,7 @@ impl Moves {
 
     /// Де тепер те, що лежало за цим шляхом: його могли переносити кілька разів, і самого, і
     /// разом із текою над ним.
-    fn place_of(&self, path: &str) -> Place {
+    pub(super) fn place_of(&self, path: &str) -> Place {
         let (mut current, mut passed) = (path.to_owned(), 0);
         while let Some((time, above, to)) = self.next_change(&current, passed) {
             let Some(to) = to else {
@@ -249,7 +249,10 @@ impl MainWindow {
             .borrow_mut()
             .retain(|other| !Arc::ptr_eq(&other.cancel, &cancel));
         self.update_commands();
-        self.follow_moves(&lock(&moves));
+        // Окремою змінною: вікна від цього перечитують своє, а замок тим часом ні до чого.
+        let moves = std::mem::take(&mut *lock(&moves));
+        self.follow_moves(&moves);
+        self.follow_photos(&moves);
         // Знайшлися обличчя, перейменовано чи видалено фото.
         self.refresh_people();
         self.check_journal().await;
