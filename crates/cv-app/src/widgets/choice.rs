@@ -4,7 +4,8 @@ use gtk::glib;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 
-use super::{Glyph, label};
+use super::icon::Icon;
+use super::label;
 
 /// Номер вибраного серед варіантів, перелічених у тому самому порядку.
 pub(crate) fn index_in<T: PartialEq>(options: &[T], chosen: &T) -> u32 {
@@ -154,11 +155,9 @@ impl Choice {
 
     /// Малі варіанти-значки: значок і його підказка.
     #[must_use]
-    pub fn small(options: &[(&str, &str)]) -> Self {
+    pub fn small(options: &[(Icon, &str)]) -> Self {
         let choice = Self::of(options.iter().map(|(icon, tip)| {
-            let button = gtk::ToggleButton::builder()
-                .child(&Glyph::small(icon))
-                .build();
+            let button = gtk::ToggleButton::builder().child(&icon.image()).build();
             super::button::describe(&button, tip);
             button
         }));

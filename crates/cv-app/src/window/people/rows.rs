@@ -12,7 +12,7 @@ use crate::files::search::UNNAMED;
 use crate::text::counted;
 use crate::tokens::{BORDER_2, SIZE_AVATAR_SM, SIZE_FACE};
 use crate::widgets::entry::{PersonTile, set_hidden_item};
-use crate::widgets::{Glyph, Picture, Size, icon, icon_button, line, set_class, show_text, stack};
+use crate::widgets::{Picture, Size, icon, icon_button, line, set_class, show_text, stack};
 use crate::window::status::shown_path;
 
 /// Сторона обличчя в сітці облич людини разом із кільцем.
@@ -180,7 +180,7 @@ impl Default for FaceCell {
         let cover = stack(gtk::Orientation::Vertical, &["cover"]);
         cover.set_halign(gtk::Align::End);
         cover.set_valign(gtk::Align::End);
-        let star = Glyph::small(icon::COVER);
+        let star = icon::COVER.image();
         star.set_vexpand(true);
         cover.append(&star);
         let root = gtk::Overlay::builder()

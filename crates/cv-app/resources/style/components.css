@@ -189,17 +189,10 @@ choice:focus-visible {
   outline-offset: var(--border-1);
 }
 
-/* IconButton: гліф і квадрат навколо нього */
-glyph {
-  font-family: var(--font-icon);
-  font-size: var(--icon-md-size);
-  font-weight: var(--icon-md-weight);
-}
-
-glyph.sm,
-.icon-btn.sm glyph,
-.split > .arrow glyph {
-  font-size: var(--icon-sm-size);
+/* IconButton: значок і квадрат навколо нього */
+.icon {
+  /* Вимкнена кнопка блідне цілком: тема GTK додала б прозорості ще й значку. */
+  -gtk-icon-filter: none;
 }
 
 .icon-btn {
@@ -283,7 +276,7 @@ glyph.sm,
   color: var(--text);
 }
 
-.field > glyph {
+.field > .icon {
   margin-right: var(--space-2);
   color: var(--text-muted);
 }
@@ -301,7 +294,7 @@ glyph.sm,
   min-height: var(--size-control-sm);
   margin: calc(var(--space-1) - var(--border-1)) 0;
   border-radius: var(--radius-sm);
-  -gtk-icon-size: var(--icon-sm-size);
+  -gtk-icon-size: var(--icon-sm);
 }
 
 .field.number > button.up {
@@ -464,9 +457,9 @@ dropdown > button:checked {
 dropdown > button arrow {
   color: var(--text-muted);
   /* Тлом, а не значком: значок GTK розтягнув би на всю висоту кнопки. */
-  background: center / var(--icon-sm-size) no-repeat -gtk-recolor(url("resource:///io/github/iclimber/CollectionViewer/icons/drop-down-symbolic.svg"));
+  background: center / var(--icon-sm) no-repeat -gtk-recolor(url("resource:///io/github/iclimber/CollectionViewer/icons/scalable/actions/cv-drop-down-symbolic.svg"));
   -gtk-icon-source: none;
-  -gtk-icon-size: var(--icon-sm-size);
+  -gtk-icon-size: var(--icon-sm);
 }
 
 dropdown > popover.menu {
@@ -512,7 +505,8 @@ checkbutton {
 }
 
 checkbutton > check,
-popover.menu modelbutton check {
+popover.menu modelbutton check,
+popover.menu modelbutton radio {
   min-width: calc(var(--space-4) - 2 * var(--border-1));
   min-height: calc(var(--space-4) - 2 * var(--border-1));
   margin: 0;
@@ -523,7 +517,7 @@ popover.menu modelbutton check {
   box-shadow: none;
   color: var(--on-accent);
   transition: none;
-  -gtk-icon-size: var(--icon-sm-size);
+  -gtk-icon-size: var(--icon-sm);
 }
 
 checkbutton > label {
@@ -542,10 +536,33 @@ popover.menu modelbutton check:checked {
   background: var(--accent);
 }
 
+checkbutton > check:checked,
+popover.menu modelbutton check:checked {
+  -gtk-icon-source: -gtk-icontheme("cv-accept-symbolic");
+}
+
 /* Своєї відстані до напису в пункті меню немає, а тема GTK галочку в меню ще й зменшує. */
-popover.menu modelbutton check {
+popover.menu modelbutton check,
+popover.menu modelbutton radio {
   margin-right: var(--space-2);
   transform: none;
+}
+
+popover.menu modelbutton radio {
+  min-width: var(--icon-sm);
+  min-height: var(--icon-sm);
+  border: none;
+  background: none;
+  color: inherit;
+}
+
+/* У меню Sort біля чинного порядку стоїть його стрілка. */
+.sort popover.menu modelbutton radio:checked {
+  -gtk-icon-source: -gtk-icontheme("cv-ascending-symbolic");
+}
+
+.sort.reversed popover.menu modelbutton radio:checked {
+  -gtk-icon-source: -gtk-icontheme("cv-descending-symbolic");
 }
 
 .check-description {

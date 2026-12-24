@@ -4,7 +4,7 @@ use gtk::glib;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 
-use super::Glyph;
+use super::icon::Icon;
 
 mod imp {
     use gtk::glib;
@@ -106,8 +106,8 @@ impl TextField {
     }
 
     /// Значок перед текстом.
-    pub fn set_leading_icon(&self, icon: &str) {
-        Glyph::small(icon).insert_before(self, Some(self.input()));
+    pub fn set_leading_icon(&self, icon: Icon) {
+        icon.image().insert_before(self, Some(self.input()));
     }
 
     /// Кнопка після тексту.

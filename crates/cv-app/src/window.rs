@@ -241,6 +241,7 @@ impl MainWindow {
         files.set_with_tags(settings.show_tags_in_names || self.collection().is_none());
         self.layout().show_display_mode(settings.display_mode);
         self.layout().show_sorting(settings.sort_reversed);
+        self.change_action_state("sort", &settings.sorting_mode.name().to_variant());
         // Відкрита колекція займає все вікно.
         let collection = self.collection();
         let layout = self.layout();
@@ -249,7 +250,6 @@ impl MainWindow {
         if let Some(collection) = collection {
             collection.set_with_hidden(settings.sync_hidden_files);
         }
-        self.show_sort_menu();
         self.update_commands();
     }
 

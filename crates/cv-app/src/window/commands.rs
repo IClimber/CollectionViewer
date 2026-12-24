@@ -599,7 +599,12 @@ impl MainWindow {
         // Не на весь вигляд: у ньому ще й поле нової назви, а там Delete — про текст.
         self.layout().files.area().add_controller(in_files);
 
-        let sort = gio::SimpleAction::new("sort", Some(glib::VariantTy::STRING));
+        // Який порядок чинний, скаже `apply_settings`.
+        let sort = gio::SimpleAction::new_stateful(
+            "sort",
+            Some(glib::VariantTy::STRING),
+            &"".to_variant(),
+        );
         sort.connect_activate(glib::clone!(
             #[weak(rename_to = window)]
             self,

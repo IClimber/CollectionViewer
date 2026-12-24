@@ -9,7 +9,7 @@ use super::MainWindow;
 use super::commands::menu_item;
 use super::navigation::Direction;
 use crate::files::search::UNNAMED;
-use crate::widgets::{Glyph, hide_hints_behind, icon, line, stack};
+use crate::widgets::{hide_hints_behind, icon, line, stack};
 
 /// Меню з груп команд, поділених лініями.
 fn menu(groups: &[&[&str]]) -> gio::Menu {
@@ -24,6 +24,16 @@ fn menu(groups: &[&[&str]]) -> gio::Menu {
     menu
 }
 
+/// Меню порядку. Який із них чинний, каже стан дії `sort`.
+fn sort_menu() -> gio::Menu {
+    let menu = gio::Menu::new();
+    for by in SortBy::ALL {
+        let name = by.name();
+        menu.append(Some(name), Some(&format!("win.sort::{name}")));
+    }
+    menu
+}
+
 impl MainWindow {
     pub(super) fn connect_menus(&self) {
         let layout = self.layout();
@@ -33,6 +43,7 @@ impl MainWindow {
             &["show-special-folders", "show-hidden-files"],
             &["settings"],
         ])));
+        layout.sort.set_menu_model(Some(&sort_menu()));
         layout.more_scans().connect_clicked(show_scans);
         for (button, direction) in [
             (&layout.back_history, Direction::Back),
@@ -62,25 +73,6 @@ impl MainWindow {
                 split.add_controller(click);
             }
         }
-    }
-
-    /// Меню порядку: біля чинного стоїть стрілка.
-    pub(super) fn show_sort_menu(&self) {
-        let menu = gio::Menu::new();
-        let settings = self.settings();
-        for by in SortBy::ALL {
-            let name = by.name();
-            let arrow = match (settings.sorting_mode == by, settings.sort_reversed) {
-                (false, _) => "",
-                (true, false) => " ↑",
-                (true, true) => " ↓",
-            };
-            menu.append_item(&gio::MenuItem::new(
-                Some(&format!("{name}{arrow}")),
-                Some(&format!("win.sort::{name}")),
-            ));
-        }
-        self.layout().sort.set_menu_model(Some(&menu));
     }
 
     /// Контекстне меню виділеного, а без нього — теки.
@@ -144,7 +136,7 @@ impl MainWindow {
             };
             for place in places {
                 let row = stack(gtk::Orientation::Horizontal, &["gap-2"]);
-                row.append(&Glyph::small(icon::FOLDER));
+                row.append(&icon::FOLDER.image());
                 let text = line(place, pango::EllipsizeMode::Start, &[]);
                 text.set_max_width_chars(HISTORY_WIDTH_CHARS);
                 row.append(&text);

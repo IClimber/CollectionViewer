@@ -5,7 +5,34 @@
     <file>style/dark.css</file>
     <file>style/light.css</file>
     <file>style/components.css</file>
-    <file>icons/drop-down-symbolic.svg</file>
+    <file>icons/scalable/actions/cv-accept-symbolic.svg</file>
+    <file>icons/scalable/actions/cv-ascending-symbolic.svg</file>
+    <file>icons/scalable/actions/cv-back-symbolic.svg</file>
+    <file>icons/scalable/actions/cv-close-collection-symbolic.svg</file>
+    <file>icons/scalable/actions/cv-close-symbolic.svg</file>
+    <file>icons/scalable/actions/cv-copy-symbolic.svg</file>
+    <file>icons/scalable/actions/cv-cover-symbolic.svg</file>
+    <file>icons/scalable/actions/cv-cut-symbolic.svg</file>
+    <file>icons/scalable/actions/cv-descending-symbolic.svg</file>
+    <file>icons/scalable/actions/cv-drop-down-symbolic.svg</file>
+    <file>icons/scalable/actions/cv-duplicates-symbolic.svg</file>
+    <file>icons/scalable/actions/cv-folder-symbolic.svg</file>
+    <file>icons/scalable/actions/cv-forward-symbolic.svg</file>
+    <file>icons/scalable/actions/cv-icon-view-symbolic.svg</file>
+    <file>icons/scalable/actions/cv-list-view-symbolic.svg</file>
+    <file>icons/scalable/actions/cv-more-symbolic.svg</file>
+    <file>icons/scalable/actions/cv-new-file-symbolic.svg</file>
+    <file>icons/scalable/actions/cv-new-folder-symbolic.svg</file>
+    <file>icons/scalable/actions/cv-open-collection-symbolic.svg</file>
+    <file>icons/scalable/actions/cv-paste-symbolic.svg</file>
+    <file>icons/scalable/actions/cv-people-symbolic.svg</file>
+    <file>icons/scalable/actions/cv-reload-symbolic.svg</file>
+    <file>icons/scalable/actions/cv-rename-symbolic.svg</file>
+    <file>icons/scalable/actions/cv-search-symbolic.svg</file>
+    <file>icons/scalable/actions/cv-tags-symbolic.svg</file>
+    <file>icons/scalable/actions/cv-terminal-symbolic.svg</file>
+    <file>icons/scalable/actions/cv-thumbnails-symbolic.svg</file>
+    <file>icons/scalable/actions/cv-trash-symbolic.svg</file>
     <file>icons/scalable/apps/io.github.iclimber.CollectionViewer.svg</file>
     <file>icons/scalable/devices/cv-drive.svg</file>
     <file>icons/scalable/mimetypes/cv-file.svg</file>

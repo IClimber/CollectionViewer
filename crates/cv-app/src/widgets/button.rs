@@ -2,7 +2,7 @@
 
 use gtk::prelude::*;
 
-use super::Glyph;
+use super::icon::Icon;
 
 /// Розмір кнопки зі значком.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,9 +35,9 @@ pub fn primary_button(text: &str) -> gtk::Button {
 
 /// Кнопка з написом на панелі інструментів: без рамки, доки під вказівником.
 #[must_use]
-pub fn ghost_button(icon: &str, text: &str) -> gtk::Button {
+pub fn ghost_button(icon: Icon, text: &str) -> gtk::Button {
     let content = super::stack(gtk::Orientation::Horizontal, &["gap-2"]);
-    content.append(&Glyph::small(icon));
+    content.append(&icon.image());
     content.append(&gtk::Label::new(Some(text)));
     gtk::Button::builder()
         .child(&content)
@@ -48,9 +48,9 @@ pub fn ghost_button(icon: &str, text: &str) -> gtk::Button {
 
 /// Кнопка зі значком; `tip` — і підказка, і назва для тих, хто не бачить екрана.
 #[must_use]
-pub fn icon_button(icon: &str, size: Size, tip: &str) -> gtk::Button {
+pub fn icon_button(icon: Icon, size: Size, tip: &str) -> gtk::Button {
     let button = gtk::Button::builder()
-        .child(&Glyph::new(icon))
+        .child(&icon.image())
         .halign(gtk::Align::Center)
         .valign(gtk::Align::Center)
         .css_classes(["icon-btn"])

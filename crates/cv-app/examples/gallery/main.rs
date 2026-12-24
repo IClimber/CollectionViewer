@@ -19,6 +19,7 @@ use cv_app::widgets::entry::{
 };
 use cv_app::widgets::face_photo::{Selecting, face_avatar};
 use cv_app::widgets::form::{Form, card};
+use cv_app::widgets::icon::Icon;
 use cv_app::widgets::{
     Choice, FacePhoto, Picture, SearchChip, Size, SliderField, StatusBar, TagField, TextField,
     bar_separator, button, check_button, floating_hint, ghost_button, icon, icon_button, label,
@@ -173,19 +174,19 @@ fn icon_buttons() -> gtk::Box {
     let page = page();
     let large = row();
     let group = stack(Orientation::Horizontal, &["gap-1"]);
-    for (glyph, tip) in [
+    for (icon, tip) in [
         (icon::NEW_FILE, "New file"),
         (icon::COPY, "Copy"),
         (icon::TRASH, "Move to trash"),
     ] {
-        group.append(&icon_button(glyph, Size::Large, tip));
+        group.append(&icon_button(icon, Size::Large, tip));
     }
     large.append(&captioned("Toolbar (size-control-lg)", &group));
     large.append(&captioned(
         "Hover",
         &hovered(icon_button(icon::COPY, Size::Large, "Copy")),
     ));
-    let on = icon_button(icon::THUMBNAILS, Size::Large, "Show thumbnails");
+    let on = icon_button(icon::TAGS, Size::Large, "Show tags in names");
     on.add_css_class("on");
     large.append(&captioned("On", &on));
     large.append(&captioned(
@@ -206,9 +207,9 @@ fn icon_buttons() -> gtk::Box {
 
 fn navigation() -> gtk::Box {
     let group = stack(Orientation::Horizontal, &["gap-1"]);
-    for (glyph, tip) in [(icon::BACK, "Back"), (icon::FORWARD, "Forward")] {
+    for (icon, tip) in [(icon::BACK, "Back"), (icon::FORWARD, "Forward")] {
         let split = stack(Orientation::Horizontal, &["split"]);
-        let main = icon_button(glyph, Size::Normal, tip);
+        let main = icon_button(icon, Size::Normal, tip);
         main.add_css_class("main");
         let history = icon_button(icon::DROP_DOWN, Size::Normal, "Recent locations");
         history.add_css_class("arrow");
@@ -258,7 +259,7 @@ fn choices() -> gtk::Box {
     last.append(&captioned("Hover", &groups));
     let view = Choice::small(&[(icon::LIST_VIEW, "List"), (icon::ICON_VIEW, "Icons")]);
     view.set_selected(1);
-    last.append(&captioned("Small, glyphs (view switch)", &view));
+    last.append(&captioned("Small, icons (view switch)", &view));
     page.append(&last);
     page
 }
@@ -393,31 +394,37 @@ fn toolbar() -> gtk::Box {
     bars.append(&navigation_bar);
 
     let tools = stack(Orientation::Horizontal, &["bar"]);
-    for (glyph, tip, on) in [
-        (icon::COLLECTION, "Close collection", true),
-        (icon::THUMBNAILS, "Show thumbnails", true),
-        (icon::DUPLICATES, "Find duplicates", false),
-        (icon::PEOPLE, "People", false),
-        (icon::TAGS, "Add tags", false),
-        ("", "", false),
-        (icon::NEW_FILE, "New file", false),
-        (icon::NEW_FOLDER, "New folder", false),
-        ("", "", false),
-        (icon::CUT, "Cut", false),
-        (icon::COPY, "Copy", false),
-        (icon::PASTE, "Paste", false),
-        (icon::RENAME, "Rename", false),
-        (icon::TRASH, "Move to trash", false),
-    ] {
-        if glyph.is_empty() {
+    let groups: [&[(Icon, &str, bool)]; 3] = [
+        &[
+            (icon::CLOSE_COLLECTION, "Close collection", true),
+            (icon::THUMBNAILS, "Generate thumbnails", false),
+            (icon::DUPLICATES, "Find duplicates", false),
+            (icon::PEOPLE, "People", false),
+            (icon::TAGS, "Show tags in names", true),
+        ],
+        &[
+            (icon::NEW_FILE, "New file", false),
+            (icon::NEW_FOLDER, "New folder", false),
+        ],
+        &[
+            (icon::CUT, "Cut", false),
+            (icon::COPY, "Copy", false),
+            (icon::PASTE, "Paste", false),
+            (icon::RENAME, "Rename", false),
+            (icon::TRASH, "Move to trash", false),
+        ],
+    ];
+    for (index, group) in groups.into_iter().enumerate() {
+        if index > 0 {
             tools.append(&bar_separator());
-            continue;
         }
-        let tool = icon_button(glyph, Size::Large, tip);
-        if on {
-            tool.add_css_class("on");
+        for &(icon, tip, on) in group {
+            let tool = icon_button(icon, Size::Large, tip);
+            if on {
+                tool.add_css_class("on");
+            }
+            tools.append(&tool);
         }
-        tools.append(&tool);
     }
     let sort = ghost_button(icon::ASCENDING, "Sort");
     sort.set_hexpand(true);

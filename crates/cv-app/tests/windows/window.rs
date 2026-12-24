@@ -425,6 +425,37 @@ fn choosing_the_same_order_again_reverses_it() {
     assert!(!shown.window.settings().sort_reversed);
 }
 
+#[gtk::test]
+fn the_sort_menu_marks_the_order_and_shows_its_direction() {
+    let shown = Shown::new(&["a.txt", "b.jpg", "c.txt"]);
+    let button = with_tooltip(&shown.window, "Sort by");
+    let choose_type = || {
+        shown.screen.click(&button);
+        open_menu(&shown.window);
+        choose(&shown.screen, &shown.window, "Type");
+        assert!(wait_until(|| popovers(&shown.window).is_empty()));
+    };
+    let arrow_of_type = || {
+        shown.screen.click(&button);
+        let menu = open_menu(&shown.window);
+        let mut marks = descendants(menu.upcast_ref());
+        marks.retain(|widget| widget.css_name() == "radio");
+        let chosen: Vec<_> = marks.iter().map(is_checked).collect();
+        assert_eq!(chosen, [false, false, true, false]);
+        let arrow = drawn(&marks[2]);
+        menu.popdown();
+        assert!(wait_until(|| popovers(&shown.window).is_empty()));
+        arrow
+    };
+
+    choose_type();
+    shown.wait_names("b.jpg a.txt c.txt");
+    let ascending = arrow_of_type();
+    choose_type();
+    shown.wait_names("c.txt a.txt b.jpg");
+    assert_ne!(arrow_of_type(), ascending);
+}
+
 /// Кнопка панелі: її підказка каже ще й клавіші.
 fn new_file_button(shown: &Shown) -> gtk::Widget {
     let widgets = descendants(shown.window.upcast_ref());
@@ -1997,8 +2028,11 @@ fn is_checked_in_more(shown: &Shown, item: &str) -> bool {
     let check = descendants(&item)
         .into_iter()
         .find(|widget| widget.css_name() == "check");
-    let state = check.unwrap().state_flags();
-    state.contains(gtk::StateFlags::CHECKED)
+    is_checked(&check.unwrap())
+}
+
+fn is_checked(mark: &gtk::Widget) -> bool {
+    mark.state_flags().contains(gtk::StateFlags::CHECKED)
 }
 
 #[gtk::test]

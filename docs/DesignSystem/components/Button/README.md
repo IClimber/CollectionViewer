@@ -9,7 +9,7 @@ A text button. Every text button in the app is this one control, in one of three
 
 ## Size
 - Height `size-control`, side padding `space-4` (ghost: `space-3`), minimum width `size-button`, corners `radius-sm`.
-- An icon before the label is an `icon-sm` glyph with a `space-2` gap.
+- An icon before the label is `icon-sm`, with a `space-2` gap.
 
 ## States
 - Hover: `bg-hover` (primary: `accent-fill-hover`). Pressed: `bg-active`.

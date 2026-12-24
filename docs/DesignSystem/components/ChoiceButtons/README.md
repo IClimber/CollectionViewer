@@ -7,7 +7,7 @@ Two or three fixed options side by side, exactly one chosen. Used for Search by,
 - Segment: `space-3` side padding, `text-body` in `text`.
 - Chosen segment: `selection` fill and `text-body-strong` weight. The chosen state never relies on colour alone: the weight changes too.
 - A segment is as wide as its label in `text-body-strong`, chosen or not: nothing moves when the choice changes.
-- Small (view switch): `size-control-sm` high, `space-2` padding, `icon-sm` glyphs.
+- Small (view switch): `size-control-sm` high, `space-2` padding, `icon-sm` icons.
 
 ## States
 - Hover on a segment that is not chosen: `bg-hover`. Keyboard focus: `border-2` `accent` ring on the segment.

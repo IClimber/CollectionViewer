@@ -9,9 +9,10 @@ use super::commands;
 use crate::files::{FileView, Pictures};
 use crate::tokens::SIZE_SIDEBAR;
 use crate::widgets::choice::index_in;
+use crate::widgets::icon::Icon;
 use crate::widgets::{
-    Glyph, SearchChip, Size, StatusBar, TextField, bar_separator, floating_hint, hide_hints_behind,
-    icon, icon_button, set_class, stack,
+    SearchChip, Size, StatusBar, TextField, bar_separator, floating_hint, hide_hints_behind, icon,
+    icon_button, set_class, stack,
 };
 
 /// Найменші розміри вікна й списку.
@@ -30,7 +31,7 @@ pub(super) struct Layout {
     pub(super) close_search: gtk::Button,
     pub(super) chip: SearchChip,
     pub(super) sort: gtk::MenuButton,
-    sort_arrow: Glyph,
+    sort_arrow: gtk::Image,
     pub(super) more: gtk::MenuButton,
     collection: CollectionTools,
     pub(super) sidebar: gtk::Box,
@@ -69,9 +70,10 @@ impl Layout {
         chip.bind_property("visible", &chip_end, "visible")
             .sync_create()
             .build();
-        let sort_arrow = Glyph::small(icon::ASCENDING);
+        let sort_arrow = icon::ASCENDING.image();
         let sort = menu_button("Sort by", &sort_arrow, Some("Sort"));
-        let more = menu_button("More", &Glyph::new(icon::MORE), None);
+        sort.add_css_class("sort");
+        let more = menu_button("More", &icon::MORE.image(), None);
         let right = stack(gtk::Orientation::Horizontal, &["gap-1"]);
         right.set_halign(gtk::Align::End);
         right.set_hexpand(true);
@@ -150,13 +152,11 @@ impl Layout {
         &self.collection.more_scans
     }
 
-    /// Стрілка на кнопці Sort.
+    /// Стрілка на кнопці Sort і біля чинного порядку в її меню.
     pub(super) fn show_sorting(&self, is_reversed: bool) {
-        self.sort_arrow.set_text(if is_reversed {
-            icon::DESCENDING
-        } else {
-            icon::ASCENDING
-        });
+        self.sort_arrow
+            .set_icon_name(Some(icon::sorting(is_reversed).name()));
+        set_class(&self.sort, "reversed", is_reversed);
     }
 
     /// Перемикач вигляду в рядку стану.
@@ -179,8 +179,7 @@ struct CollectionTools {
 
 impl CollectionTools {
     fn new() -> Self {
-        // Та сама кнопка, тільки ввімкнена: клік по ній колекцію закриває.
-        let close = command_button(icon::COLLECTION, Size::Large, "close-collection");
+        let close = command_button(icon::CLOSE_COLLECTION, Size::Large, "close-collection");
         close.add_css_class("on");
         let more_scans = arrow_button(
             Size::Large,
@@ -194,7 +193,7 @@ impl CollectionTools {
         let people = command_button(icon::PEOPLE, Size::Large, "people");
         let tags = command_button(icon::TAGS, Size::Large, "show-tags");
         Self {
-            open: command_button(icon::COLLECTION, Size::Large, "open-collection"),
+            open: command_button(icon::OPEN_COLLECTION, Size::Large, "open-collection"),
             opened: vec![
                 close.upcast(),
                 scan.upcast(),
@@ -216,11 +215,11 @@ fn navigation(
     search: &TextField,
 ) -> gtk::Box {
     let navigation = stack(gtk::Orientation::Horizontal, &["bar"]);
-    for (glyph, command, history) in [
+    for (icon, command, history) in [
         (icon::BACK, "go-back", back_history),
         (icon::FORWARD, "go-forward", forward_history),
     ] {
-        let button = command_button(glyph, Size::Normal, command);
+        let button = command_button(icon, Size::Normal, command);
         navigation.append(&split(&button, history));
     }
     navigation.append(&command_button(icon::RELOAD, Size::Normal, "reload"));
@@ -256,16 +255,16 @@ fn tools(collection: &CollectionTools) -> gtk::Box {
         ],
     ] {
         tools.append(&bar_separator());
-        for (glyph, command) in group {
-            tools.append(&command_button(glyph, Size::Large, command));
+        for &(icon, command) in group {
+            tools.append(&command_button(icon, Size::Large, command));
         }
     }
     tools
 }
 
 /// Кнопка команди; підказка каже й про її клавіші.
-fn command_button(glyph: &str, size: Size, command: &str) -> gtk::Button {
-    let button = icon_button(glyph, size, &commands::tip(command));
+fn command_button(icon: Icon, size: Size, command: &str) -> gtk::Button {
+    let button = icon_button(icon, size, &commands::tip(command));
     button.set_action_name(Some(&format!("win.{command}")));
     button
 }
@@ -286,10 +285,10 @@ fn arrow_button(size: Size, tip: &str) -> gtk::Button {
 }
 
 /// Кнопка з меню: значок або значок із написом.
-fn menu_button(tip: &str, glyph: &Glyph, text: Option<&str>) -> gtk::MenuButton {
+fn menu_button(tip: &str, icon: &gtk::Image, text: Option<&str>) -> gtk::MenuButton {
     let content = stack(gtk::Orientation::Horizontal, &["gap-2"]);
     content.set_halign(gtk::Align::Center);
-    content.append(glyph);
+    content.append(icon);
     if let Some(text) = text {
         content.append(&gtk::Label::new(Some(text)));
     }

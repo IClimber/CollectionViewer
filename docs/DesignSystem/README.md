@@ -11,7 +11,8 @@ In the app:
 Here:
 
 - `components/<name>/README.md` says what a component is for and how it behaves; `preview.html` next to it opens in a browser and shows its states in the dark theme.
-- `components/bundle.css` holds the styles of the previews, `fonts/` the subset of the icon font they use.
+- `icons/preview.html` shows all the icons. Their files are in the app: `crates/cv-app/resources/icons/scalable/actions/cv-<name>-symbolic.svg`.
+- `components/bundle.css` holds the styles of the previews, `components/icons.css` the icons in the form a style can recolour; `cargo xtask design` makes it from the files.
 
 ## Principles
 
@@ -28,7 +29,7 @@ Both themes, dark (default) and light, define every colour token; a screen switc
 - Interaction adds a layer: `bg-hover` under the pointer, `bg-active` while a button is pressed or its menu is open. `bg-active` is also the track of a slider and of progress, and the placeholder of an avatar.
 - `selection`, the dark orange, fills everything the user has chosen or switched on: the selected item in any list (files, sidebar, people, suggestions), the chosen segment, a mode that is on, the current search, the tags and people entered in a field. What is only under the pointer is not chosen yet and stays grey, a menu item included. Text on `selection` is always `text`: `text-muted` is not readable enough there.
 - Lines: `line` divides areas and outlines cards; it is decoration only. `line-strong` outlines every control the user has to find by eye (fields, buttons, choice buttons, checkboxes, chips); it keeps at least 3:1 on both surfaces.
-- Text: `text` for names, labels and glyphs; `text-muted` for everything secondary (list columns, status line, form labels, counts, placeholders), only on `bg`, `bg-raised` and `bg-hover`.
+- Text: `text` for names, labels and icons; `text-muted` for everything secondary (list columns, status line, form labels, counts, placeholders), only on `bg`, `bg-raised` and `bg-hover`.
 - The one accent, orange:
   - `accent` marks: focus ring, checked checkbox, slider and progress fill. Never text.
   - `accent-fill` fills the primary button, with `on-accent` text; `accent-fill-hover` under the pointer.
@@ -39,7 +40,7 @@ Both themes, dark (default) and light, define every colour token; a screen switc
 
 ## Type
 
-- One family, `ui` (Inter), for all text, file names included. Glyphs come from the `icon` family (FiraCode Nerd Font, a subset in `fonts/`).
+- One family, `ui` (Inter), for all text, file names included.
 - Six styles, nothing in between:
   - `text-title` 20/26 semibold: one per window at most (the entry name in Properties).
   - `text-heading` 16/22 semibold: sections (Settings cards, People panels).
@@ -47,7 +48,6 @@ Both themes, dark (default) and light, define every colour token; a screen switc
   - `text-body-strong` 14/20 semibold: the primary button, the chosen segment, window titles.
   - `text-small` 12/16: list columns, status line, tile names, field labels, tag chips, hints.
   - `text-caption` 11/14: counts, descriptions under options, sidebar headings.
-- Glyphs: `icon-md` (16) in toolbar and navigation buttons, `icon-sm` (12) in fields, chips, menus and the view switch.
 
 ## Writing
 
@@ -111,7 +111,9 @@ Every component uses the same layers:
 
 ## Icons
 
-- Toolbar and navigation glyphs come from the `icon` font; each icon-only button has a tooltip with its name.
-- Glyphs are centred by their ink, not by their advance: Nerd Font glyphs are wider than the cell the font gives them. In the app this is the `Glyph` control; a plain text block cuts them on the right.
+- Every icon of a button, a field or a list is an SVG file, named after what it means. Each icon-only button has a tooltip with its name.
+- Two sizes: `icon-md` (16) in toolbar and navigation buttons, `icon-sm` (12) in fields, chips, menus, list headers and the view switch. An icon is drawn for one of them, on a grid of that many points, and is shown only at that size.
+- One hand: lines 1.25 wide with round ends and corners, straight lines on half points where they can be, so that they stay sharp, and none closer to the edge than 1.5. Only dots and the star of a cover are filled.
+- An icon has one colour, the colour of the text beside it: `text`, `text-muted` in a field, `on-accent` in a checkbox. In the file it is one filled outline without strokes, because GTK recolours only the fill.
 - `cv-folder`, `cv-file` and `cv-drive` in `crates/cv-app/resources/icons` are fallbacks, used when the system gives no icon and there is no thumbnail. They are full-colour: `size-icon` in list rows and the sidebar, the whole picture box on a tile.
 - The app icon is one rounded tile made of four quarters without gaps: a photo, a person, a video and a tag, the four things a collection is about. It is multicolour, so don't recolour it. Place it on `bg` or `bg-raised`; it never sits on text.

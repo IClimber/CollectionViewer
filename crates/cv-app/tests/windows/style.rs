@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 
 use cv_app::style;
 use cv_app::tokens::{
-    SIZE_AVATAR, SIZE_CONTROL, SIZE_CONTROL_LG, SIZE_CONTROL_SM, SIZE_ICON, SIZE_STATUS,
-    SIZE_THUMB_XXL,
+    ICON_MD, ICON_SM, SIZE_AVATAR, SIZE_CONTROL, SIZE_CONTROL_LG, SIZE_CONTROL_SM, SIZE_ICON,
+    SIZE_STATUS, SIZE_THUMB_XXL,
 };
 use cv_app::widgets::entry::{FileRow, FileTile, PersonTile};
 use cv_app::widgets::{
@@ -16,7 +16,15 @@ use cv_core::settings::{IconSize, Theme};
 use gtk::prelude::*;
 use gtk::{gdk, graphene};
 
-use crate::screen::{Screen, drawn, settle, with_class};
+use crate::screen::{Screen, drawn, find, settle, with_class};
+
+const THEMES: [(Theme, &str); 2] = [
+    (
+        Theme::Light,
+        include_str!("../../resources/style/light.css"),
+    ),
+    (Theme::Dark, include_str!("../../resources/style/dark.css")),
+];
 
 fn size_of(widget: &impl IsA<gtk::Widget>) -> (i32, i32) {
     let page = stack(gtk::Orientation::Vertical, &[]);
@@ -127,6 +135,59 @@ fn draws(widget: &impl IsA<gtk::Widget>, styles: &str, name: &str) -> bool {
     str::from_utf8(&drawn).unwrap().contains(&colour)
 }
 
+/// Значок без файла чи без рядка в `resources.gresource.xml` GTK замінив би знаком помилки.
+#[gtk::test]
+fn every_icon_is_in_the_program() {
+    let source = include_str!("../../src/widgets/icon.rs");
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/icons/scalable/actions");
+    for file in files(&folder, "svg") {
+        let name = file.file_stem().unwrap().to_str().unwrap();
+        let drawing = std::fs::read_to_string(&file).unwrap();
+        let size = if drawing.contains(&format!("width=\"{ICON_SM}\"")) {
+            "small"
+        } else {
+            "large"
+        };
+        assert!(
+            source.contains(&format!("Icon::{size}(\"{name}\")")),
+            "{name}"
+        );
+    }
+
+    let window = Screen::get().show(&label("Text", &[]));
+    let theme = gtk::IconTheme::for_display(&gtk::prelude::WidgetExt::display(&window));
+    let styles = include_str!("../../resources/style/components.css");
+    let used =
+        [source, styles].map(|text| text.split('"').filter(|part| part.ends_with("-symbolic")));
+    for name in used.into_iter().flatten() {
+        assert!(theme.has_icon(name), "{name}");
+    }
+    window.destroy();
+}
+
+#[gtk::test]
+fn icons_have_the_size_of_the_design_and_the_colour_of_the_text() {
+    let page = stack(gtk::Orientation::Vertical, &[]);
+    let (large, small) = (
+        icon_button(icon::COPY, Size::Large, "Copy"),
+        icon_button(icon::CLOSE, Size::Small, "Close"),
+    );
+    page.append(&large);
+    page.append(&small);
+    let window = Screen::get().show(&page);
+
+    for (theme, styles) in THEMES {
+        style::set_theme(theme);
+        settle(&window);
+        for (button, side) in [(&large, ICON_MD), (&small, ICON_SM)] {
+            let image: gtk::Image = find(button);
+            assert_eq!(image.height(), side);
+            assert!(draws(&image, styles, "text"), "{theme:?} {side}");
+        }
+    }
+    window.destroy();
+}
+
 /// Під курсором усе: вибране лишається кольором вибору, решта сіріє.
 #[gtk::test]
 fn chosen_has_the_colour_of_the_selection_and_hovered_is_grey() {
@@ -159,13 +220,7 @@ fn chosen_has_the_colour_of_the_selection_and_hovered_is_grey() {
         widget.set_state_flags(gtk::StateFlags::PRELIGHT, false);
     }
 
-    for (theme, styles) in [
-        (
-            Theme::Light,
-            include_str!("../../resources/style/light.css"),
-        ),
-        (Theme::Dark, include_str!("../../resources/style/dark.css")),
-    ] {
+    for (theme, styles) in THEMES {
         style::set_theme(theme);
         settle(&window);
         for (widget, colour) in &looks {

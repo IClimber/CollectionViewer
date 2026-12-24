@@ -14,7 +14,7 @@ mod imp {
     use gtk::subclass::prelude::*;
     use gtk::{glib, pango};
 
-    use crate::widgets::{Clamp, Glyph, Size, icon, icon_button, line, stack};
+    use crate::widgets::{Clamp, Size, icon, icon_button, line, stack};
 
     /// Найширший запит; довший обрізається трьома крапками.
     const MAX_TEXT_WIDTH: i32 = 240;
@@ -22,7 +22,7 @@ mod imp {
     #[derive(Debug)]
     pub struct SearchChip {
         pub(super) show: gtk::Button,
-        pub(super) search: Glyph,
+        pub(super) search: gtk::Image,
         pub(super) text: gtk::Label,
     }
 
@@ -30,7 +30,7 @@ mod imp {
         fn default() -> Self {
             Self {
                 show: gtk::Button::builder().css_classes(["show"]).build(),
-                search: Glyph::small(icon::SEARCH),
+                search: icon::SEARCH.image(),
                 text: line("", pango::EllipsizeMode::End, &[]),
             }
         }

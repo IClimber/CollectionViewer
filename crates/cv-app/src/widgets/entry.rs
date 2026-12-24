@@ -8,7 +8,7 @@ use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use gtk::{glib, pango};
 
-use super::{Glyph, Picture, icon, label, line, set_class, stack, without_hyphens};
+use super::{Picture, icon, label, line, set_class, stack, without_hyphens};
 
 /// Напис, розмір якого не залежить від тексту.
 fn cell(classes: &[&str]) -> gtk::Inscription {
@@ -250,7 +250,7 @@ impl FileRow {
 #[derive(Debug)]
 pub struct FileHeader {
     root: gtk::Box,
-    columns: Vec<(SortBy, gtk::Box, Glyph)>,
+    columns: Vec<(SortBy, gtk::Box, gtk::Image)>,
 }
 
 impl Default for FileHeader {
@@ -266,7 +266,7 @@ impl Default for FileHeader {
         .map(|(sort_by, text, class)| {
             let column = stack(gtk::Orientation::Horizontal, &[class]);
             column.set_hexpand(sort_by == SortBy::Name);
-            let arrow = Glyph::small("");
+            let arrow = icon::ASCENDING.image();
             let title = label(text, &[]);
             if sort_by == SortBy::Size {
                 title.set_hexpand(true);
@@ -295,11 +295,7 @@ impl FileHeader {
             let is_sorted = *column_sort == sorted_by;
             set_class(column, "sorted", is_sorted);
             arrow.set_visible(is_sorted);
-            arrow.set_text(if reversed {
-                icon::DESCENDING
-            } else {
-                icon::ASCENDING
-            });
+            arrow.set_icon_name(Some(icon::sorting(reversed).name()));
         }
     }
 }

@@ -62,6 +62,12 @@ pub const SIZE_FOOTER: i32 = 56;
 /// Minimum width of a text button.
 pub const SIZE_BUTTON: i32 = 80;
 
+/// Icons in toolbar and navigation buttons.
+pub const ICON_MD: i32 = 16;
+
+/// Icons inside fields, chips, menus, list headers, checkboxes and the view switch.
+pub const ICON_SM: i32 = 12;
+
 /// File and folder icons in list rows and the sidebar.
 pub const SIZE_ICON: i32 = 20;
 

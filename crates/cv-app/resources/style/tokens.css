@@ -21,6 +21,8 @@
   --size-status: 28px;
   --size-footer: 56px;
   --size-button: 80px;
+  --icon-md: 16px;
+  --icon-sm: 12px;
   --size-icon: 20px;
   --size-thumb-xs: 75px;
   --size-thumb-sm: 100px;
@@ -35,7 +37,6 @@
   --size-sidebar: 224px;
   --opacity-hidden: 0.5;
   --opacity-disabled: 0.4;
-  --font-icon: "FiraCode Nerd Font", monospace;
   --font-ui: Inter, system-ui, sans-serif;
   --text-title-size: 20px;
   --text-title-line: 26px;
@@ -55,10 +56,4 @@
   --text-caption-size: 11px;
   --text-caption-line: 14px;
   --text-caption-weight: 400;
-  --icon-md-size: 16px;
-  --icon-md-line: 16px;
-  --icon-md-weight: 400;
-  --icon-sm-size: 12px;
-  --icon-sm-line: 12px;
-  --icon-sm-weight: 400;
 }

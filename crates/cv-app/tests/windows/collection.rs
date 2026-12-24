@@ -6,7 +6,8 @@ use std::thread;
 use std::time::Duration;
 
 use cv_app::dialogs::SHOW_DELAY;
-use cv_app::widgets::{Choice, SearchChip, SliderField, TagField};
+use cv_app::widgets::icon::Icon;
+use cv_app::widgets::{Choice, SearchChip, SliderField, TagField, icon};
 use cv_collection::error::Error;
 use cv_collection::operation::{Change, Operation, Outcome, StepPlan, WAITING_MESSAGE};
 use cv_core::cancel::Cancel;
@@ -80,13 +81,21 @@ fn chip(shown: &Shown) -> String {
 fn an_open_collection_takes_the_whole_window_until_it_is_closed() {
     let shown = Shown::new(&["photos/sub/a.txt", "photos/b {#sea}.txt"]);
     let has_tool = |tip: &str| has_tooltip(&shown.window, tip);
+    let has_icon = |icon: Icon| {
+        let icons = all::<gtk::Image>(&shown.window);
+        icons
+            .iter()
+            .any(|image| image.is_mapped() && image.icon_name().as_deref() == Some(icon.name()))
+    };
     assert!(!has_tool("Show tags in names"));
+    assert!(has_icon(icon::OPEN_COLLECTION) && !has_icon(icon::CLOSE_COLLECTION));
     assert!(!shown.is_enabled("close-collection"));
     shown.screen.click_with(&[], 3, &shown.cell("photos"));
     assert!(!shown.menu().contains("Add tags"));
 
     shown.open_collection("photos");
     assert!(has_tool("Show tags in names"));
+    assert!(has_icon(icon::CLOSE_COLLECTION) && !has_icon(icon::OPEN_COLLECTION));
     assert!(has_tool(
         "Generate thumbnails and hashes (current folder and subfolders)"
     ));

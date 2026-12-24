@@ -350,7 +350,7 @@ fn click_beside_the_text_focuses_the_field() {
     let window = screen.show(&page);
     first.grab_focus();
 
-    screen.click(&find::<cv_app::widgets::Glyph>(&second));
+    screen.click(&find::<gtk::Image>(&second));
 
     assert!(second.input().has_focus());
     window.destroy();

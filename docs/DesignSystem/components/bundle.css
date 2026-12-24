@@ -1,11 +1,11 @@
-/* Component styles for the previews. Every value is a token: the previews take them from the app itself (crates/cv-app/resources/style/tokens.css and dark.css). Type sizes follow the text-* and icon-* styles. */
-@font-face { font-family: "FiraCode Nerd Font"; src: url("../fonts/FiraCodeNerdFont-subset.woff2") format("woff2"); }
+/* Component styles for the previews. Every value is a token: the previews take them from the app itself (crates/cv-app/resources/style/tokens.css and dark.css). Type sizes follow the text-* styles. */
+@import url("icons.css");
 body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-ui); font-size: 14px; line-height: 20px; }
 .fs-app, .fs-window { background: var(--bg); color: var(--text); font-family: var(--font-ui); font-size: 14px; line-height: 20px; }
 .fs-app *, .fs-window *, .fs-app *::before, .fs-window *::before, .fs-app *::after, .fs-window *::after { box-sizing: border-box; }
 :where(.fs-app, .fs-window) :where(button, input) { font: inherit; color: inherit; }
 .fs-app :focus-visible, .fs-window :focus-visible { outline: var(--border-2) solid var(--accent); outline-offset: 1px; }
-.fs-ic { font-family: var(--font-icon); font-weight: 400; font-style: normal; line-height: 1; }
+.fs-ic { display: inline-block; flex: none; background: currentColor; -webkit-mask: var(--ic) center / contain no-repeat; mask: var(--ic) center / contain no-repeat; }
 .fs-muted { color: var(--text-muted); }
 .fs-row { display: flex; align-items: center; gap: var(--space-2); }
 .fs-col { display: flex; flex-direction: column; gap: var(--space-3); }
@@ -16,7 +16,7 @@ body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--
 /* Window frame: drawn by the operating system; shown in mockups only */
 .fs-window { display: flex; flex-direction: column; overflow: hidden; }
 .fs-titlebar { height: 40px; flex: none; display: flex; align-items: center; justify-content: center; position: relative; background: var(--bg-raised); border-bottom: var(--border-1) solid var(--line); font-weight: 600; }
-.fs-titlebar .close { position: absolute; right: var(--space-2); width: var(--size-control-sm); height: var(--size-control-sm); border: 0; border-radius: var(--radius-full); background: var(--bg-active); display: grid; place-items: center; font-family: var(--font-icon); font-size: 12px; padding: 0; }
+.fs-titlebar .close { position: absolute; right: var(--space-2); width: var(--size-control-sm); height: var(--size-control-sm); border: 0; border-radius: var(--radius-full); background: var(--bg-active); display: grid; place-items: center; padding: 0; }
 
 /* Button */
 .fs-btn { height: var(--size-control); min-width: var(--size-button); padding: 0 var(--space-4); border: var(--border-1) solid var(--line-strong); border-radius: var(--radius-sm); background: var(--bg-raised); color: var(--text); display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); white-space: nowrap; cursor: pointer; flex: none; }
@@ -28,18 +28,17 @@ body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--
 .fs-btn.ghost:hover, .fs-btn.ghost.is-hover { background: var(--bg-hover); }
 .fs-btn.ghost.lg { height: var(--size-control-lg); }
 .fs-btn:disabled { opacity: var(--opacity-disabled); cursor: default; }
-.fs-btn .fs-ic { font-size: 12px; }
 
 /* Icon button and split button */
-.fs-iconbtn { width: var(--size-control); height: var(--size-control); padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text); display: inline-grid; place-items: center; font-family: var(--font-icon); font-size: 16px; line-height: 1; cursor: pointer; flex: none; }
+.fs-iconbtn { width: var(--size-control); height: var(--size-control); padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text); display: inline-grid; place-items: center; cursor: pointer; flex: none; }
 .fs-iconbtn.lg { width: var(--size-control-lg); height: var(--size-control-lg); }
-.fs-iconbtn.sm { width: var(--size-control-sm); height: var(--size-control-sm); font-size: 12px; }
+.fs-iconbtn.sm { width: var(--size-control-sm); height: var(--size-control-sm); }
 .fs-iconbtn:hover, .fs-iconbtn.is-hover { background: var(--bg-hover); }
 .fs-iconbtn.is-on { background: var(--selection); }
 .fs-iconbtn:disabled { opacity: var(--opacity-disabled); background: transparent; cursor: default; }
 .fs-split { display: inline-flex; flex: none; border-radius: var(--radius-sm); }
 .fs-split .fs-iconbtn { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
-.fs-split .fs-iconbtn + .fs-iconbtn { width: var(--space-4); font-size: 12px; border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+.fs-split .fs-iconbtn + .fs-iconbtn { width: var(--space-4); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
 
 /* Bars: navigation bar and toolbar */
 .fs-bar { height: var(--size-bar); flex: none; display: flex; align-items: center; gap: var(--space-1); padding: 0 var(--space-3); border-bottom: var(--border-1) solid var(--line); }
@@ -52,19 +51,19 @@ body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--
 .fs-field input::placeholder { color: var(--text-muted); opacity: 1; }
 .fs-field:hover, .fs-field.is-hover { border-color: var(--text-muted); }
 .fs-field:focus-within, .fs-field.is-focus { border-color: var(--accent); box-shadow: 0 0 0 var(--border-1) var(--accent); }
-.fs-field > .fs-ic { color: var(--text-muted); font-size: 12px; flex: none; }
+.fs-field > .fs-ic { color: var(--text-muted); }
 .fs-field .fs-iconbtn.sm { margin-right: calc(var(--space-2) * -1); }
 button.fs-field { cursor: pointer; text-align: left; }
 button.fs-field .value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fs-field.number { padding-right: var(--space-1); }
-.fs-field.number .fs-iconbtn.sm { margin: 0; font-family: var(--font-ui); font-size: 14px; }
+.fs-field.number .fs-iconbtn.sm { margin: 0; line-height: 1; }
 .fs-label { display: block; margin-bottom: var(--space-1); font-size: 12px; line-height: 16px; color: var(--text-muted); }
 
 /* Tag field */
 .fs-field.tags { height: auto; min-height: var(--size-control); flex-wrap: wrap; gap: var(--space-1); padding: calc(var(--space-1) - var(--border-1)); }
 .fs-field.tags input { min-width: 80px; height: var(--size-control-sm); padding: 0 var(--space-2); }
 .fs-tag { height: var(--size-control-sm); display: inline-flex; align-items: center; gap: var(--space-1); padding: 0 0 0 var(--space-2); border-radius: var(--radius-sm); background: var(--selection); font-size: 12px; line-height: 16px; white-space: nowrap; }
-.fs-tag button { width: var(--size-control-sm); height: var(--size-control-sm); padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; display: grid; place-items: center; font-family: var(--font-icon); font-size: 12px; cursor: pointer; }
+.fs-tag button { width: var(--size-control-sm); height: var(--size-control-sm); padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; display: grid; place-items: center; cursor: pointer; }
 .fs-tag button:hover { background: var(--bg-hover); }
 
 /* Popup, menu and options */
@@ -77,6 +76,7 @@ button.fs-field .value { flex: 1; min-width: 0; overflow: hidden; text-overflow:
 .fs-menu .keys { margin-left: auto; color: var(--text-muted); }
 /* A menu with options: the boxes stand in a column of their own, and every label starts after it. */
 .fs-menu .fs-check { min-height: 0; }
+.fs-menu.has-marks .fs-option:not(:has(.fs-ic)) { padding-left: calc(var(--space-3) + var(--icon-sm) + var(--space-2)); }
 .fs-menu.has-checks .fs-option:not(.fs-check) { padding-left: calc(var(--space-3) + var(--space-4) + var(--space-2)); }
 .fs-menu hr { width: 100%; height: var(--border-1); margin: var(--space-1) 0; border: 0; background: var(--line); }
 
@@ -86,13 +86,13 @@ button.fs-field .value { flex: 1; min-width: 0; overflow: hidden; text-overflow:
 .fs-choice button + button { border-left: var(--border-1) solid var(--line-strong); }
 .fs-choice button:hover, .fs-choice button.is-hover { background: var(--bg-hover); }
 .fs-choice button[aria-pressed="true"] { background: var(--selection); font-weight: 600; }
-.fs-choice.sm button { height: calc(var(--size-control-sm) - 2 * var(--border-1)); padding: 0 var(--space-2); font-family: var(--font-icon); font-size: 12px; }
+.fs-choice.sm button { height: calc(var(--size-control-sm) - 2 * var(--border-1)); padding: 0 var(--space-2); display: grid; place-items: center; }
 
 /* Checkbox */
 .fs-check { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--size-control); cursor: pointer; }
 .fs-check input { appearance: none; -webkit-appearance: none; width: var(--space-4); height: var(--space-4); margin: 0; flex: none; border: var(--border-1) solid var(--line-strong); border-radius: var(--radius-sm); background: var(--bg-raised); display: grid; place-items: center; cursor: pointer; }
 .fs-check input:checked { background: var(--accent); border-color: var(--accent); }
-.fs-check input:checked::after { content: "\f00c"; font-family: var(--font-icon); font-size: 12px; line-height: 1; color: var(--on-accent); }
+.fs-check input:checked::after { content: ""; width: var(--icon-sm); height: var(--icon-sm); background: var(--on-accent); -webkit-mask: var(--ic-accept) center / contain no-repeat; mask: var(--ic-accept) center / contain no-repeat; }
 
 /* Slider */
 .fs-range { -webkit-appearance: none; appearance: none; width: 100%; height: var(--space-4); margin: 0; background: transparent; --p: 50%; }
@@ -108,7 +108,7 @@ button.fs-field .value { flex: 1; min-width: 0; overflow: hidden; text-overflow:
 /* Search chip */
 .fs-chip { height: var(--size-control); display: inline-flex; align-items: center; gap: var(--space-1); padding: 0 var(--space-1) 0 var(--space-3); border: var(--border-1) solid var(--line-strong); border-radius: var(--radius-sm); white-space: nowrap; flex: none; }
 .fs-chip.is-on { background: var(--selection); border-color: var(--selection); }
-.fs-chip > .fs-ic { font-size: 12px; margin-right: var(--space-1); }
+.fs-chip > .fs-ic { margin-right: var(--space-1); }
 .fs-chip .label { max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
 
 /* Sidebar */
@@ -145,7 +145,6 @@ button.fs-field .value { flex: 1; min-width: 0; overflow: hidden; text-overflow:
 .fs-thead, .fs-tr { display: grid; grid-template-columns: var(--size-icon) minmax(160px, 1fr) 160px 120px 96px; column-gap: var(--space-3); align-items: center; padding: 0 var(--space-2); }
 .fs-thead { height: var(--size-control); margin-bottom: var(--space-1); border-bottom: var(--border-1) solid var(--line); font-size: 12px; line-height: 16px; color: var(--text-muted); }
 .fs-thead .sorted { color: var(--text); font-weight: 600; display: flex; align-items: center; gap: var(--space-1); }
-.fs-thead .sorted .fs-ic { font-size: 12px; }
 .fs-tr { height: var(--size-row); border-radius: var(--radius-sm); }
 .fs-tr:hover, .fs-tr.is-hover { background: var(--bg-hover); }
 .fs-tr.is-selected { background: var(--selection); }

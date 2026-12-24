@@ -13,11 +13,7 @@ use pango::prelude::FontMapExt;
 pub const RESOURCES: &str = "/io/github/iclimber/CollectionViewer";
 
 /// Шрифти, з якими постачається програма: у систему вони не встановлюються.
-const FONTS: [&str; 3] = [
-    "Inter-Regular.ttf",
-    "Inter-SemiBold.ttf",
-    "FiraCodeNerdFont-Regular.ttf",
-];
+const FONTS: [&str; 2] = ["Inter-Regular.ttf", "Inter-SemiBold.ttf"];
 
 thread_local! {
     /// Кольори теми, яку зараз показано.
