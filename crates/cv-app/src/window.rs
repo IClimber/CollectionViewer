@@ -10,6 +10,7 @@ mod menus;
 mod navigation;
 mod operations;
 mod people;
+mod placement;
 mod search;
 mod sidebar;
 mod status;

@@ -10,9 +10,10 @@ use gdk_x11::X11Surface;
 use gtk::prelude::*;
 use gtk::{glib, graphene};
 use x11rb::connection::Connection;
+use x11rb::protocol::Event;
 use x11rb::protocol::xproto::{
-    BUTTON_PRESS_EVENT, BUTTON_RELEASE_EVENT, ConnectionExt as _, InputFocus, KEY_PRESS_EVENT,
-    KEY_RELEASE_EVENT, MOTION_NOTIFY_EVENT,
+    BUTTON_PRESS_EVENT, BUTTON_RELEASE_EVENT, ChangeWindowAttributesAux, ConnectionExt as _,
+    EventMask, InputFocus, KEY_PRESS_EVENT, KEY_RELEASE_EVENT, MOTION_NOTIFY_EVENT,
 };
 use x11rb::protocol::xtest::ConnectionExt as _;
 use x11rb::rust_connection::RustConnection;
@@ -117,6 +118,40 @@ impl Screen {
             .unwrap();
         self.server.flush().unwrap();
         assert!(wait_until(|| window.is_active()), "вікно не дістало фокус");
+    }
+
+    /// Числа прохань `name`, які вікно надсилає менеджерові вікон, доки йде `action`.
+    pub(crate) fn requests_during(
+        &self,
+        window: &impl IsA<gtk::Widget>,
+        name: &str,
+        action: impl FnOnce(),
+    ) -> Vec<[u32; 5]> {
+        let request = self.server.intern_atom(false, name.as_bytes()).unwrap();
+        let sought = (
+            x11_window(window.upcast_ref()),
+            request.reply().unwrap().atom,
+        );
+        self.listen(EventMask::SUBSTRUCTURE_NOTIFY);
+        action();
+        self.listen(EventMask::NO_EVENT);
+        std::iter::from_fn(|| self.server.poll_for_event().unwrap())
+            .filter_map(|event| match event {
+                Event::ClientMessage(message) if (message.window, message.type_) == sought => {
+                    Some(message.data.as_data32())
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn listen(&self, events: EventMask) {
+        let listener = ChangeWindowAttributesAux::new().event_mask(events);
+        self.server
+            .change_window_attributes(self.root, &listener)
+            .unwrap()
+            .check()
+            .unwrap();
     }
 
     /// Набирає текст.

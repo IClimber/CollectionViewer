@@ -20,11 +20,13 @@ cv-fileops.workspace = true
 cv-media.workspace = true
 futures-channel.workspace = true
 futures-util.workspace = true
+gdk-x11.workspace = true
 gtk.workspace = true
 log = { workspace = true, features = ["std"] }
 pango.workspace = true
 rayon.workspace = true
 tempfile.workspace = true
+x11rb.workspace = true
 
 [build-dependencies]
 glib-build-tools.workspace = true
@@ -32,5 +34,4 @@ glib-build-tools.workspace = true
 [dev-dependencies]
 cv-fixtures.workspace = true
 rusqlite.workspace = true
-gdk-x11 = { version = "0.11.5", package = "gdk4-x11" }
-x11rb = { version = "0.14.0", features = ["xtest"] }
+x11rb = { workspace = true, features = ["xtest"] }

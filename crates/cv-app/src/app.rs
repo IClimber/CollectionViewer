@@ -99,7 +99,7 @@ pub fn run(directory: Option<&str>) -> glib::ExitCode {
             Ok(window) => {
                 window.set_application(Some(app));
                 window.start(&directory);
-                window.present();
+                window.present_in_center();
             }
             Err(error) => log::error!("Failed to open the main window: {error}"),
         }

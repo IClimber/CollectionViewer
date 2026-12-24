@@ -44,6 +44,31 @@ fn folders_open_by_double_click_and_history_goes_both_ways() {
 }
 
 #[gtk::test]
+fn the_window_asks_for_the_middle_of_the_screen() {
+    let shown = Shown::new(&[]);
+    let requests = shown
+        .screen
+        .requests_during(&shown.window, "_NET_MOVERESIZE_WINDOW", || {
+            shown.window.present_in_center();
+        });
+    // Екран 1920x1080, вікно 1200x800. Перше число — прапорці: місце за серединою вікна, є `x`
+    // і `y`, просить сама програма.
+    assert_eq!(requests, [[0x1305, 360, 140, 0, 0]]);
+}
+
+#[gtk::test]
+fn a_window_as_large_as_the_screen_leaves_its_place_to_the_window_manager() {
+    let shown = Shown::new(&[]);
+    shown.window.set_default_size(1920, 1080);
+    let requests = shown
+        .screen
+        .requests_during(&shown.window, "_NET_MOVERESIZE_WINDOW", || {
+            shown.window.present_in_center();
+        });
+    assert!(requests.is_empty(), "{requests:?}");
+}
+
+#[gtk::test]
 fn a_double_click_on_empty_space_opens_nothing() {
     let shown = Shown::new(&["dir/"]);
     shown.click(&[], "dir");
