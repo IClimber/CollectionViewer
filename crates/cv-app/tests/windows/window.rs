@@ -1728,9 +1728,10 @@ fn a_context_menu_offers_what_suits_the_place() {
     let shown = Shown::new(&["a.txt", "photos.zip"]);
     shown.screen.click_with(&[], 3, &shown.cell("photos.zip"));
     let texts = shown.menu();
-    assert!(
-        texts.starts_with("Open, Open in Notepad, Add to quick access, Archive, Extract archive")
-    );
+    assert!(texts.starts_with(
+        "Open, Open in Notepad, Add to quick access, Archive, Extract archive, \
+         Cut, Copy, Create shortcut, "
+    ));
     assert!(texts.ends_with("Properties"));
 
     let view = shown.view();
@@ -1738,7 +1739,7 @@ fn a_context_menu_offers_what_suits_the_place() {
     shown.screen.click_into(3, &view, x, y);
     assert_eq!(
         shown.menu(),
-        "Add to quick access, Copy path, Paste here, Paste as link"
+        "Add to quick access, Paste here, Paste as link"
     );
 }
 

@@ -476,7 +476,7 @@ fn menu() -> gtk::Box {
     let menu = gio::Menu::new();
     for section in [
         &["Open", "Open as", "Open in Notepad", "Add to quick access"][..],
-        &["Copy path", "Cut", "Copy", "Create shortcut"],
+        &["Cut", "Copy", "Create shortcut"],
         &["Move to trash", "Delete", "Rename"],
         &["Add tags", "Find duplicates", "People in photo…"],
         &["Properties"],

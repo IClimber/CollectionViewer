@@ -83,7 +83,7 @@ impl MainWindow {
             let menu = menu(&[
                 &["open", "open-in-editor", "add-to-quick-access"],
                 &["archive", "extract"],
-                &["copy-path", "cut", "copy", "create-shortcut"],
+                &["cut", "copy", "create-shortcut"],
                 &["trash", "delete", "rename"],
             ]);
             menu.append_section(None, &self.collection_section());
@@ -94,7 +94,7 @@ impl MainWindow {
         } else {
             let paste = menu_item("paste");
             paste.set_label(Some("Paste here"));
-            let menu = menu(&[&["add-to-quick-access"], &["copy-path"]]);
+            let menu = menu(&[&["add-to-quick-access"]]);
             let section = gio::Menu::new();
             section.append_item(&paste);
             section.append_item(&menu_item("paste-as-link"));

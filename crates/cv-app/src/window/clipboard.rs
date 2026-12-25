@@ -44,11 +44,6 @@ impl MainWindow {
         }
     }
 
-    /// Кладе в буфер обміну шлях виділеного або самої теки.
-    pub(super) fn copy_path(&self) {
-        self.clipboard().set_text(&self.main_path());
-    }
-
     async fn clipboard_content(&self) -> Option<Content> {
         let clipboard = self.clipboard();
         let formats = clipboard.formats();

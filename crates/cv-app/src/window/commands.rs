@@ -394,14 +394,6 @@ const COMMANDS: &[Command] = &[
         run: |window| window.spawn(async |window| window.extract().await),
     },
     Command {
-        name: "copy-path",
-        tip: "Copy path",
-        keys: &[],
-        scope: Scope::Files,
-        needs: &[],
-        run: MainWindow::copy_path,
-    },
-    Command {
         name: "create-shortcut",
         tip: "Create shortcut",
         keys: &[],
