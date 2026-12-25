@@ -346,14 +346,6 @@ const COMMANDS: &[Command] = &[
         },
     },
     Command {
-        name: "select-none",
-        tip: "Select none",
-        keys: &["<Control><Shift>l"],
-        scope: Scope::Files,
-        needs: &[],
-        run: |window| window.layout().files.unselect(),
-    },
-    Command {
         name: "invert-selection",
         tip: "Invert selection",
         keys: &["<Control><Shift>i"],

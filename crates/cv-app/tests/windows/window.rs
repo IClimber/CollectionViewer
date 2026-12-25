@@ -2046,6 +2046,17 @@ fn sorting_and_more_stand_at_the_right_edge() {
     assert_eq!(bounds.x() + bounds.width(), width - 12.0);
 }
 
+#[gtk::test]
+fn the_more_menu_offers_what_has_no_button_of_its_own() {
+    let shown = Shown::new(&["a.txt"]);
+    shown.screen.click(&with_tooltip(&shown.window, "More"));
+    assert_eq!(
+        shown.menu(),
+        "Undo, Redo, Select all, Invert selection, \
+         Show special folders, Show hidden files, Settings"
+    );
+}
+
 /// Відкриває меню More й каже, чи стоїть у ньому галочка біля цього пункту.
 fn is_checked_in_more(shown: &Shown, item: &str) -> bool {
     shown.screen.click(&with_tooltip(&shown.window, "More"));

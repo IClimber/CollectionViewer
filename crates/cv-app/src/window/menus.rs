@@ -39,7 +39,7 @@ impl MainWindow {
         let layout = self.layout();
         layout.more.set_menu_model(Some(&menu(&[
             &["undo", "redo"],
-            &["select-all", "select-none", "invert-selection"],
+            &["select-all", "invert-selection"],
             &["show-special-folders", "show-hidden-files"],
             &["settings"],
         ])));
