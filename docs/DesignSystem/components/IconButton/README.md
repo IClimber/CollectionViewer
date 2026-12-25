@@ -9,7 +9,7 @@ A button that shows only an icon. Used in the toolbar, the navigation bar and in
 
 ## Looks and states
 - At rest: no fill and no outline, icon in `text`, corners `radius-sm`.
-- Hover: `bg-hover`. Pressed: `bg-active`. A mode that is on (collection open, tags shown in names): `selection`. A button that only runs a command never has it.
+- Hover: `bg-hover`. Pressed, or a mode that is on (collection open, tags shown in names): `bg-active`.
 - Keyboard focus: `border-2` `accent` ring. Disabled: `opacity-disabled`.
 
 ## Split button

@@ -1,6 +1,6 @@
 # Design system
 
-CollectionViewer is a desktop file explorer whose collections keep tags in file names. The interface is a quiet grey tool that lets photos and file names carry the colour: one orange accent for what is chosen or confirmed, the same control looking the same in every window, and every size taken from a short scale. Build every screen from the tokens and components here; name values by token, never by number or hex.
+CollectionViewer is a desktop file explorer whose collections keep tags in file names. The interface is a quiet grey tool that lets photos and file names carry the colour: one orange accent for what is selected or confirmed, the same control looking the same in every window, and every size taken from a short scale. Build every screen from the tokens and components here; name values by token, never by number or hex.
 
 In the app:
 
@@ -26,8 +26,8 @@ Here:
 Both themes, dark (default) and light, define every colour token; a screen switches theme without any other change.
 
 - Surfaces stack in two steps: `bg` for the window, lists, sidebar and dialog bodies; `bg-raised` for what sits on top of it: fields, buttons, cards, popups and menus.
-- Interaction adds a layer: `bg-hover` under the pointer, `bg-active` while a button is pressed or its menu is open. `bg-active` is also the track of a slider and of progress, and the placeholder of an avatar.
-- `selection`, the dark orange, fills everything the user has chosen or switched on: the selected item in any list (files, sidebar, people, suggestions), the chosen segment, a mode that is on, the current search, the tags and people entered in a field. What is only under the pointer is not chosen yet and stays grey, a menu item included. Text on `selection` is always `text`: `text-muted` is not readable enough there.
+- Interaction adds a layer: `bg-hover` under the pointer, `bg-active` while a button is pressed or its menu is open. `bg-active` also fills what is switched on or entered in a field: the chosen segment, a mode that is on, the current search, tags and people. It is the track of a slider and of progress, and the placeholder of an avatar.
+- `selection`, the dark orange, fills the selected item in any list (files, sidebar, people, suggestions) and the selected text of a field. What is only under the pointer is not selected yet and stays grey, a menu item included. Text on `selection` is always `text`: `text-muted` is not readable enough there.
 - Lines: `line` divides areas and outlines cards; it is decoration only. `line-strong` outlines every control the user has to find by eye (fields, buttons, choice buttons, checkboxes, chips); it keeps at least 3:1 on both surfaces.
 - Text: `text` for names, labels and icons; `text-muted` for everything secondary (list columns, status line, form labels, counts, placeholders), only on `bg`, `bg-raised` and `bg-hover`.
 - The one accent, orange:
@@ -90,8 +90,8 @@ Six steps: `space-1` 4, `space-2` 8, `space-3` 12, `space-4` 16, `space-6` 24, `
 Every component uses the same layers:
 
 - Hover: `bg-hover`. Fields: outline `text-muted`.
-- Pressed, menu open: `bg-active`.
-- Selected, chosen, switched on, entered as a tag: `selection` (checkbox: `accent`; faces: `face-selected`).
+- Pressed, menu open, switched on, entered in a field: `bg-active` (checkbox: `accent`).
+- Selected in a list: `selection` (faces: `face-selected`).
 - Keyboard focus: a `border-2` `accent` ring; fields turn their outline `accent`. In a file list the ring goes with the selection: while nothing is selected (a folder was just opened), the list itself has the keyboard and no file has a ring. Only Ctrl with an arrow puts the ring on a file that is not selected.
 - Drop target: `border-2` `drop` outline inside the item.
 - Hidden entry or person: `opacity-hidden` on the whole item.

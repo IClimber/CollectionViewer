@@ -215,10 +215,7 @@ choice:focus-visible {
   background: var(--bg-hover);
 }
 
-.icon-btn.on {
-  background: var(--selection);
-}
-
+.icon-btn.on,
 .icon-btn:active,
 .icon-btn:checked {
   background: var(--bg-active);
@@ -333,7 +330,7 @@ tag-field.field > text {
   padding-left: var(--space-2);
   border-spacing: var(--space-1);
   border-radius: var(--radius-sm);
-  background: var(--selection);
+  background: var(--bg-active);
   font-size: var(--text-small-size);
   line-height: var(--text-small-line);
 }
@@ -488,7 +485,7 @@ choice > button:hover {
 }
 
 choice > button:checked {
-  background: var(--selection);
+  background: var(--bg-active);
 }
 
 choice.sm > button {
@@ -680,8 +677,8 @@ search-chip {
 }
 
 search-chip.on {
-  border-color: var(--selection);
-  background: var(--selection);
+  border-color: var(--bg-active);
+  background: var(--bg-active);
 }
 
 search-chip > .show {

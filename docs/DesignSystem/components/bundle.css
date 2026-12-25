@@ -34,7 +34,7 @@ body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--
 .fs-iconbtn.lg { width: var(--size-control-lg); height: var(--size-control-lg); }
 .fs-iconbtn.sm { width: var(--size-control-sm); height: var(--size-control-sm); }
 .fs-iconbtn:hover, .fs-iconbtn.is-hover { background: var(--bg-hover); }
-.fs-iconbtn.is-on { background: var(--selection); }
+.fs-iconbtn.is-on { background: var(--bg-active); }
 .fs-iconbtn:disabled { opacity: var(--opacity-disabled); background: transparent; cursor: default; }
 .fs-split { display: inline-flex; flex: none; border-radius: var(--radius-sm); }
 .fs-split .fs-iconbtn { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
@@ -62,7 +62,7 @@ button.fs-field .value { flex: 1; min-width: 0; overflow: hidden; text-overflow:
 /* Tag field */
 .fs-field.tags { height: auto; min-height: var(--size-control); flex-wrap: wrap; gap: var(--space-1); padding: calc(var(--space-1) - var(--border-1)); }
 .fs-field.tags input { min-width: 80px; height: var(--size-control-sm); padding: 0 var(--space-2); }
-.fs-tag { height: var(--size-control-sm); display: inline-flex; align-items: center; gap: var(--space-1); padding: 0 0 0 var(--space-2); border-radius: var(--radius-sm); background: var(--selection); font-size: 12px; line-height: 16px; white-space: nowrap; }
+.fs-tag { height: var(--size-control-sm); display: inline-flex; align-items: center; gap: var(--space-1); padding: 0 0 0 var(--space-2); border-radius: var(--radius-sm); background: var(--bg-active); font-size: 12px; line-height: 16px; white-space: nowrap; }
 .fs-tag button { width: var(--size-control-sm); height: var(--size-control-sm); padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; display: grid; place-items: center; cursor: pointer; }
 .fs-tag button:hover { background: var(--bg-hover); }
 
@@ -84,7 +84,7 @@ button.fs-field .value { flex: 1; min-width: 0; overflow: hidden; text-overflow:
 .fs-choice { display: inline-flex; flex: none; gap: var(--border-2); padding: var(--border-2); border-radius: var(--radius-md); background: var(--bg-raised); outline: var(--border-1) solid var(--line-strong); outline-offset: calc(-1 * var(--border-1)); }
 .fs-choice button { height: calc(var(--size-control) - 2 * var(--border-2)); padding: 0 var(--space-3); border: 0; border-radius: calc(var(--radius-md) - var(--border-2)); background: transparent; color: var(--text); white-space: nowrap; cursor: pointer; }
 .fs-choice button:hover, .fs-choice button.is-hover { background: var(--bg-hover); }
-.fs-choice button[aria-pressed="true"] { background: var(--selection); font-weight: 600; }
+.fs-choice button[aria-pressed="true"] { background: var(--bg-active); font-weight: 600; }
 .fs-choice.sm button { height: calc(var(--size-control-sm) - 2 * var(--border-2)); padding: 0 var(--space-2); display: grid; place-items: center; }
 
 /* Checkbox */
@@ -106,7 +106,7 @@ button.fs-field .value { flex: 1; min-width: 0; overflow: hidden; text-overflow:
 
 /* Search chip */
 .fs-chip { height: var(--size-control); display: inline-flex; align-items: center; gap: var(--space-1); padding: 0 var(--space-1) 0 var(--space-3); border: var(--border-1) solid var(--line-strong); border-radius: var(--radius-sm); white-space: nowrap; flex: none; }
-.fs-chip.is-on { background: var(--selection); border-color: var(--selection); }
+.fs-chip.is-on { background: var(--bg-active); border-color: var(--bg-active); }
 .fs-chip > .fs-ic { margin-right: var(--space-1); }
 .fs-chip .label { max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
 

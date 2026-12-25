@@ -188,9 +188,9 @@ fn icons_have_the_size_of_the_design_and_the_colour_of_the_text() {
     window.destroy();
 }
 
-/// Під курсором усе: вибране лишається кольором вибору, решта сіріє.
+/// Під курсором усе: увімкнене лишається кольором увімкненого, решта — кольором наведення.
 #[gtk::test]
-fn chosen_has_the_colour_of_the_selection_and_hovered_is_grey() {
+fn switched_on_keeps_its_grey_under_the_pointer() {
     let choice = Choice::new(&["List", "Icons"]);
     let segments = choice.buttons();
     let on = icon_button(icon::TAGS, Size::Large, "Tags");
@@ -209,10 +209,10 @@ fn chosen_has_the_colour_of_the_selection_and_hovered_is_grey() {
     page.append(&tags);
     let window = Screen::get().show(&page);
     let looks: [(gtk::Widget, &str); 6] = [
-        (segments[0].clone().upcast(), "selection"),
-        (on.upcast(), "selection"),
-        (search.upcast(), "selection"),
-        (with_class(&tags, "tag"), "selection"),
+        (segments[0].clone().upcast(), "bg-active"),
+        (on.upcast(), "bg-active"),
+        (search.upcast(), "bg-active"),
+        (with_class(&tags, "tag"), "bg-active"),
         (segments[1].clone().upcast(), "bg-hover"),
         (off.upcast(), "bg-hover"),
     ];

@@ -6,7 +6,7 @@ The last search the user ran. While its results are on screen it is the current 
 - `size-control` high, `border-1` `line-strong`, `radius-sm`, `space-3` padding at the left and `space-1` at the right, `text-body`.
 - Text: the query (tags with `#`, people with `@`, plain words as typed), then ` · ` and the number of results.
 - A forget button (`close` icon) as a small `IconButton` at the right.
-- Current search: `selection` fill and outline, with a `search` icon before the text.
+- Current search: `bg-active` fill and outline, with a `search` icon before the text.
 - The chip sits at the right of the toolbar, before Sort, with a toolbar separator between them. It takes no row of its own, so the file list does not move when the chip appears or goes.
 
 ## Do / don't
