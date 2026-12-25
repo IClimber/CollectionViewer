@@ -20,10 +20,10 @@ pub const SPACE_6: i32 = 24;
 /// Empty-state padding; space around large groups.
 pub const SPACE_8: i32 = 32;
 
-/// Every control: buttons, icon buttons, fields, choice frame, checkboxes, chips, tags, list rows, sidebar entries, menu items, face boxes, thumbnails.
+/// Every control: buttons, icon buttons, fields, checkboxes, chips, tags, list rows, sidebar entries, menu items, face boxes, thumbnails.
 pub const RADIUS_SM: i32 = 4;
 
-/// Containers: cards, popups and menus, icon view tiles, person tiles.
+/// Containers: cards, popups and menus, choice frame, icon view tiles, person tiles.
 pub const RADIUS_MD: i32 = 8;
 
 /// Round things: avatars, progress and slider tracks, slider thumb.
@@ -32,7 +32,7 @@ pub const RADIUS_FULL: i32 = 9999;
 /// Every outline and divider.
 pub const BORDER_1: i32 = 1;
 
-/// Emphasis only: focus ring, drop target, selected face box, face boxes over photos.
+/// Emphasis: focus ring, drop target, selected face box, face boxes over photos. The smallest distance, where space-1 is too much: choice segments in their frame, the link mark at an edge.
 pub const BORDER_2: i32 = 2;
 
 /// Small controls: icon buttons inside fields and chips, tag chips, the view switch in the status bar.

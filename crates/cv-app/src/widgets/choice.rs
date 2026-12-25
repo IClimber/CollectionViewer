@@ -83,14 +83,6 @@ mod imp {
 
     #[glib::derived_properties]
     impl ObjectImpl for Choice {
-        fn constructed(&self) {
-            self.parent_constructed();
-            let choice = self.obj();
-            choice.set_focusable(true);
-            // Перемикачі заповнюють рамку й обрізаються по її заокруглених кутах.
-            choice.set_overflow(gtk::Overflow::Hidden);
-        }
-
         fn dispose(&self) {
             for button in self.buttons.take() {
                 button.unparent();
@@ -167,6 +159,7 @@ impl Choice {
 
     fn of(buttons: impl Iterator<Item = gtk::ToggleButton>) -> Self {
         let choice: Self = glib::Object::builder()
+            .property("focusable", true)
             .property("halign", gtk::Align::Start)
             .property("valign", gtk::Align::Center)
             .build();

@@ -468,19 +468,19 @@ dropdown > popover.menu {
 
 /* ChoiceButtons */
 choice {
+  /* Відступ від зовнішнього краю рамки: частину його займає її лінія. */
+  padding: calc(var(--border-2) - var(--border-1));
   border: var(--border-1) solid var(--line-strong);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
+  border-spacing: var(--border-2);
   background: var(--bg-raised);
   color: var(--text);
 }
 
 choice > button {
-  min-height: var(--inner-control);
+  min-height: calc(var(--size-control) - 2 * var(--border-2));
   padding: 0 var(--space-3);
-}
-
-choice > button:not(:first-child) {
-  border-left: var(--border-1) solid var(--line-strong);
+  border-radius: calc(var(--radius-md) - var(--border-2));
 }
 
 choice > button:hover {
@@ -492,7 +492,7 @@ choice > button:checked {
 }
 
 choice.sm > button {
-  min-height: calc(var(--size-control-sm) - 2 * var(--border-1));
+  min-height: calc(var(--size-control-sm) - 2 * var(--border-2));
   padding: 0 var(--space-2);
 }
 

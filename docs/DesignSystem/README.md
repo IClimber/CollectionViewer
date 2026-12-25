@@ -73,8 +73,8 @@ Six steps: `space-1` 4, `space-2` 8, `space-3` 12, `space-4` 16, `space-6` 24, `
 
 ## Shape
 
-- Three corners: `radius-sm` (4) for every control and every item in a list (buttons, fields, chips, choice frames, rows, menu items, thumbnails, face boxes); `radius-md` (8) for containers (cards, popups, menus, tiles, person tiles); `radius-full` for round things (avatars, tracks, the slider thumb).
-- Lines are `border-1`. `border-2` only for emphasis: focus ring, drop target, face boxes.
+- Three corners: `radius-sm` (4) for every control and every item in a list (buttons, fields, chips, rows, menu items, thumbnails, face boxes); `radius-md` (8) for containers (cards, popups, menus, choice frames, tiles, person tiles); `radius-full` for round things (avatars, tracks, the slider thumb). An item closer than `space-1` to the edge of its container, as a choice segment is, follows its corner: `radius-md` less the distance between their edges.
+- Lines are `border-1`. `border-2` is for emphasis (focus ring, drop target, face boxes) and for the smallest distance, where `space-1` is too much (choice segments in their frame, the link mark at an edge).
 - Only floating things have a shadow, `shadow-popup`: menus, suggestion lists, tooltips and hints. Cards and dialogs are flat.
 
 ## Size

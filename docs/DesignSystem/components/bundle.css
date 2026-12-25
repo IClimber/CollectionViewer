@@ -80,13 +80,12 @@ button.fs-field .value { flex: 1; min-width: 0; overflow: hidden; text-overflow:
 .fs-menu.has-checks .fs-option:not(.fs-check) { padding-left: calc(var(--space-3) + var(--space-4) + var(--space-2)); }
 .fs-menu hr { width: 100%; height: var(--border-1); margin: var(--space-1) 0; border: 0; background: var(--line); }
 
-/* Choice buttons (segmented switch) */
-.fs-choice { display: inline-flex; flex: none; border: var(--border-1) solid var(--line-strong); border-radius: var(--radius-sm); background: var(--bg-raised); overflow: hidden; }
-.fs-choice button { height: calc(var(--size-control) - 2 * var(--border-1)); padding: 0 var(--space-3); border: 0; background: transparent; color: var(--text); white-space: nowrap; cursor: pointer; }
-.fs-choice button + button { border-left: var(--border-1) solid var(--line-strong); }
+/* Choice buttons: the chosen segment is a filled block inside the frame. The line of the frame is an outline: a browser rounds a border to whole pixels of the screen, and at 150% the gaps above and below the block would differ. */
+.fs-choice { display: inline-flex; flex: none; gap: var(--border-2); padding: var(--border-2); border-radius: var(--radius-md); background: var(--bg-raised); outline: var(--border-1) solid var(--line-strong); outline-offset: calc(-1 * var(--border-1)); }
+.fs-choice button { height: calc(var(--size-control) - 2 * var(--border-2)); padding: 0 var(--space-3); border: 0; border-radius: calc(var(--radius-md) - var(--border-2)); background: transparent; color: var(--text); white-space: nowrap; cursor: pointer; }
 .fs-choice button:hover, .fs-choice button.is-hover { background: var(--bg-hover); }
 .fs-choice button[aria-pressed="true"] { background: var(--selection); font-weight: 600; }
-.fs-choice.sm button { height: calc(var(--size-control-sm) - 2 * var(--border-1)); padding: 0 var(--space-2); display: grid; place-items: center; }
+.fs-choice.sm button { height: calc(var(--size-control-sm) - 2 * var(--border-2)); padding: 0 var(--space-2); display: grid; place-items: center; }
 
 /* Checkbox */
 .fs-check { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--size-control); cursor: pointer; }

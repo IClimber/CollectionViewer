@@ -2,6 +2,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
+use cv_app::tokens::BORDER_2;
 use cv_app::widgets::face_photo::Selecting;
 use cv_app::widgets::{Choice, FacePhoto, TagField, TextField, number_field, stack};
 use gtk::prelude::*;
@@ -43,6 +44,16 @@ impl Choices {
     fn active(&self) -> Vec<bool> {
         let buttons = self.choice.buttons();
         buttons.iter().map(gtk::ToggleButton::is_active).collect()
+    }
+
+    /// Де у вікні стоїть кожен перемикач.
+    fn places(&self) -> Vec<graphene::Rect> {
+        settle(&self.window);
+        let buttons = self.choice.buttons();
+        let places = buttons
+            .iter()
+            .map(|button| button.compute_bounds(&self.window));
+        places.map(Option::unwrap).collect()
     }
 }
 
@@ -123,17 +134,26 @@ fn options_do_not_move_when_the_choice_changes() {
     let choices = Choices::open();
     let places = [0, 1, 2].map(|selected| {
         choices.choice.set_selected(selected);
-        settle(&choices.window);
-        choices
-            .choice
-            .buttons()
-            .iter()
-            .map(|button| button.compute_bounds(&choices.window).unwrap())
-            .collect::<Vec<_>>()
+        choices.places()
     });
 
     assert_eq!(places[0], places[1]);
     assert_eq!(places[0], places[2]);
+}
+
+/// Вибраний перемикач — блок усередині рамки, який не торкається ні її, ні сусіднього.
+#[gtk::test]
+fn options_stand_apart_inside_the_frame() {
+    #[allow(clippy::cast_precision_loss)]
+    let gap = BORDER_2 as f32;
+    let choices = Choices::open();
+    let places = choices.places();
+    let frame = choices.choice.compute_bounds(&choices.window).unwrap();
+
+    assert_eq!(places[0].union(&places[2]), frame.inset_r(gap, gap));
+    for pair in places.windows(2) {
+        assert_eq!(pair[1].x() - pair[0].top_right().x(), gap);
+    }
 }
 
 /// Числа в написах міняються самі, зокрема й тоді, коли кнопку миші вже натиснуто.
