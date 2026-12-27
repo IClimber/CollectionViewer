@@ -274,8 +274,8 @@ impl MainWindow {
 
     fn set_search_status(&self, results: &Rc<Results>, status: &str) {
         results.status.replace(status.to_owned());
-        if self.is_on_screen(results) && !has_keyboard(&self.layout().path) {
-            self.layout().path.set_text(status);
+        if self.is_on_screen(results) {
+            self.layout().path.show_status(status);
         }
     }
 

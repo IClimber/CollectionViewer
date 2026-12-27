@@ -15,10 +15,42 @@ pub struct Place {
     pub name: String,
 }
 
+impl Place {
+    /// Тека під власною назвою; корінь її не має, тож зветься своїм шляхом.
+    #[must_use]
+    pub fn folder(path: &str) -> Self {
+        let name = match cv_core::path::file_name(path) {
+            "" => path,
+            name => name,
+        };
+        Self {
+            path: path.to_owned(),
+            name: name.to_owned(),
+        }
+    }
+}
+
+/// Домашня тека.
+#[must_use]
+pub fn home() -> Place {
+    Place {
+        path: glib::home_dir().to_string_lossy().into_owned(),
+        name: "Home".to_owned(),
+    }
+}
+
+/// Корінь файлової системи.
+#[must_use]
+pub fn root() -> Place {
+    Place {
+        path: "/".to_owned(),
+        name: "Root".to_owned(),
+    }
+}
+
 /// Домашня тека й теки користувача; лише ті, що є.
 #[must_use]
 pub fn special_folders() -> Vec<Place> {
-    let home = glib::home_dir();
     let folders = [
         UserDirectory::Downloads,
         UserDirectory::Documents,
@@ -28,18 +60,12 @@ pub fn special_folders() -> Vec<Place> {
         UserDirectory::Videos,
         UserDirectory::Templates,
     ];
-    let mut places = vec![Place {
-        path: home.to_string_lossy().into_owned(),
-        name: "Home".to_owned(),
-    }];
+    let mut places = vec![home()];
     for path in folders.into_iter().filter_map(glib::user_special_dir) {
         // Теку, якої користувач не має, система показує на домашню.
         let path = path.to_string_lossy().into_owned();
         if Path::new(&path).is_dir() && places.iter().all(|place| place.path != path) {
-            places.push(Place {
-                name: cv_core::path::file_name(&path).to_owned(),
-                path,
-            });
+            places.push(Place::folder(&path));
         }
     }
     places
@@ -59,10 +85,7 @@ pub fn drives() -> Vec<Place> {
         }
     };
     if drives.is_empty() {
-        vec![Place {
-            path: "/".to_owned(),
-            name: "Root".to_owned(),
-        }]
+        vec![root()]
     } else {
         drives
     }
@@ -109,8 +132,14 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_always_has_a_name() {
+        assert_eq!(Place::folder("/a/b").name, "b");
+        assert_eq!(Place::folder("/").name, "/");
+    }
+
+    #[test]
     fn there_is_always_a_drive_and_a_home() {
         assert_ne!(drives(), []);
-        assert_eq!(special_folders()[0].name, "Home");
+        assert_eq!(special_folders()[0], home());
     }
 }

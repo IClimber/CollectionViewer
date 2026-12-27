@@ -30,7 +30,7 @@ fn folders_open_by_double_click_and_history_goes_both_ways() {
     shown.wait_folder("dir");
     assert_eq!(shown.names(), "sub inner.txt");
     assert_eq!(shown.selected(), "");
-    assert_eq!(shown.field(Field::Path).text(), shown.path("dir"));
+    assert!(shown.path_text().ends_with(" / dir"));
 
     // Назад — до теки, у якій виділено ту, звідки прийшли.
     shown.screen.press_with(&[key::ALT], key::LEFT);
@@ -105,11 +105,15 @@ fn a_typed_path_is_opened_and_a_wrong_one_is_explained() {
     shown.answer("OK");
     assert_eq!(shown.window.directory(), shown.path("dir"));
 
-    // Недописане зникає, коли клавіатура йде деінде.
-    shown.screen.click(&shown.field(Field::Path));
-    shown.screen.type_text("abc");
-    shown.screen.press(key::ESCAPE);
-    assert_eq!(shown.field(Field::Path).text(), shown.path("dir"));
+    // Набране лишилося, щоб його виправити.
+    let path = shown.path_bar();
+    assert!(path.is_editing());
+    assert_eq!(path.field().text(), "/no/such/place");
+    path.field().set_text(&shown.path(""));
+    shown.screen.press(key::ENTER);
+    shown.wait_folder("");
+    assert!(!path.is_editing());
+    assert!(shown.has_keyboard_in_files());
 }
 
 #[gtk::test]
@@ -123,7 +127,7 @@ fn a_path_being_typed_stays_until_the_keyboard_leaves_it() {
         },
     );
     let path = shown.field(Field::Path);
-    shown.screen.click(&path);
+    shown.edit_path();
     path.set_text("typed");
     create(shown.folder.path(), "b.txt");
     shown.wait_names("a.txt b.txt");
@@ -143,6 +147,9 @@ fn a_path_being_typed_stays_until_the_keyboard_leaves_it() {
     assert!(wait_until(|| shown.find_popover().is_none()));
 
     shown.click(&[], "a.txt");
+    assert!(!shown.path_bar().is_editing());
+    // Наступного разу набирати починають зі шляху теки.
+    shown.edit_path();
     assert_eq!(path.text(), shown.path(""));
 }
 
@@ -495,7 +502,6 @@ fn new_file_button(shown: &Shown) -> gtk::Widget {
 #[gtk::test]
 fn letters_find_a_file_wherever_the_keyboard_is() {
     let shown = Shown::new(&["alpha.txt", "beta one.txt", "beta two.txt"]);
-    let path = shown.field(Field::Path);
     // На кнопці: пробіл серед назви її не натискає.
     new_file_button(&shown).grab_focus();
     shown.screen.type_text("beta t");
@@ -505,7 +511,7 @@ fn letters_find_a_file_wherever_the_keyboard_is() {
     assert_eq!(shown.selected(), "alpha.txt");
 
     // У полі літери — це текст.
-    shown.screen.click(&path);
+    shown.edit_path();
     shown.screen.type_text("b");
     assert_eq!(shown.selected(), "alpha.txt");
     assert!(shown.find_dialog().is_none());
@@ -1691,11 +1697,13 @@ fn pinned_folders_open_move_and_are_saved() {
     }
     assert_eq!(shown.saved_places(), [shown.path("one"), shown.path("two")]);
     let two = shown.path("two");
-    assert!(wait_until(|| has_tooltip(&shown.window, &two)));
-    shown.screen.click(&with_tooltip(&shown.window, &two));
+    // Таку саму підказку має й тека в рядку шляху.
+    let sidebar = with_class(&shown.window, "sidebar");
+    assert!(wait_until(|| has_tooltip(&sidebar, &two)));
+    shown.screen.click(&with_tooltip(&sidebar, &two));
     shown.wait_folder("two");
     assert!(
-        with_tooltip(&shown.window, &two)
+        with_tooltip(&sidebar, &two)
             .state_flags()
             .contains(gtk::StateFlags::SELECTED)
     );

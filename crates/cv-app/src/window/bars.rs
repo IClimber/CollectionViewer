@@ -14,20 +14,34 @@ impl MainWindow {
         self.connect_new_name();
         let layout = self.layout();
 
-        let place = layout.path.input();
-        place.connect_activate(glib::clone!(
+        layout.path.field().input().connect_activate(glib::clone!(
             #[weak(rename_to = window)]
             self,
-            move |place| {
-                let typed = place.text();
+            move |typed| {
+                let typed = typed.text();
                 window.spawn(async move |window| window.go_to_typed(&typed).await);
             }
         ));
-        self.connect_escape(place, |window| {
-            window.layout().files.grab_focus();
-        });
-        // Недописаний шлях не лишається: у полі знову те, де ми є.
-        self.connect_leave(place, Self::write_location);
+        layout.path.connect_open_folder(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_, folder| {
+                let folder = folder.to_owned();
+                window.spawn(async move |window| {
+                    window.climb(&window.directory(), &folder).await;
+                    window.layout().files.grab_focus();
+                });
+            }
+        ));
+        layout.path.connect_done(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_| {
+                window.layout().files.grab_focus();
+            }
+        ));
+        // Недописаний шлях не лишається: на його місці знову теки.
+        self.connect_leave(&layout.path, |window| window.layout().path.stop_editing());
 
         let search = layout.search.input();
         search.connect_activate(glib::clone!(
@@ -65,15 +79,11 @@ impl MainWindow {
         );
     }
 
-    /// Іде за набраним шляхом.
+    /// Іде за набраним шляхом. Якщо тека не відкрилася, шлях лишається в полі, щоб його виправити.
     async fn go_to_typed(&self, typed: &str) {
         let typed = typed.trim();
-        if typed.is_empty() {
-            self.write_location();
-            return;
-        }
         let directory = path::normalize(typed, &self.directory());
-        if self.open_directory(&directory).await {
+        if typed.is_empty() || self.open_directory(&directory).await {
             self.layout().files.grab_focus();
         }
     }

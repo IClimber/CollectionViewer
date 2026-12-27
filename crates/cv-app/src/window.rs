@@ -94,8 +94,6 @@ mod imp {
         pub(super) loading: RefCell<Option<Loading>>,
         /// Чи змінилося щось на диску, доки читалася інша тека.
         pub(super) is_reload_due: Cell<bool>,
-        /// Яку теку (і чи це пошук) написано в полі шляху.
-        pub(super) written_place: RefCell<(String, bool)>,
         /// Робота, що зараз іде у фоні.
         pub(super) working: RefCell<Vec<Working>>,
 

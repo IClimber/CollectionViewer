@@ -1,6 +1,6 @@
 # TextField
 
-One field for every kind of text input: path, search, names in dialogs, numbers, the filter in People.
+One field for every kind of text input: a typed path, search, names in dialogs, numbers, the filter in People.
 
 ## Anatomy
 - `size-control` high, `space-3` side padding, `bg-raised` fill, `border-1` `line-strong` outline, `radius-sm` corners, `text-body` text.

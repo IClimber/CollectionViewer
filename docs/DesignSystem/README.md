@@ -45,7 +45,7 @@ Both themes, dark (default) and light, define every colour token; a screen switc
   - `text-title` 20/26 semibold: one per window at most (the entry name in Properties).
   - `text-heading` 16/22 semibold: sections (Settings cards, People panels).
   - `text-body` 14/20: the default for controls, menus, file names in lists, sidebar, messages.
-  - `text-body-strong` 14/20 semibold: the primary button, the chosen segment, window titles.
+  - `text-body-strong` 14/20 semibold: the primary button, the chosen segment, the folders of a path, window titles.
   - `text-small` 12/16: list columns, status line, tile names, field labels, tag chips, hints.
   - `text-caption` 11/14: counts, descriptions under options, sidebar headings.
 

@@ -462,8 +462,9 @@ impl MainWindow {
         self.connect_leave(field, |window| window.layout().files.close_name_field());
     }
 
-    /// Клавіатура пішла з поля до іншого віджета вікна. Меню самого поля й чуже вікно — це ще не
-    /// «пішла»: туди ходять по текст, який сюди вставлять.
+    /// Клавіатура пішла з поля до іншого віджета вікна або клацнули повз поле, хай навіть там її
+    /// ніхто не бере. Меню самого поля й чуже вікно — це ще не «пішла»: туди ходять по текст, який
+    /// сюди вставлять.
     pub(super) fn connect_leave(&self, input: &impl IsA<gtk::Widget>, leave: fn(&Self)) {
         let was_inside = Cell::new(false);
         self.connect_focus_widget_notify(glib::clone!(
@@ -480,6 +481,31 @@ impl MainWindow {
                 }
             }
         ));
+
+        let click = gtk::GestureClick::builder()
+            .button(0)
+            .propagation_phase(gtk::PropagationPhase::Capture)
+            .build();
+        click.connect_pressed(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            #[weak(rename_to = input)]
+            input.upcast_ref::<gtk::Widget>(),
+            move |click, _, x, y| {
+                // Меню самого поля — окрема поверхня.
+                let is_in_window =
+                    || click.current_event().and_then(|event| event.surface()) == window.surface();
+                let is_beside = || {
+                    window
+                        .pick(x, y, gtk::PickFlags::DEFAULT)
+                        .is_none_or(|picked| picked != input && !picked.is_ancestor(&input))
+                };
+                if has_keyboard(&input) && is_in_window() && is_beside() {
+                    window.layout().files.grab_focus();
+                }
+            }
+        ));
+        self.add_controller(click);
     }
 
     /// Escape у полі вводу.

@@ -11,8 +11,8 @@ use crate::tokens::SIZE_SIDEBAR;
 use crate::widgets::choice::index_in;
 use crate::widgets::icon::Icon;
 use crate::widgets::{
-    SearchChip, Size, StatusBar, TextField, bar_separator, floating_hint, hide_hints_behind, icon,
-    icon_button, set_class, stack,
+    PathBar, SearchChip, Size, StatusBar, TextField, bar_separator, floating_hint,
+    hide_hints_behind, icon, icon_button, set_class, stack,
 };
 
 /// Найменші розміри вікна й списку.
@@ -26,7 +26,7 @@ pub(super) struct Layout {
     pub(super) root: gtk::Overlay,
     pub(super) back_history: gtk::Button,
     pub(super) forward_history: gtk::Button,
-    pub(super) path: TextField,
+    pub(super) path: PathBar,
     pub(super) search: TextField,
     pub(super) close_search: gtk::Button,
     pub(super) chip: SearchChip,
@@ -50,8 +50,7 @@ impl Layout {
 
         let back_history = arrow_button(Size::Normal, "Recent locations");
         let forward_history = arrow_button(Size::Normal, "Recent locations");
-        let path = TextField::default();
-        path.set_hexpand(true);
+        let path = PathBar::default();
         path.set_valign(gtk::Align::Center);
         let search = TextField::new("Search");
         search.add_css_class("search");
@@ -211,7 +210,7 @@ impl CollectionTools {
 fn navigation(
     back_history: &gtk::Button,
     forward_history: &gtk::Button,
-    path: &TextField,
+    path: &PathBar,
     search: &TextField,
 ) -> gtk::Box {
     let navigation = stack(gtk::Orientation::Horizontal, &["bar"]);

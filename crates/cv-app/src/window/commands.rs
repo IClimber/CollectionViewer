@@ -442,6 +442,14 @@ const COMMANDS: &[Command] = &[
         run: MainWindow::focus_search,
     },
     Command {
+        name: "edit-path",
+        tip: "",
+        keys: &["<Control>l"],
+        scope: Scope::Window,
+        needs: &[],
+        run: |window| window.layout().path.edit(),
+    },
+    Command {
         name: "show-menu",
         tip: "",
         keys: &["Menu", "<Shift>F10"],

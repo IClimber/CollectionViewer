@@ -8,15 +8,17 @@ use cv_core::cancel::Cancel;
 use cv_core::history::History;
 use cv_core::path;
 use cv_core::progress::Progress;
+use cv_desktop::places::{self, Place};
 use gtk::gio;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 
 use super::MainWindow;
+use super::drag::Target;
 use crate::dialogs::{self, Meanwhile};
 use crate::files::listing::{self, Filter, Order, Update};
 use crate::files::{Entry, FileModel};
-use crate::widgets::has_keyboard;
+use crate::widgets::icon;
 
 const EMPTY_FOLDER: &str = "This directory is empty.";
 
@@ -289,28 +291,35 @@ impl MainWindow {
         self.layout().files.show_message(message);
     }
 
-    /// Пише, де ми зараз: у полі шляху (під час пошуку там його стан), у підказці пошуку, на
-    /// бічній панелі. Доки ми там само, поле шляху, у якому клавіатура, не чіпається: у ньому
-    /// можуть набирати.
+    /// Показує, де ми зараз: у рядку шляху (під час пошуку там його стан), у підказці пошуку, на
+    /// бічній панелі. Доки ми там само, шлях, який набирають, не чіпається.
     pub(super) fn show_location(&self) {
         let directory = self.directory();
         let layout = self.layout();
-        let place = (directory.clone(), self.is_searching());
-        let is_new = self.imp().written_place.replace(place.clone()) != place;
-        if is_new || !has_keyboard(&layout.path) {
-            self.write_location();
+        match self.results_on_screen() {
+            Some(results) => layout.path.show_status(&results.status.borrow()),
+            None => self.show_path(&directory),
         }
         let place = format!("Search {}", path::file_name(&directory));
         layout.search.input().set_placeholder_text(Some(&place));
         self.show_open_place();
     }
 
-    /// Пише в полі шляху теку чи стан пошуку, навіть якщо там уже набрано щось інше.
-    pub(super) fn write_location(&self) {
-        let path = &self.layout().path;
-        match self.results_on_screen() {
-            Some(results) => path.set_text(&results.status.borrow()),
-            None => path.set_text(&self.directory()),
+    /// Показує шлях теки. Він починається з найближчого до неї місця, яке має власну назву:
+    /// відкритої колекції, домашньої теки, диска чи кореня.
+    fn show_path(&self, directory: &str) {
+        let collection = self
+            .collection()
+            .map(|collection| (Place::folder(collection.place().root()), icon::FOLDER));
+        let drives = self.imp().places.drives.borrow().clone();
+        let places: Vec<_> = collection
+            .into_iter()
+            .chain([(places::home(), icon::HOME)])
+            .chain(drives.into_iter().map(|drive| (drive, icon::DRIVE)))
+            .chain([(places::root(), icon::DRIVE)])
+            .collect();
+        for (folder, button) in self.layout().path.show_folder(directory, &places) {
+            self.accept_drops(&button, Target::Folder(folder));
         }
     }
 
@@ -504,9 +513,18 @@ impl MainWindow {
         if is_root || parent.is_empty() {
             return;
         }
-        if self.open_directory(&parent).await {
-            self.return_to_scroll(&parent);
-            self.select_path(&left);
+        self.climb(&left, &parent).await;
+    }
+
+    /// З теки `left` на теку `above`, що десь вище: там виділено ту, з якої піднялися.
+    pub(super) async fn climb(&self, left: &str, above: &str) {
+        if self.open_directory(above).await {
+            self.return_to_scroll(above);
+            if let Some(entered) =
+                path::ancestors(left).find(|folder| path::parent(folder) == above)
+            {
+                self.select_path(entered);
+            }
         }
     }
 

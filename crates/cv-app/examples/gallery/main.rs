@@ -21,11 +21,12 @@ use cv_app::widgets::face_photo::{Selecting, face_avatar};
 use cv_app::widgets::form::{Form, card};
 use cv_app::widgets::icon::Icon;
 use cv_app::widgets::{
-    Choice, FacePhoto, Picture, SearchChip, Size, SliderField, StatusBar, TagField, TextField,
-    bar_separator, button, check_button, floating_hint, ghost_button, icon, icon_button, label,
-    labelled, line, message, number_field, primary_button, select, stack,
+    Choice, FacePhoto, PathBar, Picture, SearchChip, Size, SliderField, StatusBar, TagField,
+    TextField, bar_separator, button, check_button, floating_hint, ghost_button, icon, icon_button,
+    label, labelled, line, message, number_field, primary_button, select, stack,
 };
 use cv_core::settings::{IconSize, Settings, SortBy, Theme};
+use cv_desktop::places;
 use gtk::prelude::*;
 use gtk::{Orientation, StateFlags, gdk, gio, glib, graphene, pango};
 
@@ -109,6 +110,7 @@ fn pages() -> Vec<Page> {
         ("Select", selects),
         ("TagField", tag_fields),
         ("Slider", sliders),
+        ("PathBar", path_bars),
         ("Toolbar", toolbar),
         ("StatusBar", status_bars),
         ("SearchChip", search_chips),
@@ -274,7 +276,7 @@ fn text_fields() -> gtk::Box {
     let path = TextField::default();
     path.set_text("/home/user/Pictures");
     wide(&path, 300);
-    first.append(&labelled("Path", &path));
+    first.append(&labelled("Typed path", &path));
     let search = TextField::new("Search Pictures");
     search.set_leading_icon(icon::SEARCH);
     wide(&search, 240);
@@ -376,16 +378,59 @@ fn sliders() -> gtk::Box {
     page
 }
 
+/// Рядок зі шляхом від домашньої теки: Home / Pictures / Trips / 2024 Carpathians.
+fn path_bar() -> (PathBar, Vec<gtk::Button>) {
+    let path = PathBar::default();
+    let home = places::Place {
+        path: "/home/user".to_owned(),
+        name: "Home".to_owned(),
+    };
+    let directory = "/home/user/Pictures/Trips/2024 Carpathians";
+    let folders = path.show_folder(directory, &[(home, icon::HOME)]);
+    path.set_valign(gtk::Align::Center);
+    (
+        path,
+        folders.into_iter().map(|(_, button)| button).collect(),
+    )
+}
+
+fn path_bars() -> gtk::Box {
+    let page = page();
+    let (hovered, folders) = path_bar();
+    folders[2].set_state_flags(StateFlags::PRELIGHT, false);
+    let (focused, folders) = path_bar();
+    folders[1].set_state_flags(StateFlags::FOCUSED | StateFlags::FOCUS_VISIBLE, false);
+    let (target, folders) = path_bar();
+    set_drop_target(&folders[1], true);
+    let (typed, _) = path_bar();
+    typed.connect_map(|typed| {
+        let typed = typed.clone();
+        glib::idle_add_local_once(move || typed.edit());
+    });
+    let (status, _) = path_bar();
+    status.show_status("Searching finished");
+    for (name, path, width) in [
+        ("Folders", path_bar().0, 520),
+        ("Folder under the pointer", hovered, 520),
+        ("Keyboard focus", focused, 520),
+        ("Drop target", target, 520),
+        ("Typing", typed, 520),
+        ("Search results", status, 520),
+        ("Too little room", path_bar().0, 260),
+    ] {
+        path.set_halign(gtk::Align::Start);
+        wide(&path, width);
+        page.append(&labelled(name, &path));
+    }
+    page
+}
+
 fn toolbar() -> gtk::Box {
     let bars = stack(Orientation::Vertical, &[]);
     let navigation_bar = stack(Orientation::Horizontal, &["bar"]);
     navigation_bar.append(&navigation());
     navigation_bar.append(&bar_separator());
-    let path = TextField::default();
-    path.set_text("/home/user/Pictures/Trips/2024 Carpathians");
-    path.set_hexpand(true);
-    path.set_valign(gtk::Align::Center);
-    navigation_bar.append(&path);
+    navigation_bar.append(&path_bar().0);
     let search = TextField::new("Search 2024 Carpathians");
     search.set_leading_icon(icon::SEARCH);
     search.add_css_class("search");

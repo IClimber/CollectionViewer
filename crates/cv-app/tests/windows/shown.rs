@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use cv_app::files::FileView;
 use cv_app::widgets::entry::{FileRow, FileTile};
-use cv_app::widgets::{RenameField, StatusBar, TextField, has_keyboard};
+use cv_app::widgets::{PathBar, RenameField, StatusBar, TextField, has_keyboard};
 use cv_app::window::{MainWindow, Startup};
 use cv_core::settings::{PlatformDefaults, Settings};
 use gtk::gio::prelude::*;
@@ -195,10 +195,40 @@ impl Shown {
     }
 
     pub(crate) fn type_into(&self, field: Field, text: &str) {
-        let field = self.field(field);
-        self.screen.click(&field);
-        field.set_text(text);
+        match field {
+            Field::Path => self.edit_path(),
+            Field::Search => self.screen.click(&self.field(field)),
+        }
+        self.field(field).set_text(text);
         self.screen.press(key::ENTER);
+    }
+
+    pub(crate) fn path_bar(&self) -> PathBar {
+        find(&self.window)
+    }
+
+    /// Клацає в рядку шляху праворуч від тек.
+    pub(crate) fn edit_path(&self) {
+        let bar = self.path_bar();
+        self.screen
+            .click_into(1, &bar, bar.width() - 10, bar.height() / 2);
+        assert!(bar.is_editing());
+    }
+
+    /// Кнопки тек у рядку шляху.
+    pub(crate) fn path_folders(&self) -> Vec<gtk::Button> {
+        let mut buttons = all::<gtk::Button>(&self.path_bar());
+        buttons.retain(|button| button.has_css_class("path-folder"));
+        buttons
+    }
+
+    /// Дві останні теки на екрані в рядку шляху або стан пошуку, коли він там замість них.
+    pub(crate) fn path_text(&self) -> String {
+        let mut labels = all::<gtk::Label>(&self.path_bar());
+        labels.retain(WidgetExt::is_mapped);
+        let shown: Vec<_> = labels.iter().map(gtk::Label::label).collect();
+        // Дві назви й риска між ними.
+        shown[shown.len().saturating_sub(3)..].join(" ")
     }
 
     pub(crate) fn search(&self, text: &str) {
@@ -347,11 +377,10 @@ impl Shown {
 
     /// Чекає, доки пошук скінчиться таким написом.
     pub(crate) fn wait_found(&self, summary: &str) {
-        let path = self.field(Field::Path);
         assert!(
-            wait_until(|| path.text() == summary),
+            wait_until(|| self.path_text() == summary),
             "пошук: {}",
-            path.text()
+            self.path_text()
         );
         settle(&self.window);
     }

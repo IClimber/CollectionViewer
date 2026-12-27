@@ -3,7 +3,6 @@
 use std::cell::{Cell, RefCell};
 use std::path::Path;
 
-use cv_core::path;
 use cv_desktop::places::{self, Place};
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
@@ -22,6 +21,8 @@ use crate::widgets::spot;
 pub(super) struct Places {
     /// Шлях і віджет кожного.
     shown: RefCell<Vec<(String, gtk::Box)>>,
+    /// Диски, які є на панелі.
+    pub(super) drives: RefCell<Vec<Place>>,
     /// Скільки разів панель заповнювали: важить лише останній.
     fillings: Cell<u32>,
 }
@@ -40,11 +41,7 @@ impl Contents {
         // Те, чого вже немає, не показується, але лишається: диск могли ще не під'єднати.
         let pinned = (0..).zip(pinned).filter_map(|(index, pinned)| {
             let data = Path::new(pinned).metadata().ok()?;
-            let place = Place {
-                path: pinned.clone(),
-                name: path::file_name(pinned).to_owned(),
-            };
-            Some((index, place, data.is_dir()))
+            Some((index, Place::folder(pinned), data.is_dir()))
         });
         Self {
             pinned: pinned.collect(),
@@ -138,12 +135,12 @@ impl MainWindow {
             if let Ok(contents) = contents
                 && window.imp().places.fillings.get() == filling
             {
-                window.show_places(&contents);
+                window.show_places(contents);
             }
         });
     }
 
-    fn show_places(&self, contents: &Contents) {
+    fn show_places(&self, contents: Contents) {
         let sidebar = &self.layout().sidebar;
         while let Some(child) = sidebar.first_child() {
             sidebar.remove(&child);
@@ -168,7 +165,11 @@ impl MainWindow {
                 self.add_place(place, icon);
             }
         }
-        self.show_open_place();
+        self.imp().places.drives.replace(contents.drives);
+        // Із диска може починатися й показаний шлях.
+        if !self.directory().is_empty() {
+            self.show_location();
+        }
     }
 
     fn add_place(&self, place: &Place, icon: &str) -> entry::Place {

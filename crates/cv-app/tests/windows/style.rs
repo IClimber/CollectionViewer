@@ -9,8 +9,8 @@ use cv_app::tokens::{
 };
 use cv_app::widgets::entry::{FileRow, FileTile, PersonTile};
 use cv_app::widgets::{
-    Choice, Picture, SearchChip, Size, StatusBar, TagField, TextField, button, icon, icon_button,
-    label, primary_button, select, stack,
+    Choice, PathBar, Picture, SearchChip, Size, StatusBar, TagField, TextField, button, icon,
+    icon_button, label, primary_button, select, stack,
 };
 use cv_core::settings::{IconSize, Theme};
 use gtk::prelude::*;
@@ -48,6 +48,7 @@ fn controls_have_the_heights_of_the_design() {
         ("button", size_of(&button("Cancel")).1),
         ("primary button", size_of(&primary_button("Save")).1),
         ("text field", size_of(&TextField::default()).1),
+        ("path bar", size_of(&PathBar::default()).1),
         (
             "number field",
             size_of(&cv_app::widgets::number_field(0, 9)).1,

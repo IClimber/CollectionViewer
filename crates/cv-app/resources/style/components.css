@@ -118,6 +118,7 @@ window.background {
 dropdown > button,
 choice > button,
 search-chip > .show,
+.path-folder,
 .face-box,
 .face-avatar {
   all: unset;
@@ -232,21 +233,26 @@ choice:focus-visible {
   border-bottom-left-radius: 0;
 }
 
-/* TextField, поле числа й поле тегів: рамку має все поле, а не текст у ньому */
-.field {
+/* TextField, поле числа, поле тегів і рядок шляху: рамку має все поле, а не текст у ньому */
+.field,
+path-bar > scrolledwindow {
   min-height: var(--inner-control);
-  padding: 0 var(--space-3);
   border: var(--border-1) solid var(--line-strong);
   border-radius: var(--radius-sm);
-  outline: none;
   background: var(--bg-raised);
+}
+
+.field:hover,
+path-bar > scrolledwindow:hover {
+  border-color: var(--text-muted);
+}
+
+.field {
+  padding: 0 var(--space-3);
+  outline: none;
   box-shadow: none;
   color: var(--text);
   transition: none;
-}
-
-.field:hover {
-  border-color: var(--text-muted);
 }
 
 .field:focus-within {
@@ -311,6 +317,60 @@ choice:focus-visible {
   color: var(--text-muted);
   font-size: var(--text-small-size);
   line-height: var(--text-small-line);
+}
+
+/* PathBar: теки стоять ближче до країв рамки, ніж текст поля, — решту дають їхні відступи */
+path-bar > scrolledwindow {
+  color: var(--text-muted);
+}
+
+/* Прозорий кінець — того самого кольору: до `transparent` перехід потемнів би посередині. */
+path-bar undershoot {
+  all: unset;
+  border-radius: var(--radius-sm);
+}
+
+path-bar undershoot.left {
+  background: linear-gradient(to right, var(--bg-raised), hsl(from var(--bg-raised) h s l / 0) var(--space-4));
+}
+
+path-bar undershoot.right {
+  background: linear-gradient(to left, var(--bg-raised), hsl(from var(--bg-raised) h s l / 0) var(--space-4));
+}
+
+path-bar .folders {
+  padding: 0 calc(var(--space-1) - var(--border-1));
+}
+
+.path-folder {
+  min-height: var(--size-control-sm);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  font-weight: var(--text-body-strong-weight);
+}
+
+.path-folder:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.path-folder:active {
+  background: var(--bg-active);
+}
+
+.path-folder.current {
+  background: transparent;
+  color: var(--text);
+}
+
+.path-folder:focus-visible {
+  outline: var(--border-2) solid var(--accent);
+  outline-offset: calc(-1 * var(--border-2));
+}
+
+path-bar .search-status {
+  padding: 0 calc(var(--space-3) - var(--border-1));
+  color: var(--text);
 }
 
 /* TagField */

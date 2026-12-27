@@ -7,7 +7,7 @@
 use crate::tokens::{ICON_MD, ICON_SM};
 
 /// Значок і розмір, для якого його намальовано: в іншому він був би розмитий.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Icon {
     name: &'static str,
     side: i32,
@@ -106,6 +106,10 @@ pub const ACCEPT: Icon = Icon::small("cv-accept-symbolic");
 pub const COVER: Icon = Icon::small("cv-cover-symbolic");
 /// Тека.
 pub const FOLDER: Icon = Icon::small("cv-folder-symbolic");
+/// Домашня тека.
+pub const HOME: Icon = Icon::small("cv-home-symbolic");
+/// Диск.
+pub const DRIVE: Icon = Icon::small("cv-drive-symbolic");
 
 /// Стрілка порядку: звичайного чи зворотного.
 #[must_use]

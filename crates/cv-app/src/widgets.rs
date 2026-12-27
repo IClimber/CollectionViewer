@@ -11,6 +11,7 @@ pub mod face_photo;
 pub mod form;
 pub mod icon;
 pub(crate) mod name_field;
+pub mod path_bar;
 pub mod picture;
 pub mod rename_field;
 pub mod search_chip;
@@ -25,6 +26,7 @@ pub use button::{Size, button, check_button, ghost_button, icon_button, primary_
 pub use choice::Choice;
 pub use clamp::Clamp;
 pub use face_photo::FacePhoto;
+pub use path_bar::PathBar;
 pub use picture::Picture;
 pub use rename_field::RenameField;
 pub use search_chip::SearchChip;
