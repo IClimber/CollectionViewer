@@ -37,6 +37,9 @@ impl Cover {
 const FACES_OF_PERSONS: &str = "SELECT person_id, element_id, size, score, id FROM faces
     WHERE person_id IS NOT NULL ORDER BY person_id, element_id";
 const ALL_SUGGESTIONS: &str = "SELECT person_id, face_id FROM face_suggestions";
+/// Чи є в людини обличчя, тут не перевіряється: це окреме читання з диска на кожну, а без облич
+/// вона в базі не лишається.
+const NAMED_PERSONS: &str = "SELECT id, name FROM persons WHERE name IS NOT NULL";
 
 /// Усі, в кого є обличчя, за id.
 pub(super) fn persons(connection: &Connection) -> Result<Vec<Person>> {
@@ -114,13 +117,10 @@ pub(super) fn persons(connection: &Connection) -> Result<Vec<Person>> {
     Ok(persons)
 }
 
-/// Ті з [`persons`], хто має ім'я.
+/// Id та імена всіх, хто має ім'я.
 pub(super) fn named_persons(connection: &Connection) -> Result<Vec<(i64, String)>> {
     connection
-        .prepare(
-            "SELECT id, name FROM persons WHERE name IS NOT NULL
-             AND EXISTS (SELECT 1 FROM faces WHERE person_id = persons.id)",
-        )?
+        .prepare(NAMED_PERSONS)?
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect()
 }
@@ -321,7 +321,7 @@ mod tests {
     use crate::database::Database;
 
     #[test]
-    fn the_list_of_persons_reads_only_indexes() {
+    fn lists_of_persons_do_not_read_rows_of_faces() {
         let directory = tempfile::tempdir().unwrap();
         let database = Database::open(&directory.path().join("collection.db")).unwrap();
         let plan = |query: &str| -> Vec<String> {
@@ -340,5 +340,6 @@ mod tests {
             plan(ALL_SUGGESTIONS),
             ["SCAN face_suggestions USING COVERING INDEX idx_face_suggestions_face_id"]
         );
+        assert_eq!(plan(NAMED_PERSONS), ["SCAN persons"]);
     }
 }
