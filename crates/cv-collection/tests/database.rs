@@ -138,8 +138,8 @@ fn the_connection_has_the_expected_settings() {
     );
     assert!(value::<bool>(connection, "PRAGMA foreign_keys"));
     assert_eq!(value::<String>(connection, "PRAGMA journal_mode"), "delete");
-    // 2 — FULL: після втрати живлення закриті транзакції лишаються.
-    assert_eq!(value::<i32>(connection, "PRAGMA synchronous"), 2);
+    // 3 — EXTRA: після втрати живлення лишаються всі закриті транзакції.
+    assert_eq!(value::<i32>(connection, "PRAGMA synchronous"), 3);
 }
 
 #[test]

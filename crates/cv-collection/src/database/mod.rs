@@ -49,6 +49,9 @@ impl Database {
         functions::register(&connection)?;
         connection.pragma_update(None, "foreign_keys", true)?;
         connection.pragma_update(None, "cache_size", -CACHE_KIB)?;
+        // Транзакцію закриває видалення журналу. FULL не чекає, доки воно потрапить на диск, тож
+        // після втрати живлення журнал міг би лишитися й відкотити останню з них.
+        connection.pragma_update(None, "synchronous", "EXTRA")?;
         schema::upgrade(&mut connection, version)?;
 
         Ok(Self {
