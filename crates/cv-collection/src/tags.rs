@@ -19,23 +19,6 @@ pub fn all_tags(connection: &Connection) -> Result<Vec<String>> {
         .collect()
 }
 
-/// Назви тегів, які має хоч один елемент: спершу щойно призначені, далі ті, яких ще не
-/// призначали, за кількістю елементів і за назвою.
-///
-/// # Errors
-///
-/// Помилка `SQLite`.
-pub fn used_tags(connection: &Connection) -> Result<Vec<String>> {
-    connection
-        .prepare(
-            "SELECT t.name FROM tags t JOIN elements_tags et ON et.tag_id = t.id
-             GROUP BY t.id
-             ORDER BY t.last_used_at DESC NULLS LAST, COUNT(*) DESC, t.name",
-        )?
-        .query_map([], |row| row.get(0))?
-        .collect()
-}
-
 /// Позначає теги щойно призначеними; яких у базі немає, ті пропускаються.
 ///
 /// # Errors

@@ -116,7 +116,7 @@ impl MainWindow {
         };
         let read = dialogs::read(self.upcast_ref(), &collection, |collection| {
             Ok((
-                collection.used_tags()?,
+                collection.all_tags()?,
                 collection.named_persons()?,
                 collection.grouping_settings()?,
             ))

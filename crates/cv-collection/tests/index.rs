@@ -16,7 +16,7 @@ use cv_collection::element::{Element, ElementKind};
 use cv_collection::error::{Error, Result};
 use cv_collection::index::{CacheChanges, Disk, FaceChanges, Indexer, Step, ThumbnailChange};
 use cv_collection::search::Search;
-use cv_collection::tags::{all_tags, mark_tags_used, used_tags};
+use cv_collection::tags::{all_tags, mark_tags_used};
 use cv_core::cancel::Cancel;
 use tempfile::TempDir;
 
@@ -338,7 +338,7 @@ fn a_rename_without_an_old_record_indexes_the_new_place() {
 }
 
 #[test]
-fn a_rename_changes_tags_and_the_list_of_used_ones() {
+fn a_rename_changes_tags() {
     let collection = Collection::of(&["a {#old}.txt"]);
     fs::rename(
         collection.path("a {#old}.txt"),
@@ -347,54 +347,23 @@ fn a_rename_changes_tags_and_the_list_of_used_ones() {
     .unwrap();
     collection.change(|indexer| indexer.rename("a {#old}.txt", "a {#new}.txt", FILE));
     collection.assert_matches_disk();
-    assert_eq!(
-        used_tags(collection.database.borrow().connection()).unwrap(),
-        ["new"]
-    );
 }
 
 #[test]
-fn tags_go_by_last_use_then_by_count_then_by_name() {
-    let collection = Collection::of(&[
-        "a {#work #homework}.txt",
-        "b {#work #zeta}.txt",
-        "c {#work #zeta #work_1}.txt",
-        "d {#workflow}.txt",
-        "e {#alpha}.txt",
-    ]);
-    let database = collection.database.borrow();
-    let connection = database.connection();
-    let used = || used_tags(connection).unwrap();
-    assert_eq!(
-        used(),
-        ["work", "zeta", "alpha", "homework", "work_1", "workflow"]
-    );
-    mark_tags_used(connection, &["workflow"]).unwrap();
-    mark_tags_used(connection, &["work_1", "missing"]).unwrap();
-    assert_eq!(
-        used(),
-        ["work_1", "workflow", "work", "zeta", "alpha", "homework"]
-    );
-    // Одразу ще раз, у ту саму мілісекунду: тег знову піднімається нагору.
-    mark_tags_used(connection, &["workflow"]).unwrap();
-    assert_eq!(
-        used(),
-        ["workflow", "work_1", "work", "zeta", "alpha", "homework"]
-    );
-}
-
-#[test]
-fn all_tags_are_listed_with_those_no_file_has_any_more() {
+fn tags_go_by_last_use_then_by_name_whether_or_not_a_file_has_them() {
     let collection = Collection::of(&["a {#sea #sun}.txt", "b {#winter #sun}.txt"]);
     collection.change(|indexer| indexer.delete(&["a {#sea #sun}.txt"]));
     let database = collection.database.borrow();
     let connection = database.connection();
-    assert_eq!(all_tags(connection).unwrap(), ["sea", "sun", "winter"]);
-    assert_eq!(used_tags(connection).unwrap(), ["sun", "winter"]);
+    let tags = || all_tags(connection).unwrap();
+    assert_eq!(tags(), ["sea", "sun", "winter"]);
 
     mark_tags_used(connection, &["winter"]).unwrap();
-    mark_tags_used(connection, &["sea"]).unwrap();
-    assert_eq!(all_tags(connection).unwrap(), ["sea", "winter", "sun"]);
+    mark_tags_used(connection, &["sea", "missing"]).unwrap();
+    assert_eq!(tags(), ["sea", "winter", "sun"]);
+    // Одразу ще раз, у ту саму мілісекунду: тег знову піднімається нагору.
+    mark_tags_used(connection, &["winter"]).unwrap();
+    assert_eq!(tags(), ["winter", "sea", "sun"]);
 }
 
 #[test]
@@ -542,7 +511,7 @@ fn a_change_that_is_not_committed_leaves_everything_as_it_was() {
     }
     assert_eq!(collection.paths(), ["a {#t}.txt"]);
     assert_eq!(
-        used_tags(collection.database.borrow().connection()).unwrap(),
+        all_tags(collection.database.borrow().connection()).unwrap(),
         ["t"]
     );
     fs::remove_dir_all(collection.path("new")).unwrap();

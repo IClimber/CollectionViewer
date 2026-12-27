@@ -4,7 +4,6 @@
 
 use cv_collection::database::Database;
 use cv_collection::search::{Search, Similar};
-use cv_collection::tags::used_tags;
 use cv_fixtures::{copy_collection, expected_json, strings};
 use tempfile::TempDir;
 
@@ -63,16 +62,6 @@ fn similar_images_come_in_the_expected_order() {
         );
         assert_eq!(found, strings(&case["found"]), "{case}");
     }
-}
-
-#[test]
-fn used_tags_come_in_the_expected_order() {
-    let (_directory, database) = reference();
-    let answers = expected_json("collection.json");
-    assert_eq!(
-        used_tags(database.connection()).unwrap(),
-        strings(&answers["tags"])
-    );
 }
 
 #[test]

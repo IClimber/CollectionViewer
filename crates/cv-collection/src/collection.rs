@@ -256,15 +256,6 @@ impl Collection {
         self.read(tags::all_tags)
     }
 
-    /// Теги, які має хоч один елемент, у порядку [`tags::used_tags`].
-    ///
-    /// # Errors
-    ///
-    /// Колекцію закрито або помилка `SQLite`.
-    pub fn used_tags(&self) -> Result<Vec<String>> {
-        self.read(tags::used_tags)
-    }
-
     /// Користувач призначив ці теги файлам: у підказках вони стануть першими.
     ///
     /// # Errors

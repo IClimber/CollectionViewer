@@ -90,7 +90,7 @@ fn only_one_collection_is_open_at_a_time() {
         same.search(&Search::default()),
         Err(Error::Closed)
     ));
-    assert!(matches!(same.used_tags(), Err(Error::Closed)));
+    assert!(matches!(same.all_tags(), Err(Error::Closed)));
     let synced = app.host.sync(&app.path(""), &Cancel::new(), &mut |_| ());
     assert!(matches!(synced, Err(Error::Closed)));
     open(&app.host, &app.path("b")).unwrap();
@@ -362,7 +362,7 @@ fn operations_through_a_folder_link_change_the_original() {
     app.rename("2/1.1/c.jpg", "2/c.jpg").unwrap();
 
     app.assert_matches_disk();
-    assert_eq!(app.collection().used_tags().unwrap(), ["sea"]);
+    assert_eq!(app.collection().all_tags().unwrap(), ["sea"]);
 }
 
 #[test]
@@ -543,10 +543,10 @@ fn a_cancelled_sync_changes_nothing() {
 
 #[test]
 fn tags_marked_as_used_come_first() {
-    let app = App::of(&["1 {#a #b}.txt", "2 {#a}.txt"]);
+    let app = App::of(&["1 {#a #b}.txt"]);
     let collection = app.collection();
-    assert_eq!(collection.used_tags().unwrap(), ["a", "b"]);
+    assert_eq!(collection.all_tags().unwrap(), ["a", "b"]);
     collection.mark_tags_used(&["B"]).unwrap();
-    assert_eq!(collection.used_tags().unwrap(), ["b", "a"]);
+    assert_eq!(collection.all_tags().unwrap(), ["b", "a"]);
     assert!(app.has(DATABASE));
 }

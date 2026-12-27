@@ -317,7 +317,7 @@ fn tags_are_written_into_names() {
     shown.wait_names("a {#sun #winter}.txt b {#winter}.txt c.txt");
     shown.wait_selected("a {#sun #winter}.txt b {#winter}.txt");
     let collection = shown.window.collection().unwrap();
-    assert!(wait_until(|| collection.used_tags().unwrap()[0] == "winter"));
+    assert!(wait_until(|| collection.all_tags().unwrap()[0] == "winter"));
 
     // Усе — одним кроком.
     shown.command("undo");
@@ -346,6 +346,17 @@ fn a_tag_no_file_has_any_more_is_still_suggested() {
     shown.click(&[], "b.txt");
     shown.command("edit-tags");
     let tags: TagField = find(&dialog(&shown, "Select tags"));
+    shown.screen.type_text("wint");
+    shown.screen.press(key::DOWN);
+    shown.screen.press(key::ENTER);
+    assert!(wait_until(|| tags.chosen() == ["winter"]));
+    shown.answer("Cancel");
+
+    // Перший раз — у пошук теки, другий — у вікно пошуку.
+    shown.command("focus-search");
+    shown.command("focus-search");
+    let tags: TagField = find(&dialog(&shown, "Search"));
+    shown.screen.click(&tags);
     shown.screen.type_text("wint");
     shown.screen.press(key::DOWN);
     shown.screen.press(key::ENTER);
