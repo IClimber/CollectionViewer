@@ -29,6 +29,9 @@ pub struct Database {
 impl Database {
     /// Відкриває базу (якщо файла немає — створює) і доводить її схему до поточної.
     ///
+    /// Таблиць і індексів поточної схеми не перебирає: у великій базі на жорсткому диску це
+    /// десятки секунд, і весь цей час чекало б вікно.
+    ///
     /// # Errors
     ///
     /// База новіша за програму або помилка SQLite.
@@ -47,13 +50,6 @@ impl Database {
         connection.pragma_update(None, "foreign_keys", true)?;
         connection.pragma_update(None, "cache_size", -CACHE_KIB)?;
         schema::upgrade(&mut connection, version)?;
-
-        // Теги, не прив'язані до жодного елемента, і люди, в яких не лишилось облич.
-        connection.execute_batch(
-            "DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM elements_tags);
-             DELETE FROM persons
-             WHERE id NOT IN (SELECT person_id FROM faces WHERE person_id IS NOT NULL);",
-        )?;
 
         Ok(Self {
             connection,

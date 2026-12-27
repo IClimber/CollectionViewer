@@ -212,7 +212,8 @@ pub(super) fn assign(connection: &Connection, faces: &[i64], person: i64) -> Res
         "DELETE FROM face_removals WHERE face_id IN (SELECT value FROM json_each(?))",
         [&ids],
     )?;
-    for &person in &previous {
+    // І сама `person`, якщо вона нова: обличчя могли зникнути разом із фото, доки їй давали ім'я.
+    for &person in previous.iter().chain([&person]) {
         delete_if_empty(connection, person)?;
     }
     Ok(Some(Moved {

@@ -54,6 +54,7 @@ fn contents(connection: &Connection) -> Vec<Vec<String>> {
         "SELECT * FROM tags ORDER BY id",
         "SELECT * FROM elements_tags ORDER BY element_id, tag_id",
         "SELECT * FROM faces ORDER BY id",
+        "SELECT * FROM persons ORDER BY id",
     ]
     .iter()
     .map(|query| dump(connection, query))
@@ -109,8 +110,16 @@ fn a_new_database_has_the_expected_schema() {
 fn a_database_with_data_opens_unchanged() {
     let directory = tempfile::tempdir().unwrap();
     let path = copy_collection(directory.path());
-    let before = contents(&Connection::open(&path).unwrap());
+    let old = Connection::open(&path).unwrap();
+    // Тег без файлів і людина без облич теж лишаються.
+    old.execute_batch(
+        "INSERT INTO tags (name, last_used_at) VALUES ('unused', 1);
+         INSERT INTO persons (name) VALUES ('Nobody');",
+    )
+    .unwrap();
+    let before = contents(&old);
     assert_ne!(before[0], [""; 0]);
+    drop(old);
 
     let database = Database::open(&path).unwrap();
     assert_eq!(contents(database.connection()), before);
@@ -318,29 +327,6 @@ fn an_upgrade_cut_off_after_adding_a_column_is_finished_next_time() {
         value::<i32>(database.connection(), "PRAGMA user_version"),
         SCHEMA_VERSION
     );
-}
-
-#[test]
-fn opening_drops_tags_without_files_and_people_without_faces() {
-    let directory = tempfile::tempdir().unwrap();
-    let path = copy_collection(directory.path());
-    let old = Connection::open(&path).unwrap();
-    let tags = dump(&old, "SELECT name FROM tags ORDER BY id");
-    old.execute_batch(
-        "INSERT INTO tags (name) VALUES ('unused');
-         INSERT INTO persons (name) VALUES ('Nobody');",
-    )
-    .unwrap();
-    drop(old);
-
-    let database = Database::open(&path).unwrap();
-    let connection = database.connection();
-    assert_eq!(dump(connection, "SELECT name FROM tags ORDER BY id"), tags);
-    let nobody: i64 = value(
-        connection,
-        "SELECT COUNT(*) FROM persons WHERE name = 'Nobody'",
-    );
-    assert_eq!(nobody, 0);
 }
 
 #[test]

@@ -615,6 +615,17 @@ fn persons_disappear_with_their_last_face() {
 }
 
 #[test]
+fn a_face_deleted_before_it_is_named_leaves_no_empty_person() {
+    let app = App::of(&[]);
+    let ann = app.photos("ann", 1, |_| face(1, 100, 0.0));
+    app.delete("ann0.jpg").unwrap();
+    for name in ["Ann", ""] {
+        app.collection().assign_faces_to_name(&ann, name).unwrap();
+        assert_eq!(app.number("SELECT COUNT(*) FROM persons", []), 0, "{name}");
+    }
+}
+
+#[test]
 fn removed_faces_come_first_among_ungrouped_ones() {
     let app = App::of(&[]);
     let ann = app.photos("ann", 4, |n| face(1, 100 + n, 0.05));
