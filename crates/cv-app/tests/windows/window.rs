@@ -2,7 +2,9 @@
 
 use std::cell::Cell;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{PermissionsExt, symlink};
+use std::path::PathBuf;
+use std::process::Command;
 use std::rc::Rc;
 use std::task::{Context, Waker};
 use std::time::Duration;
@@ -584,33 +586,169 @@ fn a_ring_reached_with_ctrl_does_not_follow_into_another_folder() {
     assert_eq!(shown.view().focused_position(), None);
 }
 
+/// Програма, якою система відкриває файли цих типів; записує, що їй передали.
+struct Viewer {
+    description: PathBuf,
+    types: PathBuf,
+    opened: PathBuf,
+}
+
+impl Viewer {
+    fn new(shown: &Shown, name: &str, types: &[&str]) -> Self {
+        let own = shown.own.path();
+        // Щойно записаний файл сам може й не запуститися, а посилання на готову програму — завжди.
+        let program = own.join(name);
+        symlink("/bin/sh", &program).unwrap();
+        let script = own.join("viewer.sh");
+        let opened = own.join("opened");
+        let written = own.join("written");
+        fs::write(
+            &script,
+            format!(
+                "printf '%s\\n' \"$@\" > '{0}' && mv '{0}' '{1}'",
+                written.display(),
+                opened.display()
+            ),
+        )
+        .unwrap();
+
+        let programs = glib::user_data_dir().join("applications");
+        fs::create_dir_all(&programs).unwrap();
+        let viewer = Self {
+            description: programs.join("cv-test-viewer.desktop"),
+            types: programs.join("mimeinfo.cache"),
+            opened,
+        };
+        let (program, script) = (program.display(), script.display());
+        fs::write(
+            &viewer.description,
+            format!(
+                "[Desktop Entry]\nType=Application\nName=Viewer\nMimeType={};\n\
+                 Exec={program} {script} %U\n",
+                types.join(";")
+            ),
+        )
+        .unwrap();
+        let mut known = "[MIME Cache]".to_owned();
+        for own in types {
+            known.extend(["\n", own, "=cv-test-viewer.desktop;"]);
+        }
+        fs::write(&viewer.types, known).unwrap();
+        assert!(wait_until(|| {
+            gio::AppInfo::default_for_type(types[0], false)
+                .and_then(|app| app.executable())
+                .is_some_and(|path| path.ends_with(name))
+        }));
+        viewer
+    }
+
+    /// Чекає, доки програму запустять, і каже, що їй передали.
+    fn opened(&self) -> Vec<String> {
+        assert!(wait_until(|| self.opened.exists()));
+        let opened = fs::read_to_string(&self.opened).unwrap();
+        fs::remove_file(&self.opened).unwrap();
+        opened.lines().map(str::to_owned).collect()
+    }
+}
+
+impl Drop for Viewer {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.description);
+        let _ = fs::remove_file(&self.types);
+    }
+}
+
 #[gtk::test]
 fn a_file_opens_in_its_usual_program() {
-    let shown = Shown::new(&["note.txt"]);
-    let script = shown.own.path().join("viewer.sh");
-    fs::write(&script, "printf %s \"$1\" > \"$0.opened\"").unwrap();
-    let programs = glib::user_data_dir().join("applications");
-    fs::create_dir_all(&programs).unwrap();
-    let program = programs.join("cv-test-viewer.desktop");
-    let command = format!("/bin/sh {} %f", script.display());
-    fs::write(
-        &program,
-        format!(
-            "[Desktop Entry]\nType=Application\nName=Viewer\nMimeType=text/plain;\nExec={command}\n"
-        ),
-    )
-    .unwrap();
-    let types = programs.join("mimeinfo.cache");
-    fs::write(&types, "[MIME Cache]\ntext/plain=cv-test-viewer.desktop;\n").unwrap();
-    let is_known = wait_until(|| gio::AppInfo::default_for_type("text/plain", false).is_some());
+    let shown = Shown::new(&["1.jpg", "2.jpg", "note.txt"]);
+    let viewer = Viewer::new(&shown, "viewer", &["text/plain", "image/jpeg"]);
+    for name in ["note.txt", "2.jpg"] {
+        shown.open(name);
+        assert_eq!(viewer.opened(), [shown.path(name)]);
+    }
+}
 
-    shown.open("note.txt");
-    let opened = shown.own.path().join("viewer.sh.opened");
-    let is_opened = wait_until(|| fs::read_to_string(&opened).is_ok_and(|path| !path.is_empty()));
-    fs::remove_file(&program).unwrap();
-    fs::remove_file(&types).unwrap();
-    assert!(is_known && is_opened);
-    assert_eq!(fs::read_to_string(opened).unwrap(), shown.path("note.txt"));
+#[gtk::test]
+fn xviewer_gets_all_the_images_of_the_folder_of_the_opened_one() {
+    let shown = Shown::new(&[
+        "1.jpg",
+        "2.png",
+        "3.txt",
+        "4.jpg",
+        ".5.jpg",
+        "trip/1.jpg",
+        "trip/2 {#a b}.jpg",
+        "trip/3.jpg",
+        "trip/other.jpg",
+    ]);
+    let viewer = Viewer::new(&shown, "xviewer", &["image/jpeg", "image/png"]);
+    let paths = |names: &[&str]| -> Vec<_> { names.iter().map(|name| shown.path(name)).collect() };
+    shown.open("2.png");
+    assert_eq!(viewer.opened(), paths(&["2.png", "4.jpg", "1.jpg"]));
+
+    // Клавіатурою — так само, і порядок той, що у вікні.
+    shown.window.sort_by(SortBy::Name);
+    shown.wait_names("trip .5.jpg 4.jpg 3.txt 2.png 1.jpg");
+    shown.click(&[], "2.png");
+    shown.screen.press(key::ENTER);
+    assert_eq!(viewer.opened(), paths(&["2.png", "1.jpg", "4.jpg"]));
+
+    // Зі знайденого — вся тека файла, а не те, що знайшлося.
+    shown.search("2");
+    shown.open("2 {#a b}.jpg");
+    let folder = [
+        "trip/2 {#a b}.jpg",
+        "trip/1.jpg",
+        "trip/other.jpg",
+        "trip/3.jpg",
+    ];
+    assert_eq!(viewer.opened(), paths(&folder));
+}
+
+/// Межа стека цього процесу: від неї залежить, яку довгу команду дасть запустити система.
+struct StackLimit(String);
+
+impl StackLimit {
+    fn set(limit: &str) -> Self {
+        let own = |arguments: &[&str]| {
+            let id = std::process::id().to_string();
+            let output = Command::new("prlimit")
+                .args(["--pid", &id])
+                .args(arguments)
+                .output();
+            let output = output.unwrap();
+            assert!(output.status.success());
+            String::from_utf8(output.stdout).unwrap().trim().to_owned()
+        };
+        let before = own(&["--stack", "--raw", "--noheadings", "--output=SOFT"]);
+        own(&[&format!("--stack={limit}:")]);
+        Self(before)
+    }
+}
+
+impl Drop for StackLimit {
+    fn drop(&mut self) {
+        let id = std::process::id().to_string();
+        let limit = format!("--stack={}:", self.0);
+        let _ = Command::new("prlimit")
+            .args(["--pid", &id, &limit])
+            .status();
+    }
+}
+
+#[gtk::test]
+fn an_image_opens_alone_when_the_list_is_too_long_for_the_system() {
+    let names: Vec<_> = (0..1500)
+        .map(|number| format!("{number:0200}.jpg"))
+        .collect();
+    let names: Vec<_> = names.iter().map(String::as_str).collect();
+    let shown = Shown::new(&names);
+    let viewer = Viewer::new(&shown, "xviewer", &["image/jpeg"]);
+    shown.click(&[], names[0]);
+    // Команді система дає чверть стека, тут — 256 КіБ.
+    let _limit = StackLimit::set("1048576");
+    shown.screen.press(key::ENTER);
+    assert_eq!(viewer.opened(), [shown.path(names[0])]);
 }
 
 #[gtk::test]

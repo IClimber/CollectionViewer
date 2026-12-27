@@ -19,7 +19,8 @@ use gtk::{gio, glib};
 
 use super::{FAILED_UNEXPECTEDLY, MainWindow};
 use crate::dialogs::{self, InputRequest, already_exists};
-use crate::files::Entry;
+use crate::files::listing::Order;
+use crate::files::{Entry, siblings};
 use crate::style;
 use crate::text::counted;
 use crate::widgets::has_keyboard;
@@ -29,6 +30,10 @@ const ARCHIVE_NAME: &str = "Archive";
 
 fn paths(entries: &[Entry]) -> Vec<String> {
     entries.iter().map(Entry::path).collect()
+}
+
+fn uri(path: &str) -> glib::GString {
+    gio::File::for_path(path).uri()
 }
 
 /// Тека й назва: за ними видно, чи це той самий файл.
@@ -113,20 +118,60 @@ impl MainWindow {
         let file_to_open = gio::File::for_path(path);
         // Сам `gtk::FileLauncher` віддає файл порталу системи, а той щоразу питає, чим відкрити,
         // навіть коли типова програма є.
-        let context = WidgetExt::display(self).app_launch_context();
-        let uri = file_to_open.uri();
-        let mut opened = gio::AppInfo::launch_default_for_uri_future(&uri, Some(&context)).await;
-        if matches!(&opened, Err(error) if error.matches(gio::IOErrorEnum::NotSupported)) {
+        let program = file_to_open.query_default_handler_future(glib::Priority::DEFAULT);
+        let opened = match program.await {
+            Ok(program) => self.open_in(&program, file).await,
             // Для таких файлів програми немає: хай людина вибере.
-            let launcher = gtk::FileLauncher::new(Some(&file_to_open));
-            opened = launcher.launch_future(Some(self)).await;
-        }
+            Err(error) if error.matches(gio::IOErrorEnum::NotSupported) => {
+                let launcher = gtk::FileLauncher::new(Some(&file_to_open));
+                launcher.launch_future(Some(self)).await
+            }
+            Err(error) => Err(error),
+        };
         if let Err(error) = opened
             && !error.matches(gtk::DialogError::Dismissed)
         {
             let text = format!("Could not open \"{}\": {error}", path::file_name(file));
             self.show_error(&text).await;
         }
+    }
+
+    async fn open_in(&self, program: &gio::AppInfo, file: &str) -> Result<(), glib::Error> {
+        let uris = self.uris_for(program, file).await;
+        let uris: Vec<_> = uris.iter().map(glib::GString::as_str).collect();
+        let context = WidgetExt::display(self).app_launch_context();
+        let opened = program.launch_uris_future(&uris, Some(&context)).await;
+        if opened.is_ok() || uris.len() == 1 {
+            return opened;
+        }
+        // Команда могла бути задовга для цієї системи, а сам файл однаково має відкритися.
+        let context = WidgetExt::display(self).app_launch_context();
+        program
+            .launch_uris_future(&[uri(file).as_str()], Some(&context))
+            .await
+    }
+
+    /// Що передати програмі, щоб вона відкрила файл: його самого, а декому — і решту зображень
+    /// його теки в порядку вікна. Якщо теки не прочитати, то лише його: відкрити це не заважає.
+    async fn uris_for(&self, program: &gio::AppInfo, file: &str) -> Vec<glib::GString> {
+        if programs::wants_siblings(program) {
+            let types = program.supported_types();
+            let order = Order::of(&self.settings());
+            let images = gio::spawn_blocking({
+                let file = file.to_owned();
+                move || {
+                    siblings::images(&file, &types, order)
+                        .map(|images| images.iter().map(|path| uri(path)).collect())
+                }
+            });
+            let error = match images.await {
+                Ok(Ok(images)) => return images,
+                Ok(Err(error)) => error.to_string(),
+                Err(_) => FAILED_UNEXPECTEDLY.to_owned(),
+            };
+            log::warn!("Failed to list the images next to \"{file}\": {error}");
+        }
+        vec![uri(file)]
     }
 
     pub(super) async fn open_in_editor(&self) {

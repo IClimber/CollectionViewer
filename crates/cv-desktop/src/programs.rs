@@ -8,6 +8,7 @@ use std::path::Path;
 
 use cv_core::settings::PlatformDefaults;
 use gio::glib;
+use gio::prelude::*;
 
 /// Термінали й аргумент, після якого йде тека; перший знайдений стає типовим.
 const TERMINALS: [(&str, &str); 8] = [
@@ -119,6 +120,22 @@ pub fn is_program(path: &Path) -> bool {
         })
 }
 
+/// Чи передавати програмі разом із зображенням решту зображень його теки. Xviewer, отримавши один
+/// файл, збирає їх сам, і на тисячах файлів його вікна чекають десятки секунд.
+///
+/// Команда програми має приймати список: інакше `GLib` запустить її окремо для кожного файла.
+#[must_use]
+pub fn wants_siblings(program: &gio::AppInfo) -> bool {
+    let is_xviewer = program
+        .executable()
+        .is_some_and(|path| path.file_name() == Some("xviewer".as_ref()));
+    is_xviewer
+        && program.commandline().is_some_and(|command| {
+            let command = command.to_string_lossy();
+            command.contains("%U") || command.contains("%F")
+        })
+}
+
 /// Запускає програму.
 pub fn run(path: &Path) -> Result<(), Error> {
     start(&[path.as_os_str()])
@@ -193,6 +210,20 @@ mod tests {
         assert!(!is_program(&path));
         assert!(!is_program(folder.path()));
         assert!(is_program(Path::new("/bin/sh")));
+    }
+
+    #[test]
+    fn only_xviewer_that_takes_a_list_gets_the_siblings() {
+        let wants = |command: &str| {
+            let flags = gio::AppInfoCreateFlags::NONE;
+            let program = gio::AppInfo::create_from_commandline(command, Some("Viewer"), flags);
+            wants_siblings(&program.unwrap())
+        };
+        assert!(wants("xviewer %U"));
+        assert!(wants("/usr/bin/xviewer --fullscreen %F"));
+        assert!(!wants("eog %U"));
+        // Так система записує програму, яку людина ввела для файла сама: `xviewer %f`.
+        assert!(!wants("xviewer"));
     }
 
     #[test]

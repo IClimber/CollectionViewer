@@ -86,7 +86,7 @@ impl Source for Faces {
 }
 
 /// Тип файла за його вмістом.
-fn content_type(path: &str) -> Option<glib::GString> {
+pub(super) fn content_type(path: &str) -> Option<glib::GString> {
     gio::File::for_path(path)
         .query_info(
             gio::FILE_ATTRIBUTE_STANDARD_CONTENT_TYPE,

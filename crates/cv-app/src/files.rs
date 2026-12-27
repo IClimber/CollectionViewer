@@ -6,6 +6,7 @@ pub mod model;
 pub mod pictures;
 pub mod rename;
 pub mod search;
+pub mod siblings;
 pub mod tiles;
 pub mod type_ahead;
 pub mod view;
