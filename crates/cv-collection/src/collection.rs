@@ -247,6 +247,15 @@ impl Collection {
         self.read(|connection| Element::find(connection, &relative))
     }
 
+    /// Усі теги, які знає колекція, у порядку [`tags::all_tags`].
+    ///
+    /// # Errors
+    ///
+    /// Колекцію закрито або помилка `SQLite`.
+    pub fn all_tags(&self) -> Result<Vec<String>> {
+        self.read(tags::all_tags)
+    }
+
     /// Теги, які має хоч один елемент, у порядку [`tags::used_tags`].
     ///
     /// # Errors

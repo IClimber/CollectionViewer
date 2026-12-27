@@ -6,6 +6,19 @@ use cv_core::name::tags::parse_tags;
 use jiff::Timestamp;
 use rusqlite::{Connection, OptionalExtension, Result, params};
 
+/// Назви всіх тегів бази, навіть тих, яких не має жоден елемент: спершу щойно призначені, далі ті,
+/// яких ще не призначали, за назвою.
+///
+/// # Errors
+///
+/// Помилка `SQLite`.
+pub fn all_tags(connection: &Connection) -> Result<Vec<String>> {
+    connection
+        .prepare("SELECT name FROM tags ORDER BY last_used_at DESC NULLS LAST, name")?
+        .query_map([], |row| row.get(0))?
+        .collect()
+}
+
 /// Назви тегів, які має хоч один елемент: спершу щойно призначені, далі ті, яких ще не
 /// призначали, за кількістю елементів і за назвою.
 ///
@@ -13,12 +26,11 @@ use rusqlite::{Connection, OptionalExtension, Result, params};
 ///
 /// Помилка `SQLite`.
 pub fn used_tags(connection: &Connection) -> Result<Vec<String>> {
-    // NULL у SQLite найменший, тож за спаданням він останній.
     connection
         .prepare(
             "SELECT t.name FROM tags t JOIN elements_tags et ON et.tag_id = t.id
              GROUP BY t.id
-             ORDER BY t.last_used_at DESC, COUNT(*) DESC, t.name",
+             ORDER BY t.last_used_at DESC NULLS LAST, COUNT(*) DESC, t.name",
         )?
         .query_map([], |row| row.get(0))?
         .collect()

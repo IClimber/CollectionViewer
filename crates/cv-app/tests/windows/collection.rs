@@ -333,6 +333,26 @@ fn tags_are_written_into_names() {
 }
 
 #[gtk::test]
+fn a_tag_no_file_has_any_more_is_still_suggested() {
+    let shown = Shown::new(&["photos/a {#winter}.txt", "photos/b.txt"]);
+    shown.open_collection("photos");
+    shown.click(&[], "a.txt");
+    shown.command("edit-tags");
+    let tags: TagField = find(&dialog(&shown, "Select tags"));
+    tags.set_chosen(Vec::new());
+    shown.answer("Continue");
+    shown.wait_names("a.txt b.txt");
+
+    shown.click(&[], "b.txt");
+    shown.command("edit-tags");
+    let tags: TagField = find(&dialog(&shown, "Select tags"));
+    shown.screen.type_text("wint");
+    shown.screen.press(key::DOWN);
+    shown.screen.press(key::ENTER);
+    assert!(wait_until(|| tags.chosen() == ["winter"]));
+}
+
+#[gtk::test]
 fn tags_in_names_are_hidden_until_asked_for() {
     let shown = Shown::with(
         &["photos/a {#sea}.txt"],

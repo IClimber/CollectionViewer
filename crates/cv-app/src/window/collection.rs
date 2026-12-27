@@ -231,7 +231,7 @@ impl MainWindow {
         };
         let read = dialogs::read(self.upcast_ref(), &collection, move |collection| {
             let old = tags_of(entries.iter().map(Entry::name));
-            Ok((collection.used_tags()?, old, entries))
+            Ok((collection.all_tags()?, old, entries))
         });
         let Some((options, old, entries)) = read.await else {
             return;

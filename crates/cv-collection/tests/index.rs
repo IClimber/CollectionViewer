@@ -16,7 +16,7 @@ use cv_collection::element::{Element, ElementKind};
 use cv_collection::error::{Error, Result};
 use cv_collection::index::{CacheChanges, Disk, FaceChanges, Indexer, Step, ThumbnailChange};
 use cv_collection::search::Search;
-use cv_collection::tags::{mark_tags_used, used_tags};
+use cv_collection::tags::{all_tags, mark_tags_used, used_tags};
 use cv_core::cancel::Cancel;
 use tempfile::TempDir;
 
@@ -381,6 +381,20 @@ fn tags_go_by_last_use_then_by_count_then_by_name() {
         used(),
         ["workflow", "work_1", "work", "zeta", "alpha", "homework"]
     );
+}
+
+#[test]
+fn all_tags_are_listed_with_those_no_file_has_any_more() {
+    let collection = Collection::of(&["a {#sea #sun}.txt", "b {#winter #sun}.txt"]);
+    collection.change(|indexer| indexer.delete(&["a {#sea #sun}.txt"]));
+    let database = collection.database.borrow();
+    let connection = database.connection();
+    assert_eq!(all_tags(connection).unwrap(), ["sea", "sun", "winter"]);
+    assert_eq!(used_tags(connection).unwrap(), ["sun", "winter"]);
+
+    mark_tags_used(connection, &["winter"]).unwrap();
+    mark_tags_used(connection, &["sea"]).unwrap();
+    assert_eq!(all_tags(connection).unwrap(), ["sea", "winter", "sun"]);
 }
 
 #[test]

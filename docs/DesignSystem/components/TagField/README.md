@@ -11,6 +11,7 @@ A text field that holds a list of tags (or people) as chips, with suggestions wh
 ## Behaviour
 - Enter or a click adds the highlighted suggestion; Backspace in an empty input removes the last chip, one per press: held down to erase the text, it leaves the chips alone.
 - Recently used tags come first in the suggestions.
+- Select tags suggests every tag the collection knows, also one that no file has any more; Search only those some file has.
 
 ## Do / don't
 - Do show tags in lower case, the way they are stored.
